@@ -53,7 +53,7 @@
 
 - **操作系统**：Windows 10 / 11
 - **运行时**：[Node.js](https://nodejs.org/) 18 及以上
-- **干员素材库**：本地已下载的 [ArkPets](https://github.com/isHarryh/Ark-Pets) 素材目录（目录下需包含 `models_data.json` 与 `models/` 文件夹）
+- **干员素材库**：无需手动配置——首次启动可直接在软件内在线下载（支持按需单个下载、下载热门或全部下载），也支持一键选择电脑上已有的 [ArkPets](https://github.com/isHarryh/Ark-Pets) 素材目录。
 
 > [!NOTE]
 > 出于版权与仓库体积考虑，本仓库**不包含**任何干员模型素材，使用前需自行准备 ArkPets 素材库。
@@ -71,21 +71,17 @@ npm start
 
 首次安装依赖后，也可以直接双击项目根目录下的 `启动方舟桌宠.vbs` 静默启动（不弹出黑色命令行窗口）。
 
-### 配置 ArkPets 素材路径
+### 首次配置干员素材（两种方式任选其一）
 
-默认素材路径为 `E:\Software4\ArkPets`。如果你的素材存放在其他目录：
+首次打开 ArkMates 时，如果尚未配置素材，PRTS 设置终端会自动弹出引导卡片，任选以下一种方式即可：
 
-1. 启动一次 ArkMates 后从托盘右键退出；
-2. 打开本地配置文件 `%APPDATA%\ark-ai-pet\config.json`；
-3. 修改 `arkPetsRoot` 为你的 ArkPets 目录路径：
-
-```json
-{
-  "arkPetsRoot": "D:\\Games\\ArkPets"
-}
-```
-
-保存后重新启动即可自动索引全部本地干员与时装。
+1. **软件内在线下载（推荐新用户）**
+   - 点击 **「在线获取干员目录」**（默认使用 **jsDelivr CDN**，国内直连较快，也可在界面中切换为 **GitHub Raw** 或 **自定义镜像**）。
+   - 目录拉取完成后即可搜索全部干员与时装：
+     - **按需/部分下载**：直接点击任意带「云端」标签的干员，约 1~2 秒自动下载并部署；或点 **「下载热门(5)」** 一次性拉取 5 位热门干员。
+     - **全部下载**：点击 **「全部下载」** 批量拉取全量模型，支持实时进度条、随时停止，以及自动跳过已下载文件。
+2. **复用已有本地目录（推荐已有 ArkPets 用户）**
+   - 点击 **「选择目录」**，选中本机已有的 ArkPets 或 Ark-Models 根目录（包含 `models_data.json`），零拷贝直接只读复用。
 
 ---
 
@@ -109,7 +105,8 @@ npm start
 ├── src/
 │   ├── main/                # Electron 主进程
 │   │   ├── index.js         # 窗口管理、系统托盘、全局快捷键、IPC 与番茄钟
-│   │   ├── assetCatalog.js  # 本地 ArkPets 素材索引（只读）
+│   │   ├── assetCatalog.js  # 本地 + 云端双态素材索引
+│   │   ├── assetDownloader.js # 在线目录同步、按需与批量下载器（jsDelivr / GitHub / 自定义镜像）
 │   │   ├── configStore.js   # JSON 用户配置持久化
 │   │   ├── llmClient.js     # OpenAI 兼容接口对话客户端
 │   │   ├── windowHelper.js  # 前台窗口检测与一键切回

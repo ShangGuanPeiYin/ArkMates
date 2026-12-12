@@ -1,12 +1,15 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, protocol, net, globalShortcut, nativeImage, screen } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, protocol, net, globalShortcut, nativeImage, screen, dialog } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { ConfigStore } = require('./configStore');
 const { AssetCatalog } = require('./assetCatalog');
+const { downloadCatalogIndex, downloadOperatorAssets, downloadOperatorBatch } = require('./assetDownloader');
 const { MonitorManager } = require('./monitors/monitorManager');
 const { isToolFocused, focusToolWindow } = require('./windowHelper');
 const { chatWithPet } = require('./llmClient');
+
+const STARTER_OPERATOR_IDS = ['002_amiya', '003_kalts', '103_angel', '102_texas', '377_gdglow'];
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -30,6 +33,31 @@ let monitorManager = null;
 let pomodoroTimer = null;
 let pomodoroEndAt = 0;
 let waterTimer = null;
+let activeDownloadController = null;
+
+function getDefaultCacheRoot() {
+  return path.join(app.getPath('userData'), 'ark-models');
+}
+
+function resolveInitialAssetsRoot(configuredRoot) {
+  if (configuredRoot && fs.existsSync(path.join(configuredRoot, 'models_data.json'))) {
+    return configuredRoot;
+  }
+  const cacheRoot = getDefaultCacheRoot();
+  if (fs.existsSync(path.join(cacheRoot, 'models_data.json'))) {
+    return cacheRoot;
+  }
+  if (configuredRoot) {
+    return configuredRoot;
+  }
+  return '';
+}
+
+function broadcastDownloadProgress(payload) {
+  if (settingsWindow && !settingsWindow.isDestroyed()) {
+    settingsWindow.webContents.send('catalog:download-progress', payload);
+  }
+}
 
 function createAppIcon() {
   const assetsDir = path.join(__dirname, '..', '..', 'assets');
@@ -69,7 +97,7 @@ function registerAssetProtocol() {
       }
       const operatorId = decodeURIComponent(parts[0]);
       const fileName = decodeURIComponent(parts.slice(1).join('/'));
-      const assets = catalog.getOperatorAssets(operatorId);
+      const assets = catalog.getEntry(operatorId) || catalog.getOperatorAssets(operatorId);
       if (!assets) {
         return new Response('Operator not found', { status: 404 });
       }
@@ -309,6 +337,121 @@ function registerIpc() {
   ipcMain.handle('config:get', () => configStore.getAll());
   ipcMain.handle('config:update', (_e, patch) => applyConfigPatch(patch));
 
+  ipcMain.handle('catalog:meta', () => ({
+    ...catalog.getCatalogMeta(),
+    defaultCacheRoot: getDefaultCacheRoot(),
+    isDownloading: Boolean(activeDownloadController),
+  }));
+
+  ipcMain.handle('catalog:pick-folder', async () => {
+    const parentWin = settingsWindow && !settingsWindow.isDestroyed() ? settingsWindow : undefined;
+    const res = await dialog.showOpenDialog(parentWin, {
+      title: '选择 ArkPets / Ark-Models 素材根目录（需包含 models_data.json）',
+      properties: ['openDirectory'],
+    });
+    if (res.canceled || !res.filePaths || !res.filePaths[0]) {
+      return { ok: false, canceled: true };
+    }
+    const chosen = res.filePaths[0];
+    if (!fs.existsSync(path.join(chosen, 'models_data.json'))) {
+      return {
+        ok: false,
+        error: '所选文件夹中未找到 models_data.json，请选择完整的 ArkPets 或 Ark-Models 根目录。',
+      };
+    }
+    applyConfigPatch({ arkPetsRoot: chosen });
+    return { ok: true, meta: catalog.getCatalogMeta() };
+  });
+
+  ipcMain.handle('catalog:sync-index', async (_e, opts = {}) => {
+    const cfg = configStore.getAll();
+    const mirror = opts.mirror || cfg.assetSource?.mirror || 'jsdelivr';
+    const customBaseUrl = opts.customBaseUrl ?? cfg.assetSource?.customBaseUrl ?? '';
+    const targetRoot = cfg.arkPetsRoot || getDefaultCacheRoot();
+
+    try {
+      await downloadCatalogIndex(targetRoot, { mirror, customBaseUrl });
+      const patch = { assetSource: { mirror, customBaseUrl } };
+      if (!cfg.arkPetsRoot) {
+        patch.arkPetsRoot = targetRoot;
+      }
+      applyConfigPatch(patch);
+      catalog.setRoot(targetRoot);
+      return { ok: true, meta: catalog.getCatalogMeta() };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  });
+
+  ipcMain.handle('catalog:download-operator', async (_e, id) => {
+    const entry = catalog.getEntry(id);
+    if (!entry) {
+      return { ok: false, error: '干员不存在于当前目录索引中' };
+    }
+    const cfg = configStore.getAll();
+    const targetRoot = catalog.arkPetsRoot || cfg.arkPetsRoot || getDefaultCacheRoot();
+    try {
+      await downloadOperatorAssets(entry, targetRoot, {
+        mirror: cfg.assetSource?.mirror || 'jsdelivr',
+        customBaseUrl: cfg.assetSource?.customBaseUrl || '',
+      });
+      catalog.refreshEntryStatus(id);
+      return { ok: true, meta: catalog.getCatalogMeta() };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  });
+
+  ipcMain.handle('catalog:download-batch', async (_e, mode = 'starter') => {
+    if (activeDownloadController) {
+      return { ok: false, error: '当前已有下载任务正在进行中' };
+    }
+    const cfg = configStore.getAll();
+    const targetRoot = catalog.arkPetsRoot || cfg.arkPetsRoot || getDefaultCacheRoot();
+    if (!catalog.hasIndex) {
+      return { ok: false, error: '请先获取在线干员目录' };
+    }
+
+    let entries = [];
+    if (mode === 'all') {
+      entries = catalog.getAllEntries();
+    } else {
+      entries = STARTER_OPERATOR_IDS.map((id) => catalog.getEntry(id)).filter(Boolean);
+      if (entries.length === 0) {
+        entries = catalog.getAllEntries().slice(0, 5);
+      }
+    }
+
+    const controller = new AbortController();
+    activeDownloadController = controller;
+    try {
+      const result = await downloadOperatorBatch(entries, targetRoot, {
+        mirror: cfg.assetSource?.mirror || 'jsdelivr',
+        customBaseUrl: cfg.assetSource?.customBaseUrl || '',
+        concurrency: mode === 'all' ? 5 : 3,
+        signal: controller.signal,
+        onProgress: (p) => broadcastDownloadProgress({ ...p, mode }),
+      });
+      catalog.load();
+      if (petWindow && !petWindow.isDestroyed()) {
+        petWindow.webContents.send('config:changed', configStore.getAll());
+      }
+      return { ok: true, result, meta: catalog.getCatalogMeta() };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    } finally {
+      activeDownloadController = null;
+    }
+  });
+
+  ipcMain.handle('catalog:cancel-download', () => {
+    if (activeDownloadController) {
+      activeDownloadController.abort(new Error('User cancelled download'));
+      return { ok: true };
+    }
+    return { ok: false };
+  });
+
   ipcMain.handle('catalog:search', (_e, query, tagFilter) => catalog.search(query, 180, tagFilter));
   ipcMain.handle('catalog:get', (_e, id) => {
     const item = catalog.getOperatorAssets(id);
@@ -409,10 +552,19 @@ if (!isSmokeTest) {
 
 app.whenReady().then(() => {
   const cfgPath = path.join(app.getPath('userData'), 'config.json');
+  const legacyCfgPath = path.join(app.getPath('appData'), 'ark-ai-pet', 'config.json');
+  if (!fs.existsSync(cfgPath) && fs.existsSync(legacyCfgPath)) {
+    fs.mkdirSync(path.dirname(cfgPath), { recursive: true });
+    fs.copyFileSync(legacyCfgPath, cfgPath);
+  }
   configStore = new ConfigStore(cfgPath);
   const cfg = configStore.getAll();
 
-  catalog = new AssetCatalog(cfg.arkPetsRoot);
+  const effectiveRoot = resolveInitialAssetsRoot(cfg.arkPetsRoot);
+  if (effectiveRoot && effectiveRoot !== cfg.arkPetsRoot) {
+    configStore.update({ arkPetsRoot: effectiveRoot });
+  }
+  catalog = new AssetCatalog(effectiveRoot);
   monitorManager = new MonitorManager(cfg.monitors);
 
   monitorManager.on('status', async (evt) => {
@@ -435,7 +587,8 @@ app.whenReady().then(() => {
   setupWaterReminder();
   monitorManager.startAll();
 
-  if (!isSmokeTest && cfg.openSettingsOnStart !== false) {
+  const needsAssetSetup = !catalog.hasIndex || catalog.getCatalogMeta().downloadedCount === 0;
+  if (!isSmokeTest && (cfg.openSettingsOnStart !== false || needsAssetSetup)) {
     openSettingsWindow();
   }
 

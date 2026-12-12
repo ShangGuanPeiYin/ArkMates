@@ -158,7 +158,7 @@
   async function loadOperator(operatorId) {
     const assets = await window.arkPet.getOperatorAssets(operatorId);
     if (!assets) {
-      showBubble('资源提示', '未找到本地干员素材', '请检查 ArkPets 目录设置', null);
+      showBubble('欢迎使用 ArkMates', '尚未配置干员素材库', '点击此气泡打开设置终端，可在线下载或选择已有目录', '__open_settings__', 0);
       return;
     }
 
@@ -317,7 +317,9 @@
   });
 
   alertBubble.addEventListener('click', () => {
-    if (currentAlertTool) {
+    if (currentAlertTool === '__open_settings__') {
+      window.arkPet.openSettings();
+    } else if (currentAlertTool) {
       window.arkPet.focusTool(currentAlertTool);
     }
     hideBubble();
@@ -326,7 +328,9 @@
   alertBubble.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      if (currentAlertTool) {
+      if (currentAlertTool === '__open_settings__') {
+        window.arkPet.openSettings();
+      } else if (currentAlertTool) {
         window.arkPet.focusTool(currentAlertTool);
       }
       hideBubble();

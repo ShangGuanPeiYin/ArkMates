@@ -11,6 +11,17 @@ contextBridge.exposeInMainWorld('arkPet', {
 
   searchOperators: (query, tagFilter) => ipcRenderer.invoke('catalog:search', query, tagFilter),
   getOperatorAssets: (id) => ipcRenderer.invoke('catalog:get', id),
+  getCatalogMeta: () => ipcRenderer.invoke('catalog:meta'),
+  pickAssetFolder: () => ipcRenderer.invoke('catalog:pick-folder'),
+  syncCatalogIndex: (opts) => ipcRenderer.invoke('catalog:sync-index', opts),
+  downloadOperator: (id) => ipcRenderer.invoke('catalog:download-operator', id),
+  downloadBatch: (mode) => ipcRenderer.invoke('catalog:download-batch', mode),
+  cancelDownload: () => ipcRenderer.invoke('catalog:cancel-download'),
+  onDownloadProgress: (cb) => {
+    const handler = (_e, payload) => cb(payload);
+    ipcRenderer.on('catalog:download-progress', handler);
+    return () => ipcRenderer.removeListener('catalog:download-progress', handler);
+  },
 
   setIgnoreMouse: (ignore) => ipcRenderer.send('pet:ignore-mouse', ignore),
   moveWindowBy: (dx, dy) => ipcRenderer.send('pet:move-by', dx, dy),

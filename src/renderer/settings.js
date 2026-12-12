@@ -15,6 +15,21 @@
   const filterPills = document.querySelectorAll('.filter-pill');
   const opList = document.getElementById('op-list');
 
+  const assetOnboarding = document.getElementById('asset-onboarding');
+  const btnOnboardSync = document.getElementById('btn-onboard-sync');
+  const btnOnboardFolder = document.getElementById('btn-onboard-folder');
+  const assetRootPath = document.getElementById('asset-root-path');
+  const btnPickFolder = document.getElementById('btn-pick-folder');
+  const btnSyncIndex = document.getElementById('btn-sync-index');
+  const btnDlStarter = document.getElementById('btn-dl-starter');
+  const btnDlAll = document.getElementById('btn-dl-all');
+  const cfgMirror = document.getElementById('cfg-mirror');
+  const cfgCustomMirror = document.getElementById('cfg-custom-mirror');
+  const dlProgressWrap = document.getElementById('dl-progress-wrap');
+  const dlProgressText = document.getElementById('dl-progress-text');
+  const dlProgressFill = document.getElementById('dl-progress-fill');
+  const btnDlCancel = document.getElementById('btn-dl-cancel');
+
   const cfgScale = document.getElementById('cfg-scale');
   const valScale = document.getElementById('val-scale');
   const cfgOpacity = document.getElementById('cfg-opacity');
@@ -204,20 +219,151 @@
     });
   });
 
+  async function refreshCatalogMeta() {
+    const meta = await window.arkPet.getCatalogMeta();
+    const hasIndex = Boolean(meta && meta.hasIndex);
+    assetOnboarding.classList.toggle('hidden', hasIndex);
+    assetRootPath.textContent = meta?.root || '未配置（点击在线同步或选择本地目录）';
+    assetRootPath.title = meta?.root || '';
+    if (hasIndex) {
+      opCountPill.textContent = `本地就绪 ${meta.downloadedCount} / 共 ${meta.totalCount} 个`;
+    } else {
+      opCountPill.textContent = '尚未加载素材目录';
+    }
+    btnDlStarter.disabled = !hasIndex || Boolean(meta?.isDownloading);
+    btnDlAll.disabled = !hasIndex || Boolean(meta?.isDownloading);
+    return meta;
+  }
+
+  async function handlePickFolder() {
+    const res = await window.arkPet.pickAssetFolder();
+    if (res?.canceled) return;
+    if (!res?.ok) {
+      flashSaved(res?.error || '所选目录无效');
+      return;
+    }
+    loadedPreviewId = null;
+    await refreshCatalogMeta();
+    await renderOperators(opSearch.value);
+    flashSaved('已切换本地素材目录');
+  }
+
+  async function handleSyncIndex(triggerBtn) {
+    const prevText = triggerBtn ? triggerBtn.textContent : '';
+    if (triggerBtn) {
+      triggerBtn.disabled = true;
+      triggerBtn.textContent = '同步中…';
+    }
+    try {
+      const res = await window.arkPet.syncCatalogIndex({
+        mirror: cfgMirror.value,
+        customBaseUrl: cfgCustomMirror.value.trim(),
+      });
+      if (!res?.ok) {
+        flashSaved(`目录同步失败：${res?.error || '请尝试切换下载源'}`);
+        return;
+      }
+      await refreshCatalogMeta();
+      await renderOperators(opSearch.value);
+      flashSaved(`目录同步完成（共 ${res.meta?.totalCount || 0} 个模型）`);
+    } finally {
+      if (triggerBtn) {
+        triggerBtn.disabled = false;
+        triggerBtn.textContent = prevText;
+      }
+    }
+  }
+
+  async function handleBatchDownload(mode) {
+    btnDlStarter.disabled = true;
+    btnDlAll.disabled = true;
+    dlProgressWrap.classList.remove('hidden');
+    dlProgressFill.style.width = '0%';
+    dlProgressText.textContent = mode === 'all' ? '正在启动全部干员下载…' : '正在下载热门干员…';
+
+    const res = await window.arkPet.downloadBatch(mode);
+    if (!res?.ok) {
+      flashSaved(`下载失败：${res?.error || '请检查网络或切换下载源'}`);
+    } else if (res.result?.cancelled) {
+      flashSaved(`已停止下载（已完成 ${res.result.completed}/${res.result.total}）`);
+    } else {
+      const failNote = res.result?.failed ? `，失败 ${res.result.failed} 个` : '';
+      flashSaved(`下载完成（共 ${res.result?.total || 0} 个${failNote}）`);
+    }
+    await refreshCatalogMeta();
+    await renderOperators(opSearch.value);
+  }
+
+  btnOnboardSync.addEventListener('click', () => handleSyncIndex(btnOnboardSync));
+  btnOnboardFolder.addEventListener('click', handlePickFolder);
+  btnPickFolder.addEventListener('click', handlePickFolder);
+  btnSyncIndex.addEventListener('click', () => handleSyncIndex(btnSyncIndex));
+  btnDlStarter.addEventListener('click', () => handleBatchDownload('starter'));
+  btnDlAll.addEventListener('click', () => handleBatchDownload('all'));
+  btnDlCancel.addEventListener('click', async () => {
+    await window.arkPet.cancelDownload();
+    dlProgressText.textContent = '正在停止下载…';
+  });
+
+  cfgMirror.addEventListener('change', async () => {
+    const isCustom = cfgMirror.value === 'custom';
+    cfgCustomMirror.classList.toggle('hidden', !isCustom);
+    await window.arkPet.updateConfig({
+      assetSource: {
+        mirror: cfgMirror.value,
+        customBaseUrl: cfgCustomMirror.value.trim(),
+      },
+    });
+    flashSaved('已切换下载源');
+  });
+
+  cfgCustomMirror.addEventListener('change', async () => {
+    await window.arkPet.updateConfig({
+      assetSource: {
+        mirror: cfgMirror.value,
+        customBaseUrl: cfgCustomMirror.value.trim(),
+      },
+    });
+    flashSaved('已保存自定义镜像地址');
+  });
+
+  window.arkPet.onDownloadProgress((p) => {
+    if (!p) return;
+    if (p.phase === 'downloading') {
+      dlProgressWrap.classList.remove('hidden');
+      const pct = p.total > 0 ? Math.round((p.completed / p.total) * 100) : 0;
+      dlProgressFill.style.width = `${pct}%`;
+      const cur = p.currentName ? ` · ${p.currentName}` : '';
+      dlProgressText.textContent = `已处理 ${p.completed} / ${p.total} (${pct}%)${cur}`;
+    } else if (p.phase === 'done' || p.phase === 'cancelled') {
+      const pct = p.total > 0 ? Math.round((p.completed / p.total) * 100) : 100;
+      dlProgressFill.style.width = `${pct}%`;
+      dlProgressText.textContent =
+        p.phase === 'cancelled'
+          ? `已停止（已完成 ${p.completed} / ${p.total}）`
+          : `下载完成：${p.completed} / ${p.total}${p.failed ? `（失败 ${p.failed}）` : ''}`;
+      setTimeout(() => {
+        dlProgressWrap.classList.add('hidden');
+      }, 2800);
+    }
+  });
+
   async function renderOperators(query = '') {
     const items = await window.arkPet.searchOperators(query, activeTag);
-    opCountPill.textContent = `当前显示 ${items.length} 个模型`;
     opList.innerHTML = '';
 
     if (items.length === 0) {
-      opList.innerHTML = '<div class="empty-state">没有找到匹配的干员或皮肤，试试清空筛选条件</div>';
+      const meta = await window.arkPet.getCatalogMeta();
+      opList.innerHTML = meta?.hasIndex
+        ? '<div class="empty-state">没有找到匹配的干员或皮肤，试试清空筛选条件</div>'
+        : '<div class="empty-state">尚未加载干员目录，请先点击上方「在线获取干员目录」或「选择已有本地文件夹」</div>';
       return;
     }
 
     const fragment = document.createDocumentFragment();
     for (const item of items) {
       const rarity = getRarityMeta(item.sortTags, item.type);
-      const isSelected = currentCfg?.operatorId === item.id;
+      const isSelected = currentCfg?.operatorId === item.id && item.downloaded;
       const card = document.createElement('button');
       card.type = 'button';
       card.className = `op-card ${isSelected ? 'selected' : ''}`;
@@ -236,6 +382,11 @@
         tag.className = 'op-deployed-tag';
         tag.textContent = '已部署';
         nameRow.appendChild(tag);
+      } else if (!item.downloaded) {
+        const cloudTag = document.createElement('span');
+        cloudTag.className = 'op-cloud-tag';
+        cloudTag.textContent = '云端';
+        nameRow.appendChild(cloudTag);
       }
 
       const subRow = document.createElement('div');
@@ -254,6 +405,22 @@
       card.appendChild(subRow);
 
       card.addEventListener('click', async () => {
+        if (!item.downloaded) {
+          card.classList.add('is-downloading');
+          const cTag = card.querySelector('.op-cloud-tag');
+          if (cTag) cTag.textContent = '下载中…';
+          const dlRes = await window.arkPet.downloadOperator(item.id);
+          card.classList.remove('is-downloading');
+          if (!dlRes?.ok) {
+            if (cTag) cTag.textContent = '云端';
+            flashSaved(`下载失败：${dlRes?.error || '请切换下载源重试'}`);
+            return;
+          }
+          item.downloaded = true;
+          if (cTag) cTag.remove();
+          await refreshCatalogMeta();
+        }
+
         currentCfg = await window.arkPet.updateConfig({ operatorId: item.id });
         document.querySelectorAll('.op-card').forEach((c) => {
           c.classList.remove('selected');
@@ -317,6 +484,11 @@
     aiKey.value = cfg.ai?.apiKey || '';
     aiModel.value = cfg.ai?.model || '';
     aiPersona.value = cfg.ai?.persona || 'arknights';
+
+    const mirror = cfg.assetSource?.mirror || 'jsdelivr';
+    cfgMirror.value = mirror;
+    cfgCustomMirror.value = cfg.assetSource?.customBaseUrl || '';
+    cfgCustomMirror.classList.toggle('hidden', mirror !== 'custom');
 
     applyPreviewStyle();
   }
@@ -460,6 +632,7 @@
   (async () => {
     const cfg = await window.arkPet.getConfig();
     syncForm(cfg);
+    await refreshCatalogMeta();
     await renderOperators('');
     await loadPreviewOperator(cfg.operatorId);
     updatePomoUI(await window.arkPet.getPomodoroState());

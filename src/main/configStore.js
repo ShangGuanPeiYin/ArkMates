@@ -3,7 +3,11 @@ const path = require('path');
 
 const DEFAULT_CONFIG = {
   operatorId: '002_amiya',
-  arkPetsRoot: 'E:\\Software4\\ArkPets',
+  arkPetsRoot: '',
+  assetSource: {
+    mirror: 'jsdelivr',
+    customBaseUrl: '',
+  },
   scale: 0.75,
   opacity: 1.0,
   flipX: false,

@@ -80,7 +80,51 @@
           <div class="stat-pill" id="op-count-pill">已加载本地模型</div>
         </header>
 
+        <div id="asset-onboarding" class="onboarding-card hidden" role="region" aria-label="首次素材配置引导">
+          <div class="onboarding-copy">
+            <div class="onboarding-title">尚未配置干员素材库</div>
+            <p class="onboarding-desc">你可以直接在线获取干员目录（默认 jsDelivr CDN，支持按需单个下载或一键全部下载），或选择电脑上已有的 ArkPets 素材文件夹。</p>
+          </div>
+          <div class="onboarding-actions">
+            <button type="button" id="btn-onboard-sync" class="btn-primary">在线获取干员目录（推荐）</button>
+            <button type="button" id="btn-onboard-folder" class="btn-ghost">选择已有本地文件夹</button>
+          </div>
+        </div>
+
         <div class="panel">
+          <div class="asset-bar" aria-label="素材库与下载管理">
+            <div class="asset-bar-top">
+              <div class="asset-path-wrap">
+                <span class="asset-path-label">素材目录</span>
+                <span id="asset-root-path" class="asset-path-val" title="">未配置</span>
+              </div>
+              <div class="asset-bar-actions">
+                <button type="button" id="btn-pick-folder" class="btn-ghost btn-sm">选择目录</button>
+                <button type="button" id="btn-sync-index" class="btn-ghost btn-sm">同步目录</button>
+                <button type="button" id="btn-dl-starter" class="btn-ghost btn-sm">下载热门(5)</button>
+                <button type="button" id="btn-dl-all" class="btn-ghost btn-sm">全部下载</button>
+              </div>
+            </div>
+            <div class="asset-mirror-row">
+              <label class="mirror-label" for="cfg-mirror">下载源</label>
+              <select id="cfg-mirror" name="assetMirror" class="mirror-select">
+                <option value="jsdelivr">jsDelivr CDN（国内推荐）</option>
+                <option value="github">GitHub Raw</option>
+                <option value="custom">自定义镜像</option>
+              </select>
+              <input id="cfg-custom-mirror" name="customBaseUrl" class="field-input mirror-custom-input hidden" type="url" autocomplete="off" spellcheck="false" placeholder="https://your-mirror/isHarryh/Ark-Models/main…" />
+            </div>
+            <div id="dl-progress-wrap" class="dl-progress-wrap hidden" role="status" aria-live="polite">
+              <div class="dl-progress-head">
+                <span id="dl-progress-text" class="dl-progress-text">正在准备下载…</span>
+                <button type="button" id="btn-dl-cancel" class="btn-ghost btn-sm btn-danger-ghost">停止下载</button>
+              </div>
+              <div class="progress-track">
+                <div id="dl-progress-fill" class="progress-fill"></div>
+              </div>
+            </div>
+          </div>
+
           <div class="search-bar-row">
             <div class="search-input-wrap">
               <label class="sr-only" for="op-search">搜索干员或时装</label>
@@ -94,6 +138,7 @@
 
           <div class="filter-pills" id="filter-pills" role="group" aria-label="按分类筛选模型">
             <button type="button" class="filter-pill active" data-tag="ALL" aria-pressed="true">全部</button>
+            <button type="button" class="filter-pill" data-tag="Downloaded" aria-pressed="false">已下载</button>
             <button type="button" class="filter-pill" data-tag="Operator" aria-pressed="false">干员</button>
             <button type="button" class="filter-pill" data-tag="Skinned" aria-pressed="false">时装皮肤</button>
             <button type="button" class="filter-pill" data-tag="Rarity_6" aria-pressed="false">六星</button>
