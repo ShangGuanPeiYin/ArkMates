@@ -1,4 +1,4 @@
-# PRTS Desktop Terminal — Interface Design System (Arknights Light)
+# ArkMate — Interface Design System (Arknights Light)
 
 ## Direction & Feel
 - **Atmosphere**: Authentic Arknights (明日方舟) Rhodes Island Light Tactical Terminal — bright architectural concrete-white surfaces (`#edf0f4` / `#ffffff`), crisp cool-steel borders, high-contrast charcoal-ink typography (`#181c22`), bold graphic black micro-tags, and iconic Rhodes Island Cyan (`#0098dc`) primary accents.

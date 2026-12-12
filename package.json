@@ -1,7 +1,8 @@
 {
   "name": "ark-ai-pet",
+  "productName": "ArkMate",
   "version": "1.0.0",
-  "description": "明日方舟 AI 桌面宠物 — 支持本地 ArkPets 素材渲染与 Codex / Antigravity / DSH 对话完成提醒",
+  "description": "ArkMate — 明日方舟干员 Windows 桌面伴侣，支持本地 Spine 渲染与 Antigravity / Codex / DSH 对话完成提醒",
   "main": "src/main/index.js",
   "scripts": {
     "start": "electron .",

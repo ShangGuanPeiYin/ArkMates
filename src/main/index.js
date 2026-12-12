@@ -146,7 +146,7 @@ function openSettingsWindow() {
     height: 690,
     minWidth: 840,
     minHeight: 600,
-    title: 'PRTS 桌宠终端 — 明日方舟 AI 桌面宠物',
+    title: 'ArkMate — PRTS 终端',
     backgroundColor: '#edf0f4',
     autoHideMenuBar: true,
     icon: createAppIcon(),
@@ -192,7 +192,7 @@ function buildContextMenu() {
     },
     { type: 'separator' },
     {
-      label: '❌ 退出桌宠',
+      label: '❌ 退出 ArkMate',
       click: () => app.quit(),
     },
   ]);
@@ -200,7 +200,7 @@ function buildContextMenu() {
 
 function createTray() {
   tray = new Tray(createTrayIcon());
-  tray.setToolTip('明日方舟 AI 桌面宠物');
+  tray.setToolTip('ArkMate');
   tray.setContextMenu(buildContextMenu());
   tray.on('double-click', () => openSettingsWindow());
   tray.on('click', () => {
