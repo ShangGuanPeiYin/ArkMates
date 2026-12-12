@@ -1,0 +1,49 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('arkPet', {
+  getConfig: () => ipcRenderer.invoke('config:get'),
+  updateConfig: (patch) => ipcRenderer.invoke('config:update', patch),
+  onConfigChanged: (cb) => {
+    const handler = (_e, cfg) => cb(cfg);
+    ipcRenderer.on('config:changed', handler);
+    return () => ipcRenderer.removeListener('config:changed', handler);
+  },
+
+  searchOperators: (query, tagFilter) => ipcRenderer.invoke('catalog:search', query, tagFilter),
+  getOperatorAssets: (id) => ipcRenderer.invoke('catalog:get', id),
+
+  setIgnoreMouse: (ignore) => ipcRenderer.send('pet:ignore-mouse', ignore),
+  moveWindowBy: (dx, dy) => ipcRenderer.send('pet:move-by', dx, dy),
+  saveWindowPos: () => ipcRenderer.send('pet:save-pos'),
+  openSettings: () => ipcRenderer.send('app:open-settings'),
+  showContextMenu: () => ipcRenderer.send('pet:context-menu'),
+  focusTool: (toolId) => ipcRenderer.invoke('tool:focus', toolId),
+  testAlert: (toolId) => ipcRenderer.invoke('monitor:test-alert', toolId),
+
+  onMonitorStatus: (cb) => {
+    const handler = (_e, evt) => cb(evt);
+    ipcRenderer.on('monitor:status', handler);
+    return () => ipcRenderer.removeListener('monitor:status', handler);
+  },
+  onReminder: (cb) => {
+    const handler = (_e, evt) => cb(evt);
+    ipcRenderer.on('reminder:trigger', handler);
+    return () => ipcRenderer.removeListener('reminder:trigger', handler);
+  },
+  onToggleChat: (cb) => {
+    const handler = () => cb();
+    ipcRenderer.on('pet:toggle-chat', handler);
+    return () => ipcRenderer.removeListener('pet:toggle-chat', handler);
+  },
+
+  startPomodoro: () => ipcRenderer.invoke('reminder:start-pomodoro'),
+  stopPomodoro: () => ipcRenderer.invoke('reminder:stop-pomodoro'),
+  getPomodoroState: () => ipcRenderer.invoke('reminder:pomodoro-state'),
+  onPomodoroTick: (cb) => {
+    const handler = (_e, state) => cb(state);
+    ipcRenderer.on('reminder:pomodoro-state', handler);
+    return () => ipcRenderer.removeListener('reminder:pomodoro-state', handler);
+  },
+
+  askPet: (payload) => ipcRenderer.invoke('ai:ask', payload),
+});

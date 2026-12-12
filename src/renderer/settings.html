@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="theme-color" content="#edf0f4" />
+  <title>PRTS 桌宠终端 — 明日方舟 AI 桌面宠物</title>
+  <link rel="stylesheet" href="./settings.css" />
+</head>
+<body>
+  <div class="shell">
+    <!-- Left Sidebar with Live Spine Preview -->
+    <aside class="sidebar" aria-label="终端导航与干员预览">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true">
+            <polygon points="16,3 29,16 16,29 3,16" fill="none" stroke="currentColor" stroke-width="2.2" />
+            <polygon points="16,10 22,16 16,22 10,16" fill="currentColor" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title"><span translate="no">PRTS</span> // 桌宠终端</div>
+          <div class="brand-sub" translate="no">RHODES ISLAND DESKTOP</div>
+        </div>
+      </div>
+
+      <!-- Live Operator Dossier Preview Stage -->
+      <section class="preview-card" aria-label="当前部署干员预览">
+        <div class="preview-top">
+          <span class="preview-badge" id="preview-rarity">★★★★★★</span>
+          <span class="preview-skin" id="preview-skin">默认服装</span>
+        </div>
+        <div id="preview-stage" class="preview-stage">
+          <span class="stage-reticle tl" aria-hidden="true"></span>
+          <span class="stage-reticle tr" aria-hidden="true"></span>
+          <span class="stage-reticle bl" aria-hidden="true"></span>
+          <span class="stage-reticle br" aria-hidden="true"></span>
+        </div>
+        <div class="preview-info">
+          <div class="preview-name" id="preview-name">阿米娅</div>
+          <div class="preview-code" id="preview-code" translate="no">Amiya</div>
+        </div>
+        <div class="preview-actions" role="group" aria-label="干员动作预览">
+          <button type="button" class="chip-btn active" data-anim="idle" aria-pressed="true">待机</button>
+          <button type="button" class="chip-btn" data-anim="move" aria-pressed="false">移动</button>
+          <button type="button" class="chip-btn" data-anim="interact" aria-pressed="false">互动</button>
+        </div>
+      </section>
+
+      <nav class="nav" role="tablist" aria-label="功能分区">
+        <button type="button" class="nav-btn active" role="tab" aria-selected="true" aria-controls="tab-operators" data-tab="operators">
+          <span class="nav-index" translate="no">01</span>
+          <span class="nav-label">干员与外观</span>
+        </button>
+        <button type="button" class="nav-btn" role="tab" aria-selected="false" aria-controls="tab-monitors" data-tab="monitors">
+          <span class="nav-index" translate="no">02</span>
+          <span class="nav-label">AI 工具监测</span>
+        </button>
+        <button type="button" class="nav-btn" role="tab" aria-selected="false" aria-controls="tab-assistant" data-tab="assistant">
+          <span class="nav-index" translate="no">03</span>
+          <span class="nav-label">番茄钟与对话</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer" role="status" aria-live="polite">
+        <span class="status-led" aria-hidden="true"></span>
+        <span id="save-status">设置自动实时生效</span>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main" id="main-content">
+      <!-- Tab 1: Operators & Appearance -->
+      <section id="tab-operators" class="tab-panel active" role="tabpanel">
+        <header class="page-head">
+          <div class="page-head-text">
+            <div class="section-code" translate="no">// 01 OPERATOR DEPLOYMENT</div>
+            <h1>干员部署与桌面外观</h1>
+            <p class="page-desc">直连本地 ArkPets 素材库，选择任意干员卡片即可在桌面与左侧预览台同步切换</p>
+          </div>
+          <div class="stat-pill" id="op-count-pill">已加载本地模型</div>
+        </header>
+
+        <div class="panel">
+          <div class="search-bar-row">
+            <div class="search-input-wrap">
+              <label class="sr-only" for="op-search">搜索干员或时装</label>
+              <svg class="search-icon" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                <circle cx="7" cy="7" r="4.8" />
+                <path d="M10.7 10.7L14 14" />
+              </svg>
+              <input id="op-search" name="operatorSearch" class="search-input" type="search" autocomplete="off" spellcheck="false" placeholder="搜索干员中文名、英文代号或时装名（如：阿米娅、凯尔希、能天使）…" />
+            </div>
+          </div>
+
+          <div class="filter-pills" id="filter-pills" role="group" aria-label="按分类筛选模型">
+            <button type="button" class="filter-pill active" data-tag="ALL" aria-pressed="true">全部</button>
+            <button type="button" class="filter-pill" data-tag="Operator" aria-pressed="false">干员</button>
+            <button type="button" class="filter-pill" data-tag="Skinned" aria-pressed="false">时装皮肤</button>
+            <button type="button" class="filter-pill" data-tag="Rarity_6" aria-pressed="false">六星</button>
+            <button type="button" class="filter-pill" data-tag="Rarity_5" aria-pressed="false">五星</button>
+            <button type="button" class="filter-pill" data-tag="Enemy" aria-pressed="false">敌方单位</button>
+          </div>
+
+          <div id="op-list" class="op-grid" role="region" aria-label="干员列表"></div>
+        </div>
+
+        <div class="panel">
+          <h2 class="panel-title">桌面显示与行为参数</h2>
+          <div class="sliders-grid">
+            <div class="slider-box">
+              <div class="slider-head">
+                <label for="cfg-scale">桌宠缩放比例</label>
+                <span class="value-chip" id="val-scale">75%</span>
+              </div>
+              <input id="cfg-scale" name="scale" class="range-input" type="range" min="40" max="160" value="75" />
+            </div>
+            <div class="slider-box">
+              <div class="slider-head">
+                <label for="cfg-opacity">整体透明度</label>
+                <span class="value-chip" id="val-opacity">100%</span>
+              </div>
+              <input id="cfg-opacity" name="opacity" class="range-input" type="range" min="35" max="100" value="100" />
+            </div>
+          </div>
+
+          <div class="toggle-grid">
+            <label class="toggle-row">
+              <div class="toggle-copy">
+                <div class="toggle-title">水平翻转朝向</div>
+                <div class="toggle-sub">切换干员面向左侧或右侧</div>
+              </div>
+              <span class="switch">
+                <input id="cfg-flipx" name="flipX" type="checkbox" />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+
+            <label class="toggle-row">
+              <div class="toggle-copy">
+                <div class="toggle-title">待机随机小动作</div>
+                <div class="toggle-sub">空闲时偶尔自动播放移动动作</div>
+              </div>
+              <span class="switch">
+                <input id="cfg-random-walk" name="randomWalk" type="checkbox" />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+
+            <label class="toggle-row">
+              <div class="toggle-copy">
+                <div class="toggle-title">锁定桌面位置</div>
+                <div class="toggle-sub">开启后防止鼠标误拖拽移动位置</div>
+              </div>
+              <span class="switch">
+                <input id="cfg-lock-pos" name="lockPosition" type="checkbox" />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+
+            <label class="toggle-row">
+              <div class="toggle-copy">
+                <div class="toggle-title">启动时自动打开设置中心</div>
+                <div class="toggle-sub">关闭后启动仅在桌面显示干员和托盘</div>
+              </div>
+              <span class="switch">
+                <input id="cfg-open-settings" name="openSettingsOnStart" type="checkbox" />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 2: AI Tool Monitors -->
+      <section id="tab-monitors" class="tab-panel" role="tabpanel">
+        <header class="page-head">
+          <div class="page-head-text">
+            <div class="section-code" translate="no">// 02 TELEMETRY MONITORS</div>
+            <h1>AI 工具监测与完成提醒</h1>
+            <p class="page-desc">纯本地只读监听工作状态，回复完成后由干员动作、气泡与提示音通知你</p>
+          </div>
+        </header>
+
+        <div class="monitor-cards">
+          <div class="monitor-card">
+            <div class="monitor-left">
+              <div class="tool-badge ag" translate="no" aria-hidden="true">AG</div>
+              <div class="monitor-copy">
+                <div class="m-title">Antigravity（本机对话）</div>
+                <div class="m-desc">监测 <code translate="no">~/.gemini/antigravity</code> 本地对话与工具调用结束状态</div>
+              </div>
+            </div>
+            <div class="monitor-right">
+              <button type="button" class="btn-ghost test-btn" data-tool="antigravity">测试提醒</button>
+              <label class="switch" aria-label="开启 Antigravity 监测">
+                <input id="mon-antigravity" name="monitorAntigravity" type="checkbox" />
+                <span class="slider" aria-hidden="true"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="monitor-card">
+            <div class="monitor-left">
+              <div class="tool-badge cx" translate="no" aria-hidden="true">CX</div>
+              <div class="monitor-copy">
+                <div class="m-title">OpenAI Codex</div>
+                <div class="m-desc">监测 <code translate="no">~/.codex/sessions</code> 的 <code translate="no">task_started</code> 与 <code translate="no">task_complete</code> 事件</div>
+              </div>
+            </div>
+            <div class="monitor-right">
+              <button type="button" class="btn-ghost test-btn" data-tool="codex">测试提醒</button>
+              <label class="switch" aria-label="开启 OpenAI Codex 监测">
+                <input id="mon-codex" name="monitorCodex" type="checkbox" />
+                <span class="slider" aria-hidden="true"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="monitor-card">
+            <div class="monitor-left">
+              <div class="tool-badge dsh" translate="no" aria-hidden="true">DS</div>
+              <div class="monitor-copy">
+                <div class="m-title">DSH 客户端（DSH NEXT）</div>
+                <div class="m-desc">监测 <code translate="no">~/.dsh</code> 日志活动流与任务静默完成状态</div>
+              </div>
+            </div>
+            <div class="monitor-right">
+              <button type="button" class="btn-ghost test-btn" data-tool="dsh">测试提醒</button>
+              <label class="switch" aria-label="开启 DSH 客户端监测">
+                <input id="mon-dsh" name="monitorDsh" type="checkbox" />
+                <span class="slider" aria-hidden="true"></span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2 class="panel-title">声音与免打扰策略</h2>
+          <div class="toggle-grid">
+            <label class="toggle-row">
+              <div class="toggle-copy">
+                <div class="toggle-title">对话完成播放提示音</div>
+                <div class="toggle-sub">任务完成时发出双音节清脆提示音</div>
+              </div>
+              <span class="switch">
+                <input id="cfg-sound" name="soundEnabled" type="checkbox" />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+
+            <label class="toggle-row">
+              <div class="toggle-copy">
+                <div class="toggle-title">前台窗口自动免打扰</div>
+                <div class="toggle-sub">正在盯着该 AI 软件窗口时不弹窗响铃</div>
+              </div>
+              <span class="switch">
+                <input id="cfg-dnd" name="dndWhenFocused" type="checkbox" />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+          </div>
+
+          <div class="slider-box volume-box">
+            <div class="slider-head">
+              <label for="cfg-volume">提示音音量</label>
+              <span class="value-chip" id="val-volume">65%</span>
+            </div>
+            <input id="cfg-volume" name="soundVolume" class="range-input" type="range" min="10" max="100" value="65" />
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 3: Pomodoro & AI Chat -->
+      <section id="tab-assistant" class="tab-panel" role="tabpanel">
+        <header class="page-head">
+          <div class="page-head-text">
+            <div class="section-code" translate="no">// 03 FOCUS &amp; COMMS</div>
+            <h1>专注提醒与快捷对话</h1>
+            <p class="page-desc">双击桌面干员或按 <kbd>Alt</kbd> + <kbd>Space</kbd> 即可呼出快捷气泡</p>
+          </div>
+        </header>
+
+        <div class="panel">
+          <h2 class="panel-title">番茄钟与久坐喝水提醒</h2>
+          <div class="pomo-row">
+            <div class="pomo-field">
+              <label for="cfg-pomo-min">专注时长</label>
+              <input id="cfg-pomo-min" name="pomodoroMinutes" class="num-input" type="number" inputmode="numeric" min="1" max="120" value="25" />
+              <span class="unit-label">分钟</span>
+            </div>
+            <button type="button" id="btn-pomo-toggle" class="btn-primary">开始番茄钟</button>
+            <div class="pomo-badge" id="pomo-status-text" role="status" aria-live="polite">未启动</div>
+          </div>
+
+          <div class="toggle-grid section-gap-top">
+            <label class="toggle-row">
+              <div class="toggle-copy">
+                <div class="toggle-title">开启定时喝水 / 休息提醒</div>
+                <div class="toggle-sub">周期性由干员弹出气泡关心你的状态</div>
+              </div>
+              <span class="switch">
+                <input id="cfg-water-enabled" name="waterEnabled" type="checkbox" />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+            <div class="toggle-row static-row">
+              <div class="toggle-copy">
+                <label class="toggle-title" for="cfg-water-min">提醒间隔时长</label>
+                <div class="toggle-sub">建议 30 ~ 60 分钟一次</div>
+              </div>
+              <div class="pomo-field">
+                <input id="cfg-water-min" name="waterMinutes" class="num-input" type="number" inputmode="numeric" min="5" max="180" value="45" />
+                <span class="unit-label">分钟</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2 class="panel-title">桌面快捷 AI 对话接口（可选）</h2>
+          <div class="preset-row">
+            <span class="muted">一键填入常用接口：</span>
+            <button type="button" class="chip-btn preset-btn" data-base="https://api.deepseek.com/v1" data-model="deepseek-chat">DeepSeek</button>
+            <button type="button" class="chip-btn preset-btn" data-base="https://dashscope.aliyuncs.com/compatible-mode/v1" data-model="qwen-plus">通义千问</button>
+            <button type="button" class="chip-btn preset-btn" data-base="https://api.openai.com/v1" data-model="gpt-4o-mini">OpenAI</button>
+            <button type="button" class="chip-btn preset-btn" data-base="http://127.0.0.1:11434/v1" data-model="qwen2.5:7b">本地 Ollama</button>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-field">
+              <label for="ai-base">接口地址 (API Base)</label>
+              <input id="ai-base" name="apiBase" class="field-input" type="url" autocomplete="off" spellcheck="false" placeholder="https://api.deepseek.com/v1…" />
+            </div>
+            <div class="form-field">
+              <label for="ai-key">API Key（本地 Ollama 可填 ollama）</label>
+              <input id="ai-key" name="apiKey" class="field-input" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…" />
+            </div>
+            <div class="form-field">
+              <label for="ai-model">模型名称</label>
+              <input id="ai-model" name="model" class="field-input" type="text" autocomplete="off" spellcheck="false" placeholder="deepseek-chat…" />
+            </div>
+            <div class="form-field">
+              <label for="ai-persona">干员回复风格</label>
+              <select id="ai-persona" name="persona" class="field-input">
+                <option value="arknights">罗德岛干员口吻（有角色代入感）</option>
+                <option value="concise">简洁高效专业助手</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-footer">
+            <button type="button" id="btn-save-ai" class="btn-primary">保存对话配置</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../../node_modules/pixi.js/dist/pixi.min.js"></script>
+  <script src="../../node_modules/pixi-spine/dist/pixi-spine.js"></script>
+  <script src="./settings.js"></script>
+</body>
+</html>
