@@ -76,6 +76,10 @@
   const aiKey = document.getElementById('ai-key');
   const aiModel = document.getElementById('ai-model');
   const aiPersona = document.getElementById('ai-persona');
+  const aiNickname = document.getElementById('ai-nickname');
+  const aiCompanionNote = document.getElementById('ai-companion-note');
+  const aiMemoryScope = document.getElementById('ai-memory-scope');
+  const aiAutoMemory = document.getElementById('ai-auto-memory');
   const btnSaveAi = document.getElementById('btn-save-ai');
 
   let currentCfg = null;
@@ -539,7 +543,11 @@
     aiBase.value = cfg.ai?.apiBase || '';
     aiKey.value = cfg.ai?.apiKey || '';
     aiModel.value = cfg.ai?.model || '';
-    aiPersona.value = cfg.ai?.persona || 'arknights';
+    aiPersona.value = cfg.ai?.persona || 'companion';
+    aiNickname.value = cfg.ai?.userNickname || '博士';
+    aiCompanionNote.value = cfg.ai?.companionNote || '';
+    aiMemoryScope.value = cfg.ai?.memoryScope || 'global';
+    aiAutoMemory.checked = cfg.ai?.autoMemory !== false;
 
     const mirror = cfg.assetSource?.mirror || 'jsdelivr';
     cfgMirror.value = mirror;
@@ -769,10 +777,140 @@
         apiKey: aiKey.value.trim(),
         model: aiModel.value.trim(),
         persona: aiPersona.value,
+        userNickname: aiNickname.value.trim() || '博士',
+        companionNote: aiCompanionNote.value.trim(),
+        memoryScope: aiMemoryScope.value,
+        autoMemory: aiAutoMemory.checked,
       },
     });
     flashSaved('AI 对话配置已保存');
   });
+
+  const memoryInput = document.getElementById('memory-input');
+  const memoryList = document.getElementById('memory-list');
+  const memorySummary = document.getElementById('memory-summary');
+  const memoryDigest = document.getElementById('memory-digest');
+  const memoryToast = document.getElementById('memory-toast');
+  let activeThread = null;
+  let toastTimer;
+  let confirmation;
+
+  function notifyMemory(text) {
+    clearTimeout(toastTimer);
+    memoryToast.textContent = text;
+    toastTimer = setTimeout(() => { memoryToast.textContent = ''; }, 3600);
+  }
+
+  function memoryError(err) {
+    notifyMemory(String(err.message || err).replace(/^Error invoking remote method .*?: Error: /, ''));
+  }
+
+  function cancelConfirmation() {
+    if (!confirmation) return;
+    const { button, label, timer } = confirmation;
+    clearTimeout(timer);
+    button.classList.remove('confirming');
+    button.textContent = label;
+    confirmation = null;
+  }
+
+  function renderMemory({ threadKey, operatorName, stats, rollingSummary, facts }) {
+    if (activeThread !== threadKey) {
+      cancelConfirmation();
+      memoryInput.value = '';
+      memoryToast.textContent = '';
+      activeThread = threadKey;
+    }
+    document.getElementById('memory-thread').textContent = threadKey === 'global' ? '全局共享' : operatorName;
+    document.getElementById('memory-count').textContent = `历史消息 ${stats.messageCount} 条`;
+    document.getElementById('fact-count').textContent = `长期记忆 ${stats.factCount} / 40 条`;
+    memorySummary.textContent = rollingSummary || '聊满一定轮数后，会自动沉淀近期对话摘要';
+    memorySummary.classList.toggle('muted', !rollingSummary);
+
+    const template = document.getElementById('memory-item');
+    const rows = facts.map((fact) => {
+      const row = template.content.firstElementChild.cloneNode(true);
+      const source = row.querySelector('.memory-source');
+      source.textContent = fact.source === 'manual' ? '手动' : '自动';
+      source.classList.toggle('auto', fact.source !== 'manual');
+      row.querySelector('.memory-text').textContent = fact.text;
+      const button = row.querySelector('button');
+      button.dataset.factId = fact.id;
+      button.setAttribute('aria-label', '删除记忆：' + fact.text);
+      button.addEventListener('click', () => window.arkPet.deleteMemoryFact(fact.id).catch(memoryError));
+      return row;
+    });
+    if (memoryList.children.length !== rows.length ||
+        rows.some((row, index) => !row.isEqualNode(memoryList.children[index]))) {
+      memoryList.replaceChildren(...rows);
+    }
+  }
+
+  document.getElementById('memory-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const text = memoryInput.value.trim();
+    if (!text) return notifyMemory('请输入记忆内容。');
+    try {
+      await window.arkPet.addMemoryFact(text);
+      memoryInput.value = '';
+      memoryInput.focus();
+      memoryList.scrollTop = memoryList.scrollHeight;
+      notifyMemory('已保存手动记忆。');
+    } catch (err) {
+      memoryError(err);
+    }
+  });
+
+  memoryDigest.addEventListener('click', async () => {
+    const key = activeThread;
+    memoryDigest.disabled = true;
+    memoryDigest.textContent = '正在整理…';
+    try {
+      const result = await window.arkPet.consolidateMemoryNow();
+      if (key === activeThread) notifyMemory(result.message);
+    } catch (err) {
+      memoryError(err);
+    } finally {
+      memoryDigest.disabled = false;
+      memoryDigest.textContent = '立即整理记忆';
+    }
+  });
+
+  function bindClear(id, keepFacts) {
+    const button = document.getElementById(id);
+    button.addEventListener('click', async () => {
+      const confirmed = confirmation?.button === button;
+      cancelConfirmation();
+      if (!confirmed) {
+        confirmation = { button, label: button.textContent, timer: setTimeout(cancelConfirmation, 4000) };
+        button.textContent = keepFacts ? '确认清空对话？' : '确认重置全部？';
+        button.classList.add('confirming');
+        return;
+      }
+      try {
+        await window.arkPet.clearMemory({ keepFacts });
+        notifyMemory(keepFacts ? '聊天已清空，摘要与记忆已保留。' : '当前线程的全部记忆已重置。');
+      } catch (err) {
+        memoryError(err);
+      }
+    });
+  }
+
+  bindClear('memory-clear', true);
+  bindClear('memory-reset', false);
+  window.addEventListener('blur', cancelConfirmation);
+  function showMemory() {
+    document.querySelector('.nav-btn[data-tab="assistant"]').click();
+    document.getElementById('memory-title').focus({ preventScroll: true });
+    document.getElementById('panel-memory').scrollIntoView({ block: 'start' });
+  }
+
+  window.arkPet.onShowMemory(showMemory);
+  if (location.hash === '#memory') showMemory();
+  window.arkPet.onMemoryUpdated(renderMemory);
+  window.arkPet.getMemory().then((snapshot) => {
+    if (!activeThread) renderMemory(snapshot);
+  }).catch(memoryError);
 
   window.arkPet.onConfigChanged((cfg) => syncForm(cfg));
   window.arkPet.onPomodoroTick((st) => updatePomoUI(st));

@@ -1,7 +1,7 @@
 {
   "name": "ark-ai-pet",
   "productName": "ArkMates",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "description": "ArkMates — 明日方舟干员 Windows 桌面伴侣，支持本地 Spine 渲染与 Antigravity / Codex / DSH 对话完成提醒",
   "main": "src/main/index.js",
   "scripts": {

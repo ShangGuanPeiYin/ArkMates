@@ -35,7 +35,22 @@ contextBridge.exposeInMainWorld('arkPet', {
     ipcRenderer.on('walk:state', handler);
     return () => ipcRenderer.removeListener('walk:state', handler);
   },
-  openSettings: () => ipcRenderer.send('app:open-settings'),
+  openSettings: (page) => ipcRenderer.send('app:open-settings', page),
+  onShowMemory: (cb) => {
+    const handler = () => cb();
+    ipcRenderer.on('settings:memory', handler);
+    return () => ipcRenderer.removeListener('settings:memory', handler);
+  },
+  getMemory: () => ipcRenderer.invoke('memory:get'),
+  addMemoryFact: (text, category) => ipcRenderer.invoke('memory:add-fact', { text, category }),
+  deleteMemoryFact: (factId) => ipcRenderer.invoke('memory:delete-fact', factId),
+  consolidateMemoryNow: () => ipcRenderer.invoke('memory:consolidate-now'),
+  clearMemory: (opts) => ipcRenderer.invoke('memory:clear', opts),
+  onMemoryUpdated: (cb) => {
+    const handler = (_e, snapshot) => cb(snapshot);
+    ipcRenderer.on('memory:updated', handler);
+    return () => ipcRenderer.removeListener('memory:updated', handler);
+  },
   showContextMenu: () => ipcRenderer.send('pet:context-menu'),
   focusTool: (toolId) => ipcRenderer.invoke('tool:focus', toolId),
   testAlert: (toolId) => ipcRenderer.invoke('monitor:test-alert', toolId),

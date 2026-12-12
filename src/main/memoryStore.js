@@ -1,0 +1,173 @@
+const fs = require('fs');
+const path = require('path');
+const { randomUUID } = require('crypto');
+
+function resolveThreadKey(memoryScope, operatorId) {
+  return memoryScope === 'per-operator' && operatorId ? 'op:' + operatorId : 'global';
+}
+
+function emptyThread() {
+  return {
+    messages: [], rollingSummary: '', facts: [],
+    lastConsolidatedMessageId: null, lastConsolidatedAt: null, updatedAt: Date.now(),
+  };
+}
+
+function pendingStart(thread) {
+  return thread.messages.findIndex((m) => m.id === thread.lastConsolidatedMessageId) + 1;
+}
+
+function normalize(text) {
+  return text.normalize('NFKC').toLowerCase().replace(/[\s\p{P}]+/gu, '');
+}
+
+function mergeFact(thread, text, category, source) {
+  const key = typeof text === 'string' && normalize(text);
+  if (!key) return null;
+  const facts = thread.facts;
+  let fact = facts.find((item) => normalize(item.text) === key);
+  if (fact?.source === 'manual' && source !== 'manual') return fact;
+  if (fact) {
+    facts.splice(facts.indexOf(fact), 1);
+  } else {
+    if (facts.length >= 40) {
+      const auto = facts.findIndex((item) => item.source !== 'manual');
+      if (auto < 0) {
+        if (source === 'manual') throw new Error('已有 40 条手动记忆，请先删除一条。');
+        return null;
+      }
+      facts.splice(auto, 1);
+    }
+    fact = { id: 'f_' + randomUUID(), createdAt: Date.now() };
+  }
+  Object.assign(fact, { text: text.trim().slice(0, 500), category, source, updatedAt: Date.now() });
+  facts.push(fact);
+  return fact;
+}
+
+class MemoryStore {
+  constructor(filePath) {
+    this.filePath = filePath;
+    this.threads = Object.create(null);
+    const backup = filePath + '.bak';
+    if (!fs.existsSync(filePath) && fs.existsSync(backup)) fs.renameSync(backup, filePath);
+    try {
+      const data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      if (data?.version !== 1) return;
+      for (const [key, t] of Object.entries(data.threads || {})) {
+        if (!Array.isArray(t?.messages) || !Array.isArray(t.facts) || typeof t.rollingSummary !== 'string') continue;
+        if (!t.messages.every((m) => typeof m?.id === 'string' && typeof m.content === 'string'
+          && ['user', 'assistant'].includes(m.role) && Number.isFinite(m.timestamp))) continue;
+        if (!t.facts.every((f) => typeof f?.id === 'string' && typeof f.text === 'string')) continue;
+        this.threads[key] = { ...emptyThread(), ...t };
+      }
+    } catch (err) {
+      if (err.code !== 'ENOENT' && !(err instanceof SyntaxError)) throw err;
+    }
+  }
+
+  // Publish the new in-memory state only after the complete file is installed.
+  _save(key, thread) {
+    thread.updatedAt = Date.now();
+    const data = { version: 1, threads: { ...this.threads, [key]: thread } };
+    const file = this.filePath;
+    const tmp = file + '.tmp';
+    const backup = file + '.bak';
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    try {
+      fs.writeFileSync(tmp, JSON.stringify(data), { encoding: 'utf8', flush: true });
+      try {
+        fs.renameSync(tmp, file);
+      } catch (err) {
+        if (!['EEXIST', 'EPERM', 'EACCES'].includes(err.code) || !fs.existsSync(file)) throw err;
+        fs.renameSync(file, backup);
+        try {
+          fs.renameSync(tmp, file);
+        } catch (installError) {
+          fs.renameSync(backup, file);
+          throw installError;
+        }
+        fs.rmSync(backup, { force: true });
+      }
+      this.threads[key] = thread;
+    } finally {
+      fs.rmSync(tmp, { force: true });
+    }
+  }
+
+  _copy(key) {
+    return structuredClone(this.threads[key] || emptyThread());
+  }
+
+  getThread(threadKey) {
+    const thread = this._copy(threadKey);
+    const messageCount = thread.messages.length;
+    return {
+      threadKey, ...thread,
+      stats: { messageCount, factCount: thread.facts.length, pendingConsolidationCount: messageCount - pendingStart(thread) },
+    };
+  }
+
+  appendMessage(key, { role, content, timestamp = Date.now(), operatorId = '', operatorName = '' }) {
+    if (!['user', 'assistant'].includes(role) || typeof content !== 'string' || !content.trim()
+      || !Number.isFinite(timestamp)) throw new Error('消息格式无效。');
+    const thread = this._copy(key);
+    const message = { id: 'm_' + randomUUID(), role, content, timestamp, operatorId, operatorName };
+    thread.messages.push(message);
+    if (thread.messages.length > 200 && thread.messages.shift().id === thread.lastConsolidatedMessageId) {
+      thread.lastConsolidatedMessageId = null;
+    }
+    this._save(key, thread);
+    return { ...message };
+  }
+
+  getPendingForConsolidation(key, { keepRecent = 16, minBatch = 10, force = false } = {}) {
+    const thread = this._copy(key);
+    const end = Math.max(0, thread.messages.length - (force ? 0 : keepRecent));
+    const batch = thread.messages.slice(pendingStart(thread), end);
+    return batch.length >= (force ? 2 : minBatch) ? batch : [];
+  }
+
+  applyConsolidation(key, { rollingSummary, newFacts = [], consolidatedUpToId }) {
+    const thread = this._copy(key);
+    const index = thread.messages.findIndex((m) => m.id === consolidatedUpToId);
+    if (index < pendingStart(thread)) throw new Error('对话记录已变更，本次整理已取消。');
+    const previous = new Set(thread.facts.map((f) => f.id));
+    thread.rollingSummary = rollingSummary.trim().slice(0, 500);
+    for (const f of newFacts) {
+      mergeFact(thread, typeof f === 'string' ? f : f?.text, f?.category || 'note', 'auto');
+    }
+    thread.lastConsolidatedMessageId = consolidatedUpToId;
+    thread.lastConsolidatedAt = Date.now();
+    this._save(key, thread);
+    return thread.facts.filter((f) => !previous.has(f.id)).length;
+  }
+
+  addFact(key, text, category = 'note', source = 'manual') {
+    const thread = this._copy(key);
+    const fact = mergeFact(thread, text, category, source);
+    if (!fact) throw new Error('请输入有效的记忆内容。');
+    this._save(key, thread);
+    return { ...fact };
+  }
+
+  deleteFact(key, factId) {
+    const thread = this._copy(key);
+    const index = thread.facts.findIndex((f) => f.id === factId);
+    if (index < 0) return false;
+    thread.facts.splice(index, 1);
+    this._save(key, thread);
+    return true;
+  }
+
+  clearMessages(key, { keepFacts = true } = {}) {
+    const thread = emptyThread();
+    if (keepFacts && this.threads[key]) {
+      thread.facts = structuredClone(this.threads[key].facts);
+      thread.rollingSummary = this.threads[key].rollingSummary;
+    }
+    this._save(key, thread);
+  }
+}
+
+module.exports = { MemoryStore, resolveThreadKey };

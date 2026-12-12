@@ -1507,6 +1507,93 @@ select.field-input option {
   justify-content: flex-end;
 }
 
+.companion-note { grid-column: 1 / -1; }
+#tab-assistant .toggle-sub { display: block; }
+#panel-memory { font-variant-numeric: tabular-nums; }
+#panel-memory h3 { font-size: 12px; margin: 16px 0 8px; }
+
+.memory-stats,
+.memory-actions,
+#memory-form,
+#memory-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.memory-stats {
+  flex-wrap: wrap;
+  gap: 16px;
+  color: var(--prts-ink-2);
+  font-size: 12px;
+}
+
+#memory-thread,
+.memory-source {
+  padding: 4px 8px;
+  border-radius: 2px;
+  background: var(--prts-carbon);
+  color: var(--rhodes-surface);
+  overflow-wrap: anywhere;
+}
+
+#memory-summary,
+#memory-list {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--prts-ink-2);
+}
+
+#memory-summary {
+  padding: 12px;
+  background: var(--rhodes-input-bg);
+  border-left: 2px solid var(--rhodes-cyan);
+  border-radius: 2px;
+}
+
+#memory-summary.muted,
+#memory-list:empty::before {
+  color: var(--prts-ink-3);
+  font-size: 12px;
+}
+
+#memory-list:empty::before { content: "还没有长期记忆，可以先告诉干员一件重要的事。"; }
+#memory-list { list-style: none; max-height: 240px; overflow-y: auto; }
+#memory-list li { padding: 4px; border-bottom: 1px solid var(--rhodes-line); }
+.memory-source { flex: none; padding: 2px 8px; font-size: 11px; }
+.memory-source.auto { background: var(--rhodes-inset); color: var(--prts-ink-2); }
+.memory-text { flex: 1; }
+.memory-text, #memory-summary { user-select: text; overflow-wrap: anywhere; white-space: pre-wrap; }
+.memory-delete { display: grid; place-items: center; padding: 0 8px; border-color: transparent; }
+#memory-form { margin-top: 12px; }
+#memory-form input { min-width: 0; flex: 1; }
+.memory-actions { margin: 16px 0 8px; flex-wrap: wrap; }
+.memory-actions .btn-primary { margin-right: auto; }
+#memory-reset, .memory-delete:hover { color: var(--signal-danger); }
+#panel-memory button.confirming {
+  background: var(--signal-danger);
+  border-color: var(--signal-danger);
+  color: var(--rhodes-surface);
+}
+
+#panel-memory button:disabled { cursor: wait; opacity: 0.6; }
+#memory-title:focus-visible { outline: 2px solid var(--rhodes-cyan); outline-offset: 4px; }
+#memory-toast:not(:empty) {
+  position: fixed;
+  bottom: 20px;
+  right: 24px;
+  max-width: 420px;
+  padding: 12px 16px;
+  border-radius: 4px;
+  background: var(--prts-carbon);
+  color: var(--rhodes-surface);
+  border-left: 4px solid var(--rhodes-cyan);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  z-index: 10;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     animation-duration: 0.01ms !important;

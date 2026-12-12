@@ -499,15 +499,75 @@
             <div class="form-field">
               <label for="ai-persona">干员回复风格</label>
               <select id="ai-persona" name="persona" class="field-input">
-                <option value="arknights">罗德岛干员口吻（有角色代入感）</option>
-                <option value="concise">简洁高效专业助手</option>
+                <option value="companion">情感陪伴（有温度、记住你的习惯）</option>
+                <option value="arknights">明日方舟干员口吻</option>
+                <option value="concise">简洁专业助手</option>
               </select>
             </div>
+            <div class="form-field">
+              <label for="ai-nickname">希望干员怎么称呼你</label>
+              <input id="ai-nickname" class="field-input" placeholder="博士" maxlength="32" />
+            </div>
+            <div class="form-field">
+              <label for="ai-memory-scope">记忆作用域</label>
+              <select id="ai-memory-scope" class="field-input">
+                <option value="global">全局跨干员共享</option>
+                <option value="per-operator">按干员独立线程</option>
+              </select>
+            </div>
+            <div class="form-field companion-note">
+              <label for="ai-companion-note">陪伴设定补充（可选）</label>
+              <input id="ai-companion-note" class="field-input" maxlength="500" placeholder="工作累了多鼓励我，语气轻松自然" />
+            </div>
           </div>
-
+          <label class="toggle-row section-gap-top">
+            <span class="toggle-copy">
+              <span class="toggle-title">自动提炼长期记忆</span>
+              <span class="toggle-sub">保留最近 16 条原文，每积累 10 条更早的消息，自动调用所选模型整理。</span>
+            </span>
+            <span class="switch">
+              <input id="ai-auto-memory" type="checkbox" />
+              <span class="slider" aria-hidden="true"></span>
+            </span>
+          </label>
           <div class="form-footer">
             <button type="button" id="btn-save-ai" class="btn-primary">保存对话配置</button>
           </div>
+        </div>
+
+        <div class="panel" id="panel-memory">
+          <h2 class="panel-title" tabindex="-1" id="memory-title">情感陪伴与长期记忆</h2>
+          <div class="memory-stats" role="status" aria-live="polite">
+            <strong id="memory-thread">读取中…</strong>
+            <span id="memory-count"></span>
+            <span id="fact-count"></span>
+          </div>
+          <h3>近期对话摘要</h3>
+          <p id="memory-summary" aria-live="polite"></p>
+          <h3>长期记忆</h3>
+          <ul id="memory-list" aria-label="长期记忆条目"></ul>
+          <template id="memory-item">
+            <li>
+              <span class="memory-source"></span>
+              <span class="memory-text"></span>
+              <button class="btn-ghost memory-delete" type="button" aria-label="删除记忆">
+                <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2 4h12M6 4V2h4v2M4 4l.6 10h6.8L12 4M6.5 6v6M9.5 6v6"/>
+                </svg>
+              </button>
+            </li>
+          </template>
+          <form id="memory-form">
+            <input class="field-input" id="memory-input" aria-label="新增长期记忆" maxlength="500" autocomplete="off" placeholder="例如，我最近在冲刺项目，晚上 11 点提醒我早点睡" required />
+            <button class="btn-ghost" type="submit">添加记忆</button>
+          </form>
+          <div class="memory-actions">
+            <button type="button" class="btn-primary" id="memory-digest">立即整理记忆</button>
+            <button type="button" class="btn-ghost" id="memory-clear" title="保留摘要与长期记忆">清空聊天记录</button>
+            <button type="button" class="btn-ghost" id="memory-reset" title="删除当前线程的聊天、摘要和全部长期记忆">重置全部记忆</button>
+          </div>
+          <div class="muted">仅操作当前线程。清空聊天会保留摘要与记忆，重置会一并删除。</div>
+          <div id="memory-toast" role="status" aria-live="polite"></div>
         </div>
       </section>
     </main>

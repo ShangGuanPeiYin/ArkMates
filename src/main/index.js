@@ -8,7 +8,8 @@ const { downloadCatalogIndex, downloadOperatorAssets, downloadOperatorBatch } = 
 const { WalkController, computeTrackBounds, computeGroundOffsetFromWindowY } = require('./walkController');
 const { MonitorManager } = require('./monitors/monitorManager');
 const { isToolFocused, focusToolWindow, stripWin11GhostFrame } = require('./windowHelper');
-const { chatWithPet } = require('./llmClient');
+const { chatWithPet, consolidateMemory } = require('./llmClient');
+const { MemoryStore, resolveThreadKey } = require('./memoryStore');
 
 const STARTER_OPERATOR_IDS = ['002_amiya', '003_kalts', '103_angel', '102_texas', '377_gdglow'];
 
@@ -28,6 +29,8 @@ let petWindow = null;
 let settingsWindow = null;
 let tray = null;
 let configStore = null;
+let memoryStore = null;
+const consolidatingThreads = new Set();
 let catalog = null;
 let monitorManager = null;
 let walkController = null;
@@ -201,10 +204,11 @@ function createPetWindow() {
   });
 }
 
-function openSettingsWindow() {
+function openSettingsWindow(showMemory = false) {
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.show();
     settingsWindow.focus();
+    if (showMemory) settingsWindow.webContents.send('settings:memory');
     return;
   }
 
@@ -224,7 +228,7 @@ function openSettingsWindow() {
     },
   });
 
-  settingsWindow.loadFile(path.join(__dirname, '..', 'renderer', 'settings.html'));
+  settingsWindow.loadFile(path.join(__dirname, '..', 'renderer', 'settings.html'), showMemory ? { hash: 'memory' } : {});
   settingsWindow.on('closed', () => {
     settingsWindow = null;
   });
@@ -307,7 +311,58 @@ function applyConfigPatch(patch) {
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.webContents.send('config:changed', next);
   }
+  if (prev.operatorId !== next.operatorId || prev.ai.memoryScope !== next.ai.memoryScope) {
+    broadcastMemoryUpdate();
+  }
   return next;
+}
+
+function getActiveThreadKey(cfg = configStore.getAll()) {
+  return resolveThreadKey(cfg.ai.memoryScope, cfg.operatorId);
+}
+
+function getActiveMemory() {
+  const cfg = configStore.getAll();
+  const thread = memoryStore.getThread(getActiveThreadKey(cfg));
+  thread.operatorName = catalog.getEntry(cfg.operatorId)?.name || cfg.operatorId;
+  return thread;
+}
+
+function broadcastMemoryUpdate() {
+  const snapshot = getActiveMemory();
+  for (const win of [petWindow, settingsWindow]) {
+    if (win && !win.isDestroyed()) win.webContents.send('memory:updated', snapshot);
+  }
+}
+
+async function runConsolidation(threadKey, cfg, { force = false } = {}) {
+  const failure = (message) => ({ ok: false, consolidatedCount: 0, addedFacts: 0, message });
+  if (!cfg.ai.apiKey?.trim()) return failure('请先填写 API Key 并保存对话配置。');
+  if (consolidatingThreads.has(threadKey)) return failure('当前记忆正在整理中，请稍候。');
+  consolidatingThreads.add(threadKey);
+  try {
+    const batch = memoryStore.getPendingForConsolidation(threadKey, { force });
+    if (!batch.length) return failure('至少需要 2 条未整理的消息，再聊几句吧。');
+    const { rollingSummary, facts } = memoryStore.getThread(threadKey);
+    const result = await consolidateMemory({
+      ...cfg.ai, operatorName: catalog.getEntry(cfg.operatorId)?.name || '阿米娅',
+      existingSummary: rollingSummary, existingFacts: facts, messagesToDigest: batch,
+    });
+    if (!result.ok) throw new Error(result.error);
+    const addedFacts = memoryStore.applyConsolidation(threadKey, {
+      rollingSummary: result.summary, newFacts: result.facts, consolidatedUpToId: batch.at(-1).id,
+    });
+    broadcastMemoryUpdate();
+    return {
+      ok: true, consolidatedCount: batch.length, addedFacts,
+      message: `已整理 ${batch.length} 条消息，新增 ${addedFacts} 条记忆。`,
+    };
+  } catch (err) {
+    console.warn('记忆整理失败', err.message);
+    return failure(err.message);
+  } finally {
+    consolidatingThreads.delete(threadKey);
+  }
 }
 
 function getPomodoroState() {
@@ -578,7 +633,7 @@ function registerIpc() {
     }
   });
 
-  ipcMain.on('app:open-settings', () => openSettingsWindow());
+  ipcMain.on('app:open-settings', (_e, page) => openSettingsWindow(page === 'memory'));
 
   ipcMain.handle('tool:focus', (_e, toolId) => focusToolWindow(toolId));
 
@@ -607,15 +662,48 @@ function registerIpc() {
   ipcMain.handle('reminder:stop-pomodoro', () => stopPomodoro());
   ipcMain.handle('reminder:pomodoro-state', () => getPomodoroState());
 
+  ipcMain.handle('memory:get', getActiveMemory);
+  ipcMain.handle('memory:add-fact', (_e, { text, category } = {}) => {
+    memoryStore.addFact(getActiveThreadKey(), text, category);
+    broadcastMemoryUpdate();
+  });
+  ipcMain.handle('memory:delete-fact', (_e, factId) => {
+    memoryStore.deleteFact(getActiveThreadKey(), factId);
+    broadcastMemoryUpdate();
+  });
+  ipcMain.handle('memory:clear', (_e, opts) => {
+    memoryStore.clearMessages(getActiveThreadKey(), { keepFacts: opts?.keepFacts !== false });
+    broadcastMemoryUpdate();
+  });
+  ipcMain.handle('memory:consolidate-now', () => {
+    const cfg = configStore.getAll();
+    return runConsolidation(getActiveThreadKey(cfg), cfg, { force: true });
+  });
   ipcMain.handle('ai:ask', async (_e, payload) => {
     const cfg = configStore.getAll();
-    const op = catalog.getOperatorAssets(cfg.operatorId);
-    return chatWithPet({
-      ...cfg.ai,
-      operatorName: op ? op.name : '阿米娅',
-      history: payload?.history || [],
-      userMessage: payload?.message || '',
+    const prompt = payload?.message?.trim();
+    if (!cfg.ai.enabled || !cfg.ai.apiKey?.trim() || !cfg.ai.apiBase?.trim()) {
+      throw new Error('请在设置的「番茄钟与对话」填写 API Key 和接口地址，保存后启用对话。');
+    }
+    if (!prompt) throw new Error('请输入消息。');
+    const key = getActiveThreadKey(cfg);
+    const { messages, rollingSummary, facts } = memoryStore.getThread(key);
+    const operatorId = cfg.operatorId;
+    const operatorName = catalog.getEntry(operatorId)?.name || '阿米娅';
+    const user = memoryStore.appendMessage(key, { role: 'user', content: prompt, operatorId, operatorName });
+    broadcastMemoryUpdate();
+    const reply = await chatWithPet({
+      ...cfg.ai, operatorName, rollingSummary, facts, history: messages.slice(-16),
+      prompt, lastMessageTimestamp: messages.at(-1)?.timestamp,
     });
+    // A reset during the request must not resurrect cleared messages.
+    if (!memoryStore.getThread(key).messages.some((m) => m.id === user.id)) return;
+    memoryStore.appendMessage(key, { role: 'assistant', content: reply, operatorId, operatorName });
+    broadcastMemoryUpdate();
+    if (cfg.ai.autoMemory !== false && configStore.getAll().ai.autoMemory !== false) {
+      void runConsolidation(key, cfg);
+    }
+    return reply;
   });
 }
 
@@ -635,7 +723,9 @@ if (!isSmokeTest) {
 }
 
 app.whenReady().then(() => {
-  const cfgPath = path.join(app.getPath('userData'), 'config.json');
+  const userDataDir = app.getPath('userData');
+  memoryStore = new MemoryStore(path.join(userDataDir, 'companion-memory.json'));
+  const cfgPath = path.join(userDataDir, 'config.json');
   const legacyCfgPath = path.join(app.getPath('appData'), 'ark-ai-pet', 'config.json');
   if (!fs.existsSync(cfgPath) && fs.existsSync(legacyCfgPath)) {
     fs.mkdirSync(path.dirname(cfgPath), { recursive: true });

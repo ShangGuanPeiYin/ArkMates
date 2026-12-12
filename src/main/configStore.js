@@ -44,7 +44,11 @@ const DEFAULT_CONFIG = {
     apiBase: 'https://api.deepseek.com/v1',
     apiKey: '',
     model: 'deepseek-chat',
-    persona: 'arknights',
+    persona: 'companion',
+    userNickname: '博士',
+    companionNote: '',
+    memoryScope: 'global',
+    autoMemory: true,
   },
 };
 

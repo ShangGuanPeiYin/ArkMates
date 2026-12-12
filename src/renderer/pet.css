@@ -72,6 +72,8 @@ body {
   bottom: 180px;
   transform: translateX(-50%);
   width: max-content;
+  /* Reserve the lower interaction area even with all status pills visible. */
+  max-height: calc(100vh - 96px);
   max-width: calc(100vw - 16px);
   z-index: 10;
   display: flex;
@@ -189,6 +191,8 @@ body {
 /* Tactical Alert Bubble */
 #alert-bubble {
   pointer-events: auto;
+  max-height: 96px;
+  overflow-y: auto;
   position: relative;
   width: 288px;
   padding: 10px 12px 11px;
@@ -294,6 +298,11 @@ body {
 #chat-panel {
   pointer-events: auto;
   width: 320px;
+  display: flex;
+  flex-direction: column;
+  max-height: 340px;
+  min-height: 0;
+  font-variant-numeric: tabular-nums;
   background: var(--rhodes-hud);
   border: 1px solid var(--rhodes-line-strong);
   border-top: 3px solid var(--rhodes-cyan);
@@ -303,6 +312,8 @@ body {
   color: var(--prts-ink);
   animation: hudPopIn 180ms var(--ease-out);
 }
+
+#chat-panel > :is(.chat-header, #chat-form) { flex: none; }
 
 .chat-header {
   display: flex;
@@ -375,8 +386,32 @@ body {
   outline-offset: 1px;
 }
 
+#chat-memory {
+  width: auto;
+  padding: 0 8px;
+  font: 600 11px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--prts-carbon);
+  border-color: var(--rhodes-cyan-line);
+}
+
+#chat-panel :disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.chat-time {
+  align-self: center;
+  color: var(--prts-ink-3);
+  font-size: 11px;
+}
+
+.msg.thinking { color: var(--prts-ink-3); }
+.msg.error { color: #b91c1c; }
+
 #chat-messages {
-  max-height: 124px;
+  min-height: 0;
+  max-height: 210px;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 8px 10px;
@@ -402,6 +437,9 @@ body {
 }
 
 .msg {
+  flex: none;
+  user-select: text;
+  white-space: pre-wrap;
   padding: 6px 9px;
   border-radius: 4px;
   max-width: 90%;

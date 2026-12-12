@@ -29,7 +29,6 @@
   stageWrap.appendChild(app.view);
 
   let config = null;
-  let currentOperator = null;
   let spineObj = null;
   let animMap = { idle: null, move: null, interact: null };
   let isWorking = false;
@@ -45,7 +44,11 @@
   let currentAlertTool = null;
   let alertHideTimer = null;
   let currentIgnoreMouse = true;
-  let chatHistory = [];
+  const chatMemory = document.getElementById('chat-memory');
+  const chatSend = document.getElementById('chat-send');
+  let memory = null;
+  let sendingKey = null;
+  let chatError = '';
 
   function setIgnoreMouse(ignore) {
     if (ignore !== currentIgnoreMouse) {
@@ -124,13 +127,7 @@
     if (!topOverlay) return;
     const winW = window.innerWidth || 360;
     const winH = window.innerHeight || 420;
-    if (!spineObj) {
-      topOverlay.style.left = `${Math.round(winW / 2)}px`;
-      topOverlay.style.bottom = '180px';
-      return;
-    }
-
-    const b = spineObj.getBounds();
+    const b = spineObj?.getBounds() || { width: 0, height: 0 };
     const petCenterX = b.width > 0 ? b.x + b.width / 2 : winW / 2;
     const petTopY = b.height > 0 ? b.y : winH - 180;
 
@@ -173,7 +170,6 @@
       return;
     }
 
-    currentOperator = assets;
     chatOpName.textContent = `${assets.name} · 罗德岛助手`;
 
     try {
@@ -234,13 +230,75 @@
     window.arkPet.setWalkPause('alert', false);
   }
 
-  function appendChatMsg(role, text) {
-    const div = document.createElement('div');
-    div.className = `msg ${role}`;
-    div.textContent = text;
-    chatMessages.appendChild(div);
+  function timeLabel(date) {
+    const today = new Date();
+    const yesterday = new Date(today);
+    yesterday.setDate(today.getDate() - 1);
+    const pad = (n) => String(n).padStart(2, '0');
+    let day = `${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+    if (date.toDateString() === today.toDateString()) day = '今天';
+    if (date.toDateString() === yesterday.toDateString()) day = '昨天';
+    return `${day} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
+
+  function renderChat() {
+    if (!memory) return;
+    const { messages, threadKey, stats } = memory;
+    chatMemory.textContent = `记忆 ${stats.factCount}`;
+    chatMemory.setAttribute('aria-label', `管理长期记忆，已有 ${stats.factCount} 条`);
+    chatMemory.title = `${threadKey === 'global' ? '全局共享' : memory.operatorName} · 历史消息 ${stats.messageCount} 条 · 点击管理长期记忆`;
+    const fragment = document.createDocumentFragment();
+    function append(className, text) {
+      const div = document.createElement('div');
+      div.className = className;
+      div.textContent = text;
+      fragment.append(div);
+    }
+    if (!messages.length) {
+      append('msg pet', `${config?.ai?.userNickname || '博士'}，我在呢。今天过得怎么样？`);
+    }
+    let previous;
+    for (const message of messages) {
+      const date = new Date(message.timestamp);
+      if (!previous || date - previous > 1800000 || date.toDateString() !== previous.toDateString()) {
+        append('chat-time', timeLabel(date));
+      }
+      append(message.role === 'user' ? 'msg user' : 'msg pet', message.content);
+      previous = date;
+    }
+    if (sendingKey === threadKey) append('msg pet thinking', '正在思考…');
+    if (chatError) append('msg pet error', chatError);
+    // Leave unchanged history in place so the live region only announces new rows.
+    let existing = chatMessages.firstElementChild;
+    while (existing && fragment.firstElementChild && existing.isEqualNode(fragment.firstElementChild)) {
+      existing = existing.nextElementSibling;
+      fragment.firstElementChild.remove();
+    }
+    while (existing) {
+      const next = existing.nextElementSibling;
+      existing.remove();
+      existing = next;
+    }
+    chatMessages.append(fragment);
+    positionOverlay();
     chatMessages.scrollTop = chatMessages.scrollHeight;
   }
+
+  function syncMemory(snapshot) {
+    if (memory && (snapshot.threadKey !== memory.threadKey || !snapshot.messages.length)) chatError = '';
+    memory = snapshot;
+    renderChat();
+  }
+
+  async function refreshMemory() {
+    const before = memory;
+    const snapshot = await window.arkPet.getMemory();
+    if (before === memory) syncMemory(snapshot);
+  }
+
+  window.arkPet.onMemoryUpdated(syncMemory);
+  chatMemory.addEventListener('click', () => window.arkPet.openSettings('memory'));
+  new ResizeObserver(positionOverlay).observe(topOverlay);
 
   function toggleChatPanel(forceOpen) {
     const willOpen = typeof forceOpen === 'boolean' ? forceOpen : chatPanel.classList.contains('hidden');
@@ -248,11 +306,11 @@
       chatPanel.classList.remove('hidden');
       window.arkPet.setWalkPause('chat', true);
       window.arkPet.setFocusable(true);
-      requestAnimationFrame(positionOverlay);
-      if (chatMessages.children.length === 0) {
-        const name = currentOperator?.name || '阿米娅';
-        appendChatMsg('pet', `博士，${name}随时待命。需要我帮你看下什么问题吗？`);
-      }
+      requestAnimationFrame(() => {
+        positionOverlay();
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+      });
+      void refreshMemory();
       setIgnoreMouse(false);
       setTimeout(() => chatInput.focus(), 60);
     } else {
@@ -392,25 +450,27 @@
   chatForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const text = chatInput.value.trim();
-    if (!text) return;
+    if (!text || sendingKey || !memory) return;
+    sendingKey = memory.threadKey;
+    chatError = '';
+    chatInput.disabled = chatSend.disabled = true;
     chatInput.value = '';
-    appendChatMsg('user', text);
-
-    if (!config?.ai?.apiKey) {
-      appendChatMsg('pet', '尚未配置 AI API Key，点击右上角设置图标进入 PRTS 终端即可启用对话。');
-      return;
-    }
-
+    renderChat();
     playAnim('move', true);
     try {
-      const reply = await window.arkPet.askPet({ message: text, history: chatHistory });
-      chatHistory.push({ role: 'user', content: text }, { role: 'assistant', content: reply });
-      if (chatHistory.length > 16) chatHistory = chatHistory.slice(-16);
-      appendChatMsg('pet', reply);
+      await window.arkPet.askPet({ message: text });
       playAnim('interact', false, true);
     } catch (err) {
-      appendChatMsg('pet', `出错了：${err.message || err}`);
+      if (memory.threadKey === sendingKey) {
+        chatError = String(err.message || err).replace(/^Error invoking remote method .*?: Error: /, '');
+        if (!config?.ai?.enabled || !config?.ai?.apiKey || !config?.ai?.apiBase) chatInput.value = text;
+      }
       playAnim('idle', true);
+    } finally {
+      sendingKey = null;
+      chatInput.disabled = chatSend.disabled = false;
+      renderChat();
+      if (!chatPanel.classList.contains('hidden')) chatInput.focus();
     }
   });
 
@@ -421,6 +481,7 @@
       walkFacing = null;
     }
     config = nextCfg;
+    if (!memory?.messages.length) renderChat();
     if (opChanged) {
       await loadOperator(config.operatorId);
     } else {
@@ -531,6 +592,7 @@
   // Initial boot
   (async () => {
     config = await window.arkPet.getConfig();
+    void refreshMemory();
     await loadOperator(config.operatorId);
   })();
 })();
