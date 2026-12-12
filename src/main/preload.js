@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('arkPet', {
   },
 
   setIgnoreMouse: (ignore) => ipcRenderer.send('pet:ignore-mouse', ignore),
+  setFocusable: (focusable) => ipcRenderer.send('pet:set-focusable', focusable),
   moveWindowBy: (dx, dy) => ipcRenderer.send('pet:move-by', dx, dy),
   saveWindowPos: () => ipcRenderer.send('pet:save-pos'),
   setWalkPause: (reason, active) => ipcRenderer.send('pet:walk-pause', reason, active),

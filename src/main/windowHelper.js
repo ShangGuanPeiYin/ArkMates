@@ -122,4 +122,47 @@ if ($target) {
   return res === 'OK';
 }
 
-module.exports = { getForegroundWindowInfo, isToolFocused, focusToolWindow };
+/**
+ * Strips Windows 11 DWM non-client ghost titlebar from a transparent frameless Electron window.
+ * Converts the window to pure WS_POPUP + disables DWM NC rendering while keeping full glass (-1 margins).
+ * @param {Buffer} nativeHandleBuffer Result of BrowserWindow.getNativeWindowHandle()
+ */
+async function stripWin11GhostFrame(nativeHandleBuffer) {
+  if (process.platform !== 'win32' || !Buffer.isBuffer(nativeHandleBuffer)) return false;
+  let hwndVal = 0n;
+  if (nativeHandleBuffer.length >= 8) {
+    hwndVal = nativeHandleBuffer.readBigUInt64LE(0);
+  } else if (nativeHandleBuffer.length >= 4) {
+    hwndVal = BigInt(nativeHandleBuffer.readUInt32LE(0));
+  }
+  if (hwndVal <= 0n) return false;
+
+  const ps = `
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class ArkDwmFix {
+  [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int X, int Y, int cx, int cy, uint flags);
+  [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hWnd, int attr, ref int val, int size);
+  [DllImport("dwmapi.dll")] public static extern int DwmExtendFrameIntoClientArea(IntPtr hWnd, ref MARGINS m);
+  [StructLayout(LayoutKind.Sequential)] public struct MARGINS { public int cxL, cxR, cyT, cyB; }
+  public static void Apply(long raw) {
+    IntPtr h = new IntPtr(raw);
+    int policy = 1; // DWMNCRP_DISABLED
+    DwmSetWindowAttribute(h, 2, ref policy, 4);
+    var m = new MARGINS { cxL = -1, cxR = -1, cyT = -1, cyB = -1 };
+    DwmExtendFrameIntoClientArea(h, ref m);
+    SetWindowLong(h, -16, unchecked((int)0x94000000)); // WS_POPUP | WS_VISIBLE | WS_CLIPSIBLINGS
+    SetWindowPos(h, IntPtr.Zero, 0, 0, 0, 0, 0x0037); // NOMOVE|NOSIZE|NOZORDER|NOACTIVATE|FRAMECHANGED
+  }
+}
+"@
+[ArkDwmFix]::Apply(${hwndVal.toString()}L)
+"OK"
+`;
+  const res = await runPowerShell(ps);
+  return res === 'OK';
+}
+
+module.exports = { getForegroundWindowInfo, isToolFocused, focusToolWindow, stripWin11GhostFrame };

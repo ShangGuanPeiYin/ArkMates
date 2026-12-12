@@ -247,16 +247,18 @@
     if (willOpen) {
       chatPanel.classList.remove('hidden');
       window.arkPet.setWalkPause('chat', true);
+      window.arkPet.setFocusable(true);
       requestAnimationFrame(positionOverlay);
       if (chatMessages.children.length === 0) {
         const name = currentOperator?.name || '阿米娅';
         appendChatMsg('pet', `博士，${name}随时待命。需要我帮你看下什么问题吗？`);
       }
       setIgnoreMouse(false);
-      setTimeout(() => chatInput.focus(), 40);
+      setTimeout(() => chatInput.focus(), 60);
     } else {
       chatPanel.classList.add('hidden');
       window.arkPet.setWalkPause('chat', false);
+      window.arkPet.setFocusable(false);
     }
   }
 

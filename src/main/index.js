@@ -7,7 +7,7 @@ const { AssetCatalog } = require('./assetCatalog');
 const { downloadCatalogIndex, downloadOperatorAssets, downloadOperatorBatch } = require('./assetDownloader');
 const { WalkController, computeTrackBounds, computeGroundOffsetFromWindowY } = require('./walkController');
 const { MonitorManager } = require('./monitors/monitorManager');
-const { isToolFocused, focusToolWindow } = require('./windowHelper');
+const { isToolFocused, focusToolWindow, stripWin11GhostFrame } = require('./windowHelper');
 const { chatWithPet } = require('./llmClient');
 
 const STARTER_OPERATOR_IDS = ['002_amiya', '003_kalts', '103_angel', '102_texas', '377_gdglow'];
@@ -153,16 +153,20 @@ function createPetWindow() {
     x,
     y,
     title: '',
+    type: 'toolbar',
     transparent: true,
     backgroundColor: '#00000000',
     frame: false,
     thickFrame: false,
     roundedCorners: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
     alwaysOnTop: true,
     skipTaskbar: true,
     resizable: false,
     hasShadow: false,
-    focusable: true,
+    focusable: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -171,6 +175,15 @@ function createPetWindow() {
   });
 
   petWindow.removeMenu();
+  petWindow.on('page-title-updated', (e) => e.preventDefault());
+  petWindow.on('blur', () => {
+    if (!petWindow || petWindow.isDestroyed()) return;
+    stripWin11GhostFrame(petWindow.getNativeWindowHandle()).catch(() => {});
+  });
+  petWindow.webContents.once('did-finish-load', () => {
+    if (!petWindow || petWindow.isDestroyed()) return;
+    stripWin11GhostFrame(petWindow.getNativeWindowHandle()).catch(() => {});
+  });
   petWindow.setAlwaysOnTop(true, 'screen-saver');
   petWindow.setIgnoreMouseEvents(true, { forward: true });
   petWindow.loadFile(path.join(__dirname, '..', 'renderer', 'pet.html'));
@@ -494,6 +507,18 @@ function registerIpc() {
   ipcMain.on('pet:ignore-mouse', (_e, ignore) => {
     if (petWindow && !petWindow.isDestroyed()) {
       petWindow.setIgnoreMouseEvents(Boolean(ignore), { forward: true });
+    }
+  });
+
+  ipcMain.on('pet:set-focusable', (_e, focusable) => {
+    if (!petWindow || petWindow.isDestroyed()) return;
+    const enable = Boolean(focusable);
+    petWindow.setFocusable(enable);
+    if (enable) {
+      petWindow.focus();
+    } else {
+      petWindow.blur();
+      stripWin11GhostFrame(petWindow.getNativeWindowHandle()).catch(() => {});
     }
   });
 
