@@ -1,8 +1,9 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, protocol, net, globalShortcut, nativeImage, screen, dialog } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, protocol, net, globalShortcut, nativeImage, screen, dialog, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { ConfigStore } = require('./configStore');
+const { syncChatShortcut, chatMenuLabel } = require('./chatShortcut');
 const {
   AssetCatalog,
   rewriteAtlasTextureUrls,
@@ -288,12 +289,18 @@ function openSettingsWindow(showMemory = false) {
   });
 }
 
+function toggleChat() {
+  if (petWindow && !petWindow.isDestroyed()) {
+    petWindow.webContents.send('pet:toggle-chat');
+  }
+}
+
 function buildContextMenu() {
   const cfg = configStore.getAll();
   return Menu.buildFromTemplate([
     {
-      label: '💬 打开快捷对话 (Alt+Shift+Space)',
-      click: () => petWindow && petWindow.webContents.send('pet:toggle-chat'),
+      label: chatMenuLabel(cfg.ai.shortcutEnabled !== false),
+      click: toggleChat,
     },
     {
       label: pomodoroTimer ? '🍅 停止番茄钟' : `🍅 开始番茄钟 (${cfg.reminders.pomodoroMinutes} 分钟)`,
@@ -335,6 +342,9 @@ function applyConfigPatch(patch) {
   const prev = configStore.getAll();
   const next = configStore.update(patch);
 
+  if (prev.ai.shortcutEnabled !== next.ai.shortcutEnabled) {
+    syncChatShortcut(globalShortcut, next.ai.shortcutEnabled !== false, toggleChat);
+  }
   if (patch.arkPetsRoot && patch.arkPetsRoot !== prev.arkPetsRoot) {
     catalog.setRoot(next.arkPetsRoot);
   }
@@ -373,7 +383,7 @@ function getActiveThreadKey(cfg = configStore.getAll()) {
 
 function getActiveMemory() {
   const cfg = configStore.getAll();
-  const thread = memoryStore.getThread(getActiveThreadKey(cfg));
+  const thread = memoryStore.getThread(getActiveThreadKey(cfg), 200);
   thread.operatorName = catalog.getEntry(cfg.operatorId)?.name || cfg.operatorId;
   return thread;
 }
@@ -391,9 +401,9 @@ async function runConsolidation(threadKey, cfg, { force = false } = {}) {
   if (consolidatingThreads.has(threadKey)) return failure('当前记忆正在整理中，请稍候。');
   consolidatingThreads.add(threadKey);
   try {
-    const batch = memoryStore.getPendingForConsolidation(threadKey, { force });
+    const batch = memoryStore.getPendingForConsolidation(threadKey, { force, maxBatch: 100 });
     if (!batch.length) return failure('至少需要 2 条未整理的消息，再聊几句吧。');
-    const { rollingSummary, facts } = memoryStore.getThread(threadKey);
+    const { rollingSummary, facts } = memoryStore.getThread(threadKey, 0);
     const result = await consolidateMemory({
       ...cfg.ai, operatorName: catalog.getEntry(cfg.operatorId)?.name || '阿米娅',
       existingSummary: rollingSummary, existingFacts: facts, messagesToDigest: batch,
@@ -724,6 +734,11 @@ function registerIpc() {
     const cfg = configStore.getAll();
     return runConsolidation(getActiveThreadKey(cfg), cfg, { force: true });
   });
+  ipcMain.handle('memory:open-file', () => {
+    const filePath = memoryStore.ensureFileExists();
+    shell.showItemInFolder(filePath);
+    return filePath;
+  });
   ipcMain.handle('ai:ask', async (_e, payload) => {
     const cfg = configStore.getAll();
     const prompt = payload?.message?.trim();
@@ -732,17 +747,17 @@ function registerIpc() {
     }
     if (!prompt) throw new Error('请输入消息。');
     const key = getActiveThreadKey(cfg);
-    const { messages, rollingSummary, facts } = memoryStore.getThread(key);
+    const { messages, rollingSummary, facts } = memoryStore.getThread(key, 16);
     const operatorId = cfg.operatorId;
     const operatorName = catalog.getEntry(operatorId)?.name || '阿米娅';
     const user = memoryStore.appendMessage(key, { role: 'user', content: prompt, operatorId, operatorName });
     broadcastMemoryUpdate();
     const reply = await chatWithPet({
-      ...cfg.ai, operatorName, rollingSummary, facts, history: messages.slice(-16),
+      ...cfg.ai, operatorName, rollingSummary, facts, history: messages,
       prompt, lastMessageTimestamp: messages.at(-1)?.timestamp,
     });
     // A reset during the request must not resurrect cleared messages.
-    if (!memoryStore.getThread(key).messages.some((m) => m.id === user.id)) return;
+    if (!memoryStore.hasMessage(key, user.id)) return;
     memoryStore.appendMessage(key, { role: 'assistant', content: reply, operatorId, operatorName });
     broadcastMemoryUpdate();
     if (cfg.ai.autoMemory !== false && configStore.getAll().ai.autoMemory !== false) {
@@ -864,11 +879,7 @@ app.whenReady().then(() => {
     openSettingsWindow();
   }
 
-  globalShortcut.register('Alt+Shift+Space', () => {
-    if (petWindow && !petWindow.isDestroyed()) {
-      petWindow.webContents.send('pet:toggle-chat');
-    }
-  });
+  syncChatShortcut(globalShortcut, cfg.ai.shortcutEnabled !== false, toggleChat);
 
   if (process.argv.includes('--smoke-test')) {
     const errors = [];

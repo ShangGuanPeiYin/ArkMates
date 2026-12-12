@@ -14,7 +14,8 @@ function emptyThread() {
 }
 
 function pendingStart(thread) {
-  return thread.messages.findIndex((m) => m.id === thread.lastConsolidatedMessageId) + 1;
+  if (!thread.lastConsolidatedMessageId) return 0;
+  return thread.messages.findLastIndex((message) => message.id === thread.lastConsolidatedMessageId) + 1;
 }
 
 function normalize(text) {
@@ -96,16 +97,29 @@ class MemoryStore {
   }
 
   _copy(key) {
-    return structuredClone(this.threads[key] || emptyThread());
+    const thread = this.threads[key] || emptyThread();
+    return { ...thread, facts: structuredClone(thread.facts) };
   }
 
-  getThread(threadKey) {
-    const thread = this._copy(threadKey);
+  getThread(threadKey, limit = Infinity) {
+    const thread = this.threads[threadKey] || emptyThread();
     const messageCount = thread.messages.length;
+    const messages = thread.messages.slice(Math.max(0, messageCount - limit));
     return {
-      threadKey, ...thread,
+      ...structuredClone({ ...thread, messages }), threadKey,
       stats: { messageCount, factCount: thread.facts.length, pendingConsolidationCount: messageCount - pendingStart(thread) },
     };
+  }
+
+  hasMessage(key, id) {
+    return this.threads[key]?.messages.findLastIndex((message) => message.id === id) >= 0;
+  }
+
+  ensureFileExists() {
+    if (!fs.existsSync(this.filePath)) {
+      this._save('global', this._copy('global'));
+    }
+    return this.filePath;
   }
 
   appendMessage(key, { role, content, timestamp = Date.now(), operatorId = '', operatorName = '' }) {
@@ -113,24 +127,23 @@ class MemoryStore {
       || !Number.isFinite(timestamp)) throw new Error('消息格式无效。');
     const thread = this._copy(key);
     const message = { id: 'm_' + randomUUID(), role, content, timestamp, operatorId, operatorName };
-    thread.messages.push(message);
-    if (thread.messages.length > 200 && thread.messages.shift().id === thread.lastConsolidatedMessageId) {
-      thread.lastConsolidatedMessageId = null;
-    }
+    thread.messages = thread.messages.concat(message);
     this._save(key, thread);
     return { ...message };
   }
 
-  getPendingForConsolidation(key, { keepRecent = 16, minBatch = 10, force = false } = {}) {
-    const thread = this._copy(key);
+  getPendingForConsolidation(key, { keepRecent = 16, minBatch = 10, maxBatch = Infinity, force = false } = {}) {
+    const thread = this.threads[key] || emptyThread();
     const end = Math.max(0, thread.messages.length - (force ? 0 : keepRecent));
-    const batch = thread.messages.slice(pendingStart(thread), end);
-    return batch.length >= (force ? 2 : minBatch) ? batch : [];
+    const start = pendingStart(thread);
+    if (end - start < (force ? 2 : minBatch)) return [];
+    const count = force && end - start === maxBatch + 1 ? maxBatch - 1 : maxBatch;
+    return structuredClone(thread.messages.slice(start, Math.min(end, start + count)));
   }
 
   applyConsolidation(key, { rollingSummary, newFacts = [], consolidatedUpToId }) {
     const thread = this._copy(key);
-    const index = thread.messages.findIndex((m) => m.id === consolidatedUpToId);
+    const index = thread.messages.findLastIndex((message) => message.id === consolidatedUpToId);
     if (index < pendingStart(thread)) throw new Error('对话记录已变更，本次整理已取消。');
     const previous = new Set(thread.facts.map((f) => f.id));
     thread.rollingSummary = rollingSummary.trim().slice(0, 500);

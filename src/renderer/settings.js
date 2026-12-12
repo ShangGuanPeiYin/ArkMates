@@ -73,6 +73,8 @@
   const cfgWaterMin = document.getElementById('cfg-water-min');
 
   const aiBase = document.getElementById('ai-base');
+  const aiShortcutEnabled = document.getElementById('ai-shortcut-enabled');
+  const aiShortcutHint = document.getElementById('ai-shortcut-hint');
   const aiKey = document.getElementById('ai-key');
   const aiModel = document.getElementById('ai-model');
   const aiPersona = document.getElementById('ai-persona');
@@ -540,14 +542,8 @@
     cfgWaterEnabled.checked = Boolean(cfg.reminders?.waterEnabled);
     cfgWaterMin.value = cfg.reminders?.waterMinutes || 45;
 
-    aiBase.value = cfg.ai?.apiBase || '';
-    aiKey.value = cfg.ai?.apiKey || '';
-    aiModel.value = cfg.ai?.model || '';
-    aiPersona.value = cfg.ai?.persona || 'companion';
-    aiNickname.value = cfg.ai?.userNickname || '博士';
-    aiCompanionNote.value = cfg.ai?.companionNote || '';
-    aiMemoryScope.value = cfg.ai?.memoryScope || 'global';
-    aiAutoMemory.checked = cfg.ai?.autoMemory !== false;
+    aiShortcutEnabled.checked = cfg.ai?.shortcutEnabled !== false;
+    aiShortcutHint.hidden = !aiShortcutEnabled.checked;
 
     const mirror = cfg.assetSource?.mirror || 'jsdelivr';
     cfgMirror.value = mirror;
@@ -769,9 +765,27 @@
     });
   });
 
+  // 仅在初始化和手动保存后回填，避免实时开关的配置广播覆盖未保存的输入。
+  function syncAiDraft(ai) {
+    aiBase.value = ai.apiBase || '';
+    aiKey.value = ai.apiKey || '';
+    aiModel.value = ai.model || '';
+    aiPersona.value = ai.persona === 'concise' ? 'concise' : 'arknights';
+    aiNickname.value = ai.userNickname || '博士';
+    aiCompanionNote.value = ai.companionNote || '';
+    aiMemoryScope.value = ai.memoryScope || 'global';
+    aiAutoMemory.checked = ai.autoMemory !== false;
+  }
+
+  aiShortcutEnabled.addEventListener('change', async () => {
+    await window.arkPet.updateConfig({ ai: { shortcutEnabled: aiShortcutEnabled.checked } });
+    flashSaved('已保存');
+  });
+
   btnSaveAi.addEventListener('click', async () => {
-    await window.arkPet.updateConfig({
+    const saved = await window.arkPet.updateConfig({
       ai: {
+        shortcutEnabled: aiShortcutEnabled.checked,
         enabled: Boolean(aiKey.value.trim()),
         apiBase: aiBase.value.trim(),
         apiKey: aiKey.value.trim(),
@@ -783,6 +797,7 @@
         autoMemory: aiAutoMemory.checked,
       },
     });
+    syncAiDraft(saved.ai);
     flashSaved('AI 对话配置已保存');
   });
 
@@ -898,6 +913,12 @@
 
   bindClear('memory-clear', true);
   bindClear('memory-reset', false);
+  const memoryOpenFile = document.getElementById('memory-open-file');
+  if (memoryOpenFile) {
+    memoryOpenFile.addEventListener('click', () => {
+      window.arkPet.openMemoryFile().catch(memoryError);
+    });
+  }
   window.addEventListener('blur', cancelConfirmation);
   function showMemory() {
     document.querySelector('.nav-btn[data-tab="assistant"]').click();
@@ -918,6 +939,7 @@
   (async () => {
     const cfg = await window.arkPet.getConfig();
     syncForm(cfg);
+    syncAiDraft(cfg.ai);
     await refreshCatalogMeta();
     await renderOperators('');
     await loadPreviewOperator(cfg.operatorId);

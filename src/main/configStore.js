@@ -40,11 +40,12 @@ const DEFAULT_CONFIG = {
   },
   ai: {
     enabled: false,
+    shortcutEnabled: true,
     provider: 'deepseek',
     apiBase: 'https://api.deepseek.com/v1',
     apiKey: '',
-    model: 'deepseek-chat',
-    persona: 'companion',
+    model: 'deepseek-flash',
+    persona: 'arknights',
     userNickname: '博士',
     companionNote: '',
     memoryScope: 'global',
@@ -65,6 +66,28 @@ function deepMerge(target, source) {
   return out;
 }
 
+function resolveModel(apiBase, model) {
+  let official = false;
+  try {
+    const url = new URL(apiBase);
+    official = ['http:', 'https:'].includes(url.protocol) && url.hostname === 'api.deepseek.com';
+  } catch {
+    return { official, model };
+  }
+  const name = typeof model === 'string' ? model.trim() : '';
+  if (official && (!name || ['deepseek-chat', 'deepseek-reasoner'].includes(name))) {
+    return { official, model: DEFAULT_CONFIG.ai.model };
+  }
+  return { official, model: name };
+}
+
+function normalizeConfig(config) {
+  const ai = { ...DEFAULT_CONFIG.ai, ...config.ai };
+  ai.model = resolveModel(ai.apiBase, ai.model).model;
+  if (ai.persona === 'companion') ai.persona = 'arknights';
+  return { ...config, ai };
+}
+
 class ConfigStore {
   /**
    * Manages persistent JSON user settings without requiring manual file editing.
@@ -79,7 +102,7 @@ class ConfigStore {
     try {
       if (fs.existsSync(this.configPath)) {
         const raw = fs.readFileSync(this.configPath, 'utf8');
-        return deepMerge(DEFAULT_CONFIG, JSON.parse(raw));
+        return normalizeConfig(deepMerge(DEFAULT_CONFIG, JSON.parse(raw)));
       }
     } catch {
       // Fall back to defaults when config file is corrupted or unreadable.
@@ -92,7 +115,7 @@ class ConfigStore {
   }
 
   update(patch) {
-    this.data = deepMerge(this.data, patch);
+    this.data = normalizeConfig(deepMerge(this.data, patch));
     const dir = path.dirname(this.configPath);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
@@ -102,4 +125,4 @@ class ConfigStore {
   }
 }
 
-module.exports = { ConfigStore, DEFAULT_CONFIG };
+module.exports = { ConfigStore, DEFAULT_CONFIG, resolveModel };

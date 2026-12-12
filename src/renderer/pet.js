@@ -354,53 +354,55 @@
     return `${day} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
   }
 
-  function renderChat() {
+  let chatRows = new Map();
+
+  function renderChat(forceBottom = false) {
     if (!memory) return;
     const { messages, threadKey, stats } = memory;
     chatMemory.textContent = `记忆 ${stats.factCount}`;
     chatMemory.setAttribute('aria-label', `管理长期记忆，已有 ${stats.factCount} 条`);
     chatMemory.title = `${threadKey === 'global' ? '全局共享' : memory.operatorName} · 历史消息 ${stats.messageCount} 条 · 点击管理长期记忆`;
-    const fragment = document.createDocumentFragment();
-    function append(className, text) {
-      const div = document.createElement('div');
-      div.className = className;
-      div.textContent = text;
-      fragment.append(div);
+    const follow = forceBottom || chatMessages.scrollHeight - chatMessages.clientHeight - chatMessages.scrollTop <= 24;
+    const rows = new Map();
+    function append(key, className, text) {
+      const div = chatRows.get(key) || document.createElement('div');
+      if (div.className !== className) div.className = className;
+      if (div.textContent !== text) div.textContent = text;
+      rows.set(key, div);
     }
     if (!messages.length) {
-      append('msg pet', `${config?.ai?.userNickname || '博士'}，我在呢。今天过得怎么样？`);
+      append('welcome', 'msg pet', `${config?.ai?.userNickname || '博士'}，我在呢。今天过得怎么样？`);
     }
     let previous;
-    for (const message of messages) {
+    const visibleMessages = messages.length > 200 ? messages.slice(-200) : messages;
+    for (const message of visibleMessages) {
       const date = new Date(message.timestamp);
       if (!previous || date - previous > 1800000 || date.toDateString() !== previous.toDateString()) {
-        append('chat-time', timeLabel(date));
+        append('time:' + message.id, 'chat-time', timeLabel(date));
       }
-      append(message.role === 'user' ? 'msg user' : 'msg pet', message.content);
+      append('msg:' + message.id, message.role === 'user' ? 'msg user' : 'msg pet', message.content);
       previous = date;
     }
-    if (sendingKey === threadKey) append('msg pet thinking', '正在思考…');
-    if (chatError) append('msg pet error', chatError);
-    // Leave unchanged history in place so the live region only announces new rows.
-    let existing = chatMessages.firstElementChild;
-    while (existing && fragment.firstElementChild && existing.isEqualNode(fragment.firstElementChild)) {
-      existing = existing.nextElementSibling;
-      fragment.firstElementChild.remove();
+    if (sendingKey === threadKey) append('thinking', 'msg pet thinking', '正在思考…');
+    if (chatError) append('error', 'msg pet error', chatError);
+    for (const [key, row] of chatRows) {
+      if (!rows.has(key)) row.remove();
     }
-    while (existing) {
-      const next = existing.nextElementSibling;
-      existing.remove();
-      existing = next;
+    let cursor = chatMessages.firstElementChild;
+    for (const row of rows.values()) {
+      if (row !== cursor) chatMessages.insertBefore(row, cursor);
+      else cursor = cursor.nextElementSibling;
     }
-    chatMessages.append(fragment);
+    chatRows = rows;
     positionOverlay();
-    chatMessages.scrollTop = chatMessages.scrollHeight;
+    if (follow) chatMessages.scrollTop = chatMessages.scrollHeight;
   }
 
   function syncMemory(snapshot) {
-    if (memory && (snapshot.threadKey !== memory.threadKey || !snapshot.messages.length)) chatError = '';
+    const reset = snapshot.threadKey !== memory?.threadKey || !snapshot.messages.length;
+    if (reset) chatError = '';
     memory = snapshot;
-    renderChat();
+    renderChat(reset);
   }
 
   async function refreshMemory() {
@@ -586,7 +588,7 @@
     chatError = '';
     chatInput.disabled = chatSend.disabled = true;
     chatInput.value = '';
-    renderChat();
+    renderChat(true);
     playAnim('move', true);
     try {
       await window.arkPet.askPet({ message: text });

@@ -19,16 +19,114 @@ function fixture(t) {
   return { dir, file, store, append };
 }
 
-test('ConfigStore merges companion defaults into existing AI profiles', (t) => {
+test('ConfigStore merges companion defaults and migrates retired deepseek-chat / legacy companion persona', (t) => {
   const { dir } = fixture(t);
   const file = path.join(dir, 'config.json');
-  assert.equal(DEFAULT_CONFIG.ai.persona, 'companion');
-  fs.writeFileSync(file, JSON.stringify({ ai: { persona: 'arknights', apiKey: 'old' } }));
+  assert.equal(DEFAULT_CONFIG.ai.persona, 'arknights');
+  assert.equal(DEFAULT_CONFIG.ai.model, 'deepseek-flash');
+  fs.writeFileSync(file, JSON.stringify({ ai: { persona: 'companion', apiKey: 'old', model: 'deepseek-chat' } }));
   const { ai } = new ConfigStore(file).getAll();
-  assert.deepEqual(ai, { ...DEFAULT_CONFIG.ai, persona: 'arknights', apiKey: 'old' });
+  assert.deepEqual(ai, { ...DEFAULT_CONFIG.ai, persona: 'arknights', apiKey: 'old', model: 'deepseek-flash' });
   assert.equal(ai.memoryScope, 'global');
   assert.equal(ai.autoMemory, true);
   assert.equal(ai.userNickname, '博士');
+});
+
+test('DeepSeek official endpoint disables default thinking mode and remaps retired deepseek-chat', async () => {
+  let capturedBody = null;
+  await chatWithPet({
+    apiBase: 'https://api.deepseek.com/v1',
+    apiKey: 'sk-test',
+    model: 'deepseek-chat',
+    prompt: '你好',
+    fetchImpl: async (_url, opts) => {
+      capturedBody = JSON.parse(opts.body);
+      return response('你好，博士。');
+    },
+  });
+  assert.equal(capturedBody.model, 'deepseek-flash');
+  assert.deepEqual(capturedBody.thinking, { type: 'disabled' });
+});
+
+test('old settings normalize on save and only the official host migrates models', (t) => {
+  const file = path.join(fixture(t).dir, 'config.json');
+  const config = new ConfigStore(file);
+  config.update({ ai: { apiBase: 'https://API.DEEPSEEK.COM:443/v1/', model: ' deepseek-reasoner ', persona: 'companion' } });
+  const { ai } = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(ai.model, 'deepseek-flash');
+  assert.equal(ai.persona, 'arknights');
+  for (const apiBase of ['https://api.deepseek.com.example/v1', 'https://example.org/api.deepseek.com', 'http://localhost:11434/v1']) {
+    config.update({ ai: { apiBase, model: 'deepseek-chat', persona: 'concise' } });
+    const loaded = new ConfigStore(file).getAll().ai;
+    assert.equal(loaded.model, 'deepseek-chat');
+    assert.equal(loaded.persona, 'concise');
+  }
+});
+
+test('official chat and digest handle Flash, Pro, blank and legacy models', async () => {
+  for (const model of ['deepseek-flash', 'deepseek-v4-pro', '', ' deepseek-reasoner ']) {
+    const bodies = [];
+    const options = {
+      ...api, apiBase: 'https://API.DEEPSEEK.COM:443/v1/chat/completions/', model,
+      fetchImpl: async (url, opts) => {
+        bodies.push(JSON.parse(opts.body));
+        return response(JSON.stringify({ summary: '摘要', facts: [] }));
+      },
+    };
+    await chatWithPet({ ...options, prompt: '你好' });
+    assert.equal((await consolidateMemory({ ...options, messagesToDigest: [] })).ok, true);
+    assert.deepEqual(bodies.map(body => body.max_tokens), [600, 1600]);
+    for (const body of bodies) {
+      assert.equal(body.model, model === 'deepseek-v4-pro' ? model : 'deepseek-flash');
+      assert.deepEqual(body.thinking, { type: 'disabled' });
+    }
+  }
+});
+
+test('settings list six presets and two styles; other endpoints receive no DeepSeek overrides', async () => {
+  const html = fs.readFileSync(path.join(__dirname, '../src/renderer/settings.html'), 'utf8');
+  const presets = Array.from(html.matchAll(/data-base="([^"]+)" data-model="([^"]+)">([^<]+)/g), match => match.slice(1));
+  assert.deepEqual(presets.map(([, model, label]) => [label, model]), [
+    ['DeepSeek Flash', 'deepseek-flash'], ['DeepSeek Pro', 'deepseek-v4-pro'], ['Gemini', 'gemini-2.5-flash'],
+    ['通义千问', 'qwen-plus'], ['OpenAI', 'gpt-4o-mini'], ['本地 Ollama', 'qwen2.5:7b'],
+  ]);
+  assert.equal(presets[2][0], 'https://generativelanguage.googleapis.com/v1beta/openai');
+  const styles = html.match(/<select id="ai-persona"[^>]*>([\s\S]*?)<\/select>/)[1];
+  assert.deepEqual(Array.from(styles.matchAll(/value="([^"]+)">([^<]+)/g), match => match.slice(1)), [
+    ['arknights', '明日方舟干员口吻'], ['concise', '简洁专业助手'],
+  ]);
+  const others = presets.slice(2).concat([['https://api.deepseek.com.example/v1', 'deepseek-reasoner']]);
+  for (const [apiBase, model] of others) {
+    await chatWithPet({ ...api, apiBase, model, prompt: '你好', fetchImpl: async (url, opts) => {
+      assert.equal(url, apiBase + '/chat/completions');
+      const body = JSON.parse(opts.body);
+      assert.equal(body.model, model);
+      assert.ok(!('thinking' in body));
+      return response('收到');
+    } });
+  }
+});
+
+test('opening memory creates valid JSON once and never rewrites an existing file', (t) => {
+  const { dir, file, store, append } = fixture(t);
+  assert.equal(fs.existsSync(file), false);
+  assert.equal(store.ensureFileExists(), file);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)).threads.global.messages, []);
+  append(1, 'op:a');
+  const before = fs.readFileSync(file);
+  t.mock.method(fs, 'writeFileSync', () => assert.fail('unexpected write'));
+  assert.equal(store.ensureFileExists(), file);
+  assert.deepEqual(fs.readFileSync(file), before);
+  assert.deepEqual(fs.readdirSync(dir), ['companion-memory.json']);
+});
+
+test('failed first creation leaves no incomplete memory file and can be retried', (t) => {
+  const { store, file, dir } = fixture(t);
+  t.mock.method(fs, 'renameSync', () => { throw new Error('install failed'); }, { times: 1 });
+  assert.throws(() => store.ensureFileExists(), /install failed/);
+  assert.deepEqual(fs.readdirSync(dir), []);
+  assert.equal(store.ensureFileExists(), file);
+  assert.equal(JSON.parse(fs.readFileSync(file)).version, 1);
 });
 
 test('MemoryStore installs complete JSON, isolates snapshots and recovers after corruption', (t) => {
@@ -110,20 +208,43 @@ test('automatic batches leave 16 messages, forced batches include the last pair'
   assert.throws(() => store.applyConsolidation('global', { rollingSummary: '旧', consolidatedUpToId: id }));
 });
 
-test('trimming to 200 messages keeps the cursor until its own message expires', (t) => {
+test('all conversation messages beyond 200 are preserved in a single file with stable cursor', (t) => {
   const { append, store, file } = fixture(t);
   append(0);
   const id = append(1).id;
   store.applyConsolidation('global', { rollingSummary: '摘要', consolidatedUpToId: id });
-  for (let i = 2; i <= 200; i++) append(i);
-  assert.equal(store.getThread('global').lastConsolidatedMessageId, id);
-  assert.equal(store.getThread('global').stats.pendingConsolidationCount, 199);
-  append(201);
-  const thread = new MemoryStore(file).getThread('global');
-  assert.equal(thread.messages.length, 200);
-  assert.equal(thread.messages[0].content, '2');
-  assert.equal(thread.lastConsolidatedMessageId, null);
-  assert.equal(thread.stats.pendingConsolidationCount, 200);
+  for (let i = 2; i <= 230; i++) append(i);
+  store.addFact('global', '喜欢热茶');
+  const loaded = new MemoryStore(file);
+  const thread = loaded.getThread('global');
+  assert.equal(thread.rollingSummary, '摘要');
+  assert.equal(thread.facts[0].text, '喜欢热茶');
+  for (const limit of [0, 16, 200]) {
+    const snapshot = loaded.getThread('global', limit);
+    assert.deepEqual(snapshot.stats, thread.stats);
+    assert.deepEqual(snapshot.messages, thread.messages.slice(231 - limit));
+  }
+  assert.equal(loaded.hasMessage('global', id), true);
+  const batch = loaded.getPendingForConsolidation('global', { maxBatch: 100 });
+  assert.deepEqual(batch, thread.messages.slice(2, 102));
+  batch[0].content = 'changed';
+  assert.equal(loaded.getThread('global').messages[2].content, '2');
+  loaded.clearMessages('global');
+  assert.equal(loaded.hasMessage('global', id), false);
+  assert.equal(thread.messages.length, 231);
+  assert.equal(thread.messages[0].content, '0');
+  assert.equal(thread.messages.at(-1).content, '230');
+  assert.equal(thread.lastConsolidatedMessageId, id);
+  assert.equal(thread.stats.pendingConsolidationCount, 229);
+});
+
+test('bounded manual consolidation leaves a final pair rather than a stranded message', (t) => {
+  const { store, append } = fixture(t);
+  const messages = Array.from({ length: 5 }, (_, index) => append(index));
+  const pending = () => store.getPendingForConsolidation('global', { force: true, maxBatch: 4 });
+  assert.deepEqual(pending(), messages.slice(0, 3));
+  store.applyConsolidation('global', { rollingSummary: '摘要', consolidatedUpToId: pending().at(-1).id });
+  assert.deepEqual(pending(), messages.slice(3));
 });
 
 test('facts normalize punctuation, case and spaces, prioritize manual entries and cap at 40', (t) => {
@@ -185,12 +306,13 @@ const profile = {
 const api = { apiBase: 'https://mock.invalid/v1/', apiKey: 'test', model: 'test-model' };
 const response = (content) => ({ ok: true, json: async () => ({ choices: [{ message: { content } }] }) });
 
-test('all companion personas include nickname, time, summary, notes and facts', () => {
-  for (const [persona, style] of [['companion', '老朋友'], ['arknights', '罗德岛'], ['concise', '简洁专业']]) {
+test('both personas include nickname, time, summary, notes and facts', () => {
+  for (const [persona, style] of [['arknights', '罗德岛'], ['concise', '简洁专业']]) {
     const text = buildCompanionSystemPrompt({ ...profile, persona, timeContext: '清晨' });
     for (const part of [style, '清晨', '小林', '多鼓励', '项目冲刺', '喜欢热茶']) assert.ok(text.includes(part));
   }
   assert.match(buildCompanionSystemPrompt({}), /博士/);
+  assert.equal(buildCompanionSystemPrompt({ ...profile, persona: 'companion' }), buildCompanionSystemPrompt(profile));
 });
 
 test('chat sends only 16 previous messages and the current prompt, with no storage fields', async () => {

@@ -433,7 +433,7 @@
           <div class="page-head-text">
             <div class="section-code" translate="no">// 04 FOCUS &amp; COMMS</div>
             <h1>专注提醒与快捷对话</h1>
-            <p class="page-desc">双击桌面干员或按 <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> 即可呼出快捷气泡</p>
+            <p class="page-desc">双击桌面干员或从托盘右键菜单打开快捷对话<span id="ai-shortcut-hint">，也可按 <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> 呼出</span></p>
           </div>
         </header>
 
@@ -475,9 +475,21 @@
 
         <div class="panel">
           <h2 class="panel-title">桌面快捷 AI 对话接口（可选）</h2>
-          <div class="preset-row">
+          <label class="toggle-row">
+            <span class="toggle-copy">
+              <span class="toggle-title">启用全局快捷对话热键 (Alt + Shift + Space)</span>
+              <span class="toggle-sub">关闭后将注销系统全局快捷键，仍可双击桌面干员或右键托盘打开对话</span>
+            </span>
+            <span class="switch">
+              <input id="ai-shortcut-enabled" type="checkbox" />
+              <span class="slider" aria-hidden="true"></span>
+            </span>
+          </label>
+          <div class="preset-row section-gap-top">
             <span class="muted">一键填入常用接口：</span>
-            <button type="button" class="chip-btn preset-btn" data-base="https://api.deepseek.com/v1" data-model="deepseek-chat">DeepSeek</button>
+            <button type="button" class="chip-btn preset-btn" data-base="https://api.deepseek.com/v1" data-model="deepseek-flash">DeepSeek Flash</button>
+            <button type="button" class="chip-btn preset-btn" data-base="https://api.deepseek.com/v1" data-model="deepseek-v4-pro">DeepSeek Pro</button>
+            <button type="button" class="chip-btn preset-btn" data-base="https://generativelanguage.googleapis.com/v1beta/openai" data-model="gemini-2.5-flash">Gemini</button>
             <button type="button" class="chip-btn preset-btn" data-base="https://dashscope.aliyuncs.com/compatible-mode/v1" data-model="qwen-plus">通义千问</button>
             <button type="button" class="chip-btn preset-btn" data-base="https://api.openai.com/v1" data-model="gpt-4o-mini">OpenAI</button>
             <button type="button" class="chip-btn preset-btn" data-base="http://127.0.0.1:11434/v1" data-model="qwen2.5:7b">本地 Ollama</button>
@@ -494,12 +506,11 @@
             </div>
             <div class="form-field">
               <label for="ai-model">模型名称</label>
-              <input id="ai-model" name="model" class="field-input" type="text" autocomplete="off" spellcheck="false" placeholder="deepseek-chat…" />
+              <input id="ai-model" name="model" class="field-input" type="text" autocomplete="off" spellcheck="false" placeholder="deepseek-flash…" />
             </div>
             <div class="form-field">
               <label for="ai-persona">干员回复风格</label>
               <select id="ai-persona" name="persona" class="field-input">
-                <option value="companion">情感陪伴（有温度、记住你的习惯）</option>
                 <option value="arknights">明日方舟干员口吻</option>
                 <option value="concise">简洁专业助手</option>
               </select>
@@ -516,14 +527,14 @@
               </select>
             </div>
             <div class="form-field companion-note">
-              <label for="ai-companion-note">陪伴设定补充（可选）</label>
+              <label for="ai-companion-note">对话设定补充（可选）</label>
               <input id="ai-companion-note" class="field-input" maxlength="500" placeholder="工作累了多鼓励我，语气轻松自然" />
             </div>
           </div>
           <label class="toggle-row section-gap-top">
             <span class="toggle-copy">
               <span class="toggle-title">自动提炼长期记忆</span>
-              <span class="toggle-sub">保留最近 16 条原文，每积累 10 条更早的消息，自动调用所选模型整理。</span>
+              <span class="toggle-sub">续聊时带上最近 16 条消息。更早的未整理消息累计到 10 条时，自动调用所选模型整理，不删除原文。</span>
             </span>
             <span class="switch">
               <input id="ai-auto-memory" type="checkbox" />
@@ -536,7 +547,7 @@
         </div>
 
         <div class="panel" id="panel-memory">
-          <h2 class="panel-title" tabindex="-1" id="memory-title">情感陪伴与长期记忆</h2>
+          <h2 class="panel-title" tabindex="-1" id="memory-title">对话记录与长期记忆</h2>
           <div class="memory-stats" role="status" aria-live="polite">
             <strong id="memory-thread">读取中…</strong>
             <span id="memory-count"></span>
@@ -563,10 +574,11 @@
           </form>
           <div class="memory-actions">
             <button type="button" class="btn-primary" id="memory-digest">立即整理记忆</button>
+            <button type="button" class="btn-ghost" id="memory-open-file" title="在资源管理器中定位单个本地对话记忆文件">打开记忆文件</button>
             <button type="button" class="btn-ghost" id="memory-clear" title="保留摘要与长期记忆">清空聊天记录</button>
             <button type="button" class="btn-ghost" id="memory-reset" title="删除当前线程的聊天、摘要和全部长期记忆">重置全部记忆</button>
           </div>
-          <div class="muted">仅操作当前线程。清空聊天会保留摘要与记忆，重置会一并删除。</div>
+          <div class="muted" id="memory-file-hint">全部对话、摘要和长期记忆都保存在本地的 companion-memory.json 中。小窗仅显示最近 200 条消息。清空聊天会保留摘要与长期记忆，重置则删除当前线程的全部内容。</div>
           <div id="memory-toast" role="status" aria-live="polite"></div>
         </div>
       </section>

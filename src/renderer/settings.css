@@ -1470,12 +1470,14 @@ select.field-input option {
 }
 
 .preset-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
   margin-bottom: 12px;
 }
+
+.preset-row .muted { grid-column: 1 / -1; }
 
 .muted {
   font-size: 12px;
@@ -1513,7 +1515,6 @@ select.field-input option {
 #panel-memory h3 { font-size: 12px; margin: 16px 0 8px; }
 
 .memory-stats,
-.memory-actions,
 #memory-form,
 #memory-list li {
   display: flex;
@@ -1567,8 +1568,13 @@ select.field-input option {
 .memory-delete { display: grid; place-items: center; padding: 0 8px; border-color: transparent; }
 #memory-form { margin-top: 12px; }
 #memory-form input { min-width: 0; flex: 1; }
-.memory-actions { margin: 16px 0 8px; flex-wrap: wrap; }
-.memory-actions .btn-primary { margin-right: auto; }
+.memory-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 16px 0 8px;
+}
+.memory-actions button { height: 34px; padding: 0 4px; white-space: nowrap; }
 #memory-reset, .memory-delete:hover { color: var(--signal-danger); }
 #panel-memory button.confirming {
   background: var(--signal-danger);

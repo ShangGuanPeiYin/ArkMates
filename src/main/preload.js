@@ -52,6 +52,7 @@ contextBridge.exposeInMainWorld('arkPet', {
   deleteMemoryFact: (factId) => ipcRenderer.invoke('memory:delete-fact', factId),
   consolidateMemoryNow: () => ipcRenderer.invoke('memory:consolidate-now'),
   clearMemory: (opts) => ipcRenderer.invoke('memory:clear', opts),
+  openMemoryFile: () => ipcRenderer.invoke('memory:open-file'),
   onMemoryUpdated: (cb) => {
     const handler = (_e, snapshot) => cb(snapshot);
     ipcRenderer.on('memory:updated', handler);
