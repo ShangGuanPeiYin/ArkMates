@@ -195,7 +195,7 @@ function buildContextMenu() {
   const cfg = configStore.getAll();
   return Menu.buildFromTemplate([
     {
-      label: '💬 打开快捷对话 (Alt+Space)',
+      label: '💬 打开快捷对话 (Alt+Shift+Space)',
       click: () => petWindow && petWindow.webContents.send('pet:toggle-chat'),
     },
     {
@@ -592,7 +592,7 @@ app.whenReady().then(() => {
     openSettingsWindow();
   }
 
-  globalShortcut.register('Alt+Space', () => {
+  globalShortcut.register('Alt+Shift+Space', () => {
     if (petWindow && !petWindow.isDestroyed()) {
       petWindow.webContents.send('pet:toggle-chat');
     }
