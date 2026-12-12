@@ -49,14 +49,18 @@
       <nav class="nav" role="tablist" aria-label="功能分区">
         <button type="button" class="nav-btn active" role="tab" aria-selected="true" aria-controls="tab-operators" data-tab="operators">
           <span class="nav-index" translate="no">01</span>
-          <span class="nav-label">干员与外观</span>
+          <span class="nav-label">干员与素材</span>
+        </button>
+        <button type="button" class="nav-btn" role="tab" aria-selected="false" aria-controls="tab-behavior" data-tab="behavior">
+          <span class="nav-index" translate="no">02</span>
+          <span class="nav-label">行为与巡逻</span>
         </button>
         <button type="button" class="nav-btn" role="tab" aria-selected="false" aria-controls="tab-monitors" data-tab="monitors">
-          <span class="nav-index" translate="no">02</span>
+          <span class="nav-index" translate="no">03</span>
           <span class="nav-label">AI 工具监测</span>
         </button>
         <button type="button" class="nav-btn" role="tab" aria-selected="false" aria-controls="tab-assistant" data-tab="assistant">
-          <span class="nav-index" translate="no">03</span>
+          <span class="nav-index" translate="no">04</span>
           <span class="nav-label">番茄钟与对话</span>
         </button>
       </nav>
@@ -172,32 +176,10 @@
             <label class="toggle-row">
               <div class="toggle-copy">
                 <div class="toggle-title">水平翻转朝向</div>
-                <div class="toggle-sub">切换干员面向左侧或右侧</div>
+                <div class="toggle-sub">切换干员默认面向左侧或右侧</div>
               </div>
               <span class="switch">
                 <input id="cfg-flipx" name="flipX" type="checkbox" />
-                <span class="slider" aria-hidden="true"></span>
-              </span>
-            </label>
-
-            <label class="toggle-row">
-              <div class="toggle-copy">
-                <div class="toggle-title">待机随机小动作</div>
-                <div class="toggle-sub">空闲时偶尔自动播放移动动作</div>
-              </div>
-              <span class="switch">
-                <input id="cfg-random-walk" name="randomWalk" type="checkbox" />
-                <span class="slider" aria-hidden="true"></span>
-              </span>
-            </label>
-
-            <label class="toggle-row">
-              <div class="toggle-copy">
-                <div class="toggle-title">锁定桌面位置</div>
-                <div class="toggle-sub">开启后防止鼠标误拖拽移动位置</div>
-              </div>
-              <span class="switch">
-                <input id="cfg-lock-pos" name="lockPosition" type="checkbox" />
                 <span class="slider" aria-hidden="true"></span>
               </span>
             </label>
@@ -216,11 +198,141 @@
         </div>
       </section>
 
-      <!-- Tab 2: AI Tool Monitors -->
+      <!-- Tab 2: Behavior & Patrol Track -->
+      <section id="tab-behavior" class="tab-panel" role="tabpanel">
+        <header class="page-head">
+          <div class="page-head-text">
+            <div class="section-code" translate="no">// 02 PATROL &amp; LOCOMOTION</div>
+            <h1>行为与水平线巡逻</h1>
+            <p class="page-desc">自定义干员行走的水平线高度、左右巡逻范围与步速（默认紧贴任务栏并自动匹配干员步幅）</p>
+          </div>
+          <button type="button" id="btn-walk-snap" class="btn-ghost">立即归位到轨道</button>
+        </header>
+
+        <div class="panel">
+          <div class="walk-preview-head">
+            <span class="walk-preview-label">桌面巡逻轨迹实时示意图</span>
+            <span class="value-chip" id="val-walk-range">0% — 100%</span>
+          </div>
+
+          <div class="walk-screen-stage" aria-hidden="true">
+            <div class="walk-screen-area">
+              <div id="walk-horizon-line" class="walk-horizon-line">
+                <div id="walk-track-fill" class="walk-track-fill">
+                  <span class="walk-op-marker"></span>
+                </div>
+              </div>
+            </div>
+            <div class="walk-taskbar-bar">
+              <span translate="no">WINDOWS TASKBAR // 0 px BASELINE</span>
+            </div>
+          </div>
+
+          <div class="walk-preset-row" role="group" aria-label="快捷巡逻区间预设">
+            <span class="muted">快捷区域：</span>
+            <button type="button" class="chip-btn walk-preset-btn" data-min="0" data-max="100">全屏巡逻</button>
+            <button type="button" class="chip-btn walk-preset-btn" data-min="0" data-max="35">左侧区域</button>
+            <button type="button" class="chip-btn walk-preset-btn" data-min="30" data-max="70">中间区域</button>
+            <button type="button" class="chip-btn walk-preset-btn" data-min="65" data-max="100">右侧区域</button>
+          </div>
+
+          <div class="sliders-grid">
+            <div class="slider-box">
+              <div class="slider-head">
+                <label for="cfg-walk-minx">行走左边界</label>
+                <span class="value-chip" id="val-walk-minx">0%</span>
+              </div>
+              <input id="cfg-walk-minx" name="walkMinX" class="range-input" type="range" min="0" max="88" value="0" />
+            </div>
+            <div class="slider-box">
+              <div class="slider-head">
+                <label for="cfg-walk-maxx">行走右边界</label>
+                <span class="value-chip" id="val-walk-maxx">100%</span>
+              </div>
+              <input id="cfg-walk-maxx" name="walkMaxX" class="range-input" type="range" min="12" max="100" value="100" />
+            </div>
+          </div>
+
+          <div class="sliders-grid">
+            <div class="slider-box">
+              <div class="slider-head">
+                <label for="cfg-walk-height">水平线高度（距任务栏）</label>
+                <span class="value-chip" id="val-walk-height">紧贴任务栏 (0 px)</span>
+              </div>
+              <input id="cfg-walk-height" name="walkGroundOffset" class="range-input" type="range" min="0" max="600" value="0" />
+              <div class="slider-inline-actions">
+                <button type="button" id="btn-ground-taskbar" class="chip-btn btn-xs">贴紧任务栏</button>
+                <button type="button" id="btn-ground-current" class="chip-btn btn-xs">设为当前高度</button>
+              </div>
+            </div>
+            <div class="slider-box">
+              <div class="slider-head">
+                <label for="cfg-walk-speed">行走步速（动作同步）</label>
+                <span class="value-chip" id="val-walk-speed">1.0× 推荐 (63 px/s)</span>
+              </div>
+              <input id="cfg-walk-speed" name="walkSpeedMultiplier" class="range-input" type="range" min="40" max="250" step="5" value="100" />
+              <div class="slider-inline-actions">
+                <button type="button" id="btn-speed-reset" class="chip-btn btn-xs">恢复推荐自然步速 (1.0×)</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2 class="panel-title">行走与位置策略</h2>
+          <div class="toggle-grid">
+            <label class="toggle-row">
+              <div class="toggle-copy">
+                <div class="toggle-title">启用水平线自主行走</div>
+                <div class="toggle-sub">空闲时沿水平线在限定区间内真实迈步巡逻</div>
+              </div>
+              <span class="switch">
+                <input id="cfg-walk-enabled" name="walkEnabled" type="checkbox" />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+
+            <label class="toggle-row">
+              <div class="toggle-copy">
+                <div class="toggle-title">AI 运行中沿水平线巡逻</div>
+                <div class="toggle-sub">关闭后 AI 工具运行时干员保持原地踏步</div>
+              </div>
+              <span class="switch">
+                <input id="cfg-walk-working" name="walkWhileWorking" type="checkbox" />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+
+            <label class="toggle-row">
+              <div class="toggle-copy">
+                <div class="toggle-title">始终贴合规定水平线</div>
+                <div class="toggle-sub">拖动干员松手后自动回到当前设定的水平线高度</div>
+              </div>
+              <span class="switch">
+                <input id="cfg-walk-snap" name="walkSnapToGround" type="checkbox" />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+
+            <label class="toggle-row">
+              <div class="toggle-copy">
+                <div class="toggle-title">锁定桌面位置</div>
+                <div class="toggle-sub">开启后禁止拖拽并暂停水平行走</div>
+              </div>
+              <span class="switch">
+                <input id="cfg-lock-pos" name="lockPosition" type="checkbox" />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 3: AI Tool Monitors -->
       <section id="tab-monitors" class="tab-panel" role="tabpanel">
         <header class="page-head">
           <div class="page-head-text">
-            <div class="section-code" translate="no">// 02 TELEMETRY MONITORS</div>
+            <div class="section-code" translate="no">// 03 TELEMETRY MONITORS</div>
             <h1>AI 工具监测与完成提醒</h1>
             <p class="page-desc">纯本地只读监听工作状态，回复完成后由干员动作、气泡与提示音通知你</p>
           </div>
@@ -315,11 +427,11 @@
         </div>
       </section>
 
-      <!-- Tab 3: Pomodoro & AI Chat -->
+      <!-- Tab 4: Pomodoro & AI Chat -->
       <section id="tab-assistant" class="tab-panel" role="tabpanel">
         <header class="page-head">
           <div class="page-head-text">
-            <div class="section-code" translate="no">// 03 FOCUS &amp; COMMS</div>
+            <div class="section-code" translate="no">// 04 FOCUS &amp; COMMS</div>
             <h1>专注提醒与快捷对话</h1>
             <p class="page-desc">双击桌面干员或按 <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> 即可呼出快捷气泡</p>
           </div>

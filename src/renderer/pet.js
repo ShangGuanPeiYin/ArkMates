@@ -33,6 +33,11 @@
   let spineObj = null;
   let animMap = { idle: null, move: null, interact: null };
   let isWorking = false;
+  let isWalkingNow = false;
+  let walkFacing = null;
+  let walkTimeScale = 1.0;
+  let currentAnimKind = null;
+  let interactPauseTimer = null;
   let isDragging = false;
   let dragMoved = false;
   let dragLastScreenX = 0;
@@ -41,7 +46,6 @@
   let alertHideTimer = null;
   let currentIgnoreMouse = true;
   let chatHistory = [];
-  let walkTimer = null;
 
   function setIgnoreMouse(ignore) {
     if (ignore !== currentIgnoreMouse) {
@@ -95,13 +99,20 @@
     };
   }
 
-  function playAnim(kind, loop = true, fallbackToIdle = false) {
+  function playAnim(kind, loop = true, fallbackToIdle = false, timeScale = 1.0) {
     if (!spineObj) return;
     const animName = animMap[kind] || animMap.idle;
     if (!animName) return;
     try {
+      const targetScale = kind === 'move' ? timeScale : 1.0;
+      spineObj.state.timeScale = targetScale;
+      if (loop && currentAnimKind === kind) {
+        return;
+      }
+      currentAnimKind = kind;
       spineObj.state.setAnimation(0, animName, loop);
       if (!loop && fallbackToIdle && animMap.idle) {
+        currentAnimKind = 'idle';
         spineObj.state.addAnimation(0, animMap.idle, true, 0);
       }
     } catch {
@@ -143,7 +154,7 @@
   function applyVisualTransform() {
     if (!spineObj || !config) return;
     const baseScale = (Number(config.scale) || 0.75) * 0.62;
-    const dir = config.flipX ? -1 : 1;
+    const dir = walkFacing !== null && config.walk?.enabled !== false ? walkFacing : (config.flipX ? -1 : 1);
     spineObj.scale.set(baseScale * dir, baseScale);
     spineObj.alpha = Math.max(0.25, Math.min(1, Number(config.opacity) || 1));
     spineObj.x = app.screen.width / 2;
@@ -179,9 +190,16 @@
 
       spineObj = new PIXI.spine.Spine(resource.spineData);
       animMap = resolveAnimations(spineObj);
+      currentAnimKind = null;
       applyVisualTransform();
       app.stage.addChild(spineObj);
-      playAnim(isWorking ? 'move' : 'idle', true);
+      if (isWalkingNow) {
+        playAnim('move', true, false, walkTimeScale);
+      } else if (isWorking && config?.walk?.walkWhileWorking === false) {
+        playAnim('move', true, false, 1.0);
+      } else {
+        playAnim('idle', true);
+      }
       window.__petLoadedOperator = assets.id;
       window.__petAnimations = Object.values(animMap);
     } catch (err) {
@@ -196,6 +214,7 @@
     alertTitle.textContent = title;
     alertDetail.textContent = detail;
     alertBubble.classList.remove('hidden');
+    window.arkPet.setWalkPause('alert', true);
     requestAnimationFrame(positionOverlay);
 
     if (alertHideTimer) clearTimeout(alertHideTimer);
@@ -203,6 +222,7 @@
       alertHideTimer = setTimeout(() => {
         alertBubble.classList.add('hidden');
         currentAlertTool = null;
+        window.arkPet.setWalkPause('alert', false);
       }, autoHideMs);
     }
   }
@@ -211,6 +231,7 @@
     if (alertHideTimer) clearTimeout(alertHideTimer);
     alertBubble.classList.add('hidden');
     currentAlertTool = null;
+    window.arkPet.setWalkPause('alert', false);
   }
 
   function appendChatMsg(role, text) {
@@ -225,6 +246,7 @@
     const willOpen = typeof forceOpen === 'boolean' ? forceOpen : chatPanel.classList.contains('hidden');
     if (willOpen) {
       chatPanel.classList.remove('hidden');
+      window.arkPet.setWalkPause('chat', true);
       requestAnimationFrame(positionOverlay);
       if (chatMessages.children.length === 0) {
         const name = currentOperator?.name || '阿米娅';
@@ -234,6 +256,7 @@
       setTimeout(() => chatInput.focus(), 40);
     } else {
       chatPanel.classList.add('hidden');
+      window.arkPet.setWalkPause('chat', false);
     }
   }
 
@@ -289,6 +312,7 @@
       dragMoved = false;
       dragLastScreenX = e.screenX;
       dragLastScreenY = e.screenY;
+      window.arkPet.setWalkPause('drag', true);
     } else if (e.button === 2 && isPointOverPet(e.clientX, e.clientY)) {
       window.arkPet.showContextMenu();
     }
@@ -297,11 +321,17 @@
   window.addEventListener('mouseup', (e) => {
     if (!isDragging) return;
     isDragging = false;
+    window.arkPet.setWalkPause('drag', false);
     if (dragMoved) {
       window.arkPet.saveWindowPos();
     } else if (e.button === 0) {
-      // Single click headpat interaction
-      playAnim('interact', false, true);
+      // Single click headpat interaction: pause walking briefly while playing interact animation
+      window.arkPet.setWalkPause('interact', true);
+      if (interactPauseTimer) clearTimeout(interactPauseTimer);
+      interactPauseTimer = setTimeout(() => {
+        window.arkPet.setWalkPause('interact', false);
+      }, 1800);
+      playAnim('interact', false, true, 1.0);
     }
   });
 
@@ -382,24 +412,32 @@
     }
   });
 
-  function startRandomBehaviorLoop() {
-    if (walkTimer) clearInterval(walkTimer);
-    walkTimer = setInterval(() => {
-      if (!config?.randomWalk || isWorking || isDragging || !spineObj) return;
-      if (Math.random() < 0.35) {
-        playAnim('move', false, true);
-      }
-    }, 9000);
-  }
-
   // Subscribe to main-process events
   window.arkPet.onConfigChanged(async (nextCfg) => {
     const opChanged = !config || nextCfg.operatorId !== config.operatorId || nextCfg.arkPetsRoot !== config.arkPetsRoot;
+    if (config && nextCfg.flipX !== config.flipX) {
+      walkFacing = null;
+    }
     config = nextCfg;
     if (opChanged) {
       await loadOperator(config.operatorId);
     } else {
       applyVisualTransform();
+    }
+  });
+
+  window.arkPet.onWalkState((st) => {
+    if (!st) return;
+    isWalkingNow = Boolean(st.moving);
+    if (st.facing === 1 || st.facing === -1) {
+      walkFacing = st.facing;
+    }
+    walkTimeScale = Number(st.animTimeScale) || 1.0;
+    applyVisualTransform();
+    if (isWalkingNow) {
+      playAnim('move', true, false, walkTimeScale);
+    } else if (!isWorking || config?.walk?.walkWhileWorking !== false) {
+      playAnim('idle', true, false, 1.0);
     }
   });
 
@@ -449,11 +487,13 @@
     if (active.length > 0) {
       isWorking = true;
       requestAnimationFrame(positionOverlay);
-      playAnim('move', true);
+      if (!isWalkingNow) {
+        playAnim('move', true, false, 1.0);
+      }
     } else {
       isWorking = false;
-      if (evt.state !== 'completed') {
-        playAnim('idle', true);
+      if (evt.state !== 'completed' && !isWalkingNow) {
+        playAnim('idle', true, false, 1.0);
       }
     }
 
@@ -490,6 +530,5 @@
   (async () => {
     config = await window.arkPet.getConfig();
     await loadOperator(config.operatorId);
-    startRandomBehaviorLoop();
   })();
 })();

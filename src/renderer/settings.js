@@ -35,9 +35,28 @@
   const cfgOpacity = document.getElementById('cfg-opacity');
   const valOpacity = document.getElementById('val-opacity');
   const cfgFlipX = document.getElementById('cfg-flipx');
-  const cfgRandomWalk = document.getElementById('cfg-random-walk');
   const cfgLockPos = document.getElementById('cfg-lock-pos');
   const cfgOpenSettings = document.getElementById('cfg-open-settings');
+
+  const walkHorizonLine = document.getElementById('walk-horizon-line');
+  const walkTrackFill = document.getElementById('walk-track-fill');
+  const valWalkRange = document.getElementById('val-walk-range');
+  const walkPresetBtns = document.querySelectorAll('.walk-preset-btn');
+  const btnWalkSnap = document.getElementById('btn-walk-snap');
+  const cfgWalkMinX = document.getElementById('cfg-walk-minx');
+  const valWalkMinX = document.getElementById('val-walk-minx');
+  const cfgWalkMaxX = document.getElementById('cfg-walk-maxx');
+  const valWalkMaxX = document.getElementById('val-walk-maxx');
+  const cfgWalkHeight = document.getElementById('cfg-walk-height');
+  const valWalkHeight = document.getElementById('val-walk-height');
+  const btnGroundTaskbar = document.getElementById('btn-ground-taskbar');
+  const btnGroundCurrent = document.getElementById('btn-ground-current');
+  const cfgWalkSpeed = document.getElementById('cfg-walk-speed');
+  const valWalkSpeed = document.getElementById('val-walk-speed');
+  const btnSpeedReset = document.getElementById('btn-speed-reset');
+  const cfgWalkEnabled = document.getElementById('cfg-walk-enabled');
+  const cfgWalkWorking = document.getElementById('cfg-walk-working');
+  const cfgWalkSnap = document.getElementById('cfg-walk-snap');
 
   const monAg = document.getElementById('mon-antigravity');
   const monCodex = document.getElementById('mon-codex');
@@ -451,6 +470,43 @@
     searchTimer = setTimeout(() => renderOperators(opSearch.value), 160);
   });
 
+  function renderWalkVisuals(walk, scale = 0.75) {
+    const minPct = Math.round((walk?.minXRatio ?? 0) * 100);
+    const maxPct = Math.round((walk?.maxXRatio ?? 1) * 100);
+    const offsetPx = Math.round(walk?.groundOffsetPx ?? 0);
+    const mult = Number(walk?.speedMultiplier ?? 1);
+    const naturalPx = Math.round(84 * (Number(scale) || 0.75));
+    const actualPx = Math.max(18, Math.round(naturalPx * mult));
+
+    cfgWalkMinX.value = minPct;
+    valWalkMinX.textContent = `${minPct}%`;
+    cfgWalkMaxX.value = maxPct;
+    valWalkMaxX.textContent = `${maxPct}%`;
+    valWalkRange.textContent = `${minPct}% — ${maxPct}%`;
+    walkTrackFill.style.left = `${minPct}%`;
+    walkTrackFill.style.width = `${Math.max(0, maxPct - minPct)}%`;
+    if (walkHorizonLine) {
+      const heightPct = Math.min(82, Math.round((offsetPx / 600) * 82));
+      walkHorizonLine.style.bottom = `${heightPct}%`;
+    }
+
+    walkPresetBtns.forEach((b) => {
+      const match = Number(b.dataset.min) === minPct && Number(b.dataset.max) === maxPct;
+      b.classList.toggle('active', match);
+    });
+
+    cfgWalkHeight.value = offsetPx;
+    valWalkHeight.textContent = offsetPx === 0 ? '紧贴任务栏 (0 px)' : `任务栏 +${offsetPx} px`;
+
+    cfgWalkSpeed.value = Math.round(mult * 100);
+    const recLabel = Math.abs(mult - 1) < 0.03 ? ' 推荐' : '';
+    valWalkSpeed.textContent = `${mult.toFixed(2).replace(/\.00$/, '.0')}×${recLabel} (${actualPx} px/s)`;
+
+    cfgWalkEnabled.checked = walk?.enabled !== false;
+    cfgWalkWorking.checked = walk?.walkWhileWorking !== false;
+    cfgWalkSnap.checked = walk?.snapToGround !== false;
+  }
+
   function syncForm(cfg) {
     currentCfg = cfg;
     const scalePct = Math.round((cfg.scale || 0.75) * 100);
@@ -462,9 +518,9 @@
     valOpacity.textContent = `${opPct}%`;
 
     cfgFlipX.checked = Boolean(cfg.flipX);
-    cfgRandomWalk.checked = cfg.randomWalk !== false;
     cfgLockPos.checked = Boolean(cfg.lockPosition);
     cfgOpenSettings.checked = cfg.openSettingsOnStart !== false;
+    renderWalkVisuals(cfg.walk || {}, cfg.scale || 0.75);
 
     monAg.checked = cfg.monitors?.antigravity !== false;
     monCodex.checked = cfg.monitors?.codex !== false;
@@ -496,6 +552,7 @@
   cfgScale.addEventListener('input', async () => {
     valScale.textContent = `${cfgScale.value}%`;
     currentCfg = await window.arkPet.updateConfig({ scale: Number(cfgScale.value) / 100 });
+    renderWalkVisuals(currentCfg.walk || {}, currentCfg.scale);
     applyPreviewStyle();
     flashSaved();
   });
@@ -513,8 +570,99 @@
     flashSaved();
   });
 
-  cfgRandomWalk.addEventListener('change', async () => {
-    await window.arkPet.updateConfig({ randomWalk: cfgRandomWalk.checked });
+  walkPresetBtns.forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const minXRatio = Number(btn.dataset.min) / 100;
+      const maxXRatio = Number(btn.dataset.max) / 100;
+      currentCfg = await window.arkPet.updateConfig({ walk: { minXRatio, maxXRatio } });
+      renderWalkVisuals(currentCfg.walk, currentCfg.scale);
+      flashSaved(`巡逻区间已设为 ${btn.textContent}`);
+    });
+  });
+
+  btnWalkSnap.addEventListener('click', async () => {
+    await window.arkPet.snapToWalkTrack();
+    flashSaved('已归位到水平线与巡逻区间');
+  });
+
+  cfgWalkMinX.addEventListener('input', async () => {
+    let minPct = Number(cfgWalkMinX.value);
+    let maxPct = Number(cfgWalkMaxX.value);
+    if (maxPct - minPct < 12) {
+      maxPct = Math.min(100, minPct + 12);
+      minPct = Math.max(0, maxPct - 12);
+    }
+    currentCfg = await window.arkPet.updateConfig({
+      walk: { minXRatio: minPct / 100, maxXRatio: maxPct / 100 },
+    });
+    renderWalkVisuals(currentCfg.walk, currentCfg.scale);
+    flashSaved();
+  });
+
+  cfgWalkMaxX.addEventListener('input', async () => {
+    let minPct = Number(cfgWalkMinX.value);
+    let maxPct = Number(cfgWalkMaxX.value);
+    if (maxPct - minPct < 12) {
+      minPct = Math.max(0, maxPct - 12);
+      maxPct = Math.min(100, minPct + 12);
+    }
+    currentCfg = await window.arkPet.updateConfig({
+      walk: { minXRatio: minPct / 100, maxXRatio: maxPct / 100 },
+    });
+    renderWalkVisuals(currentCfg.walk, currentCfg.scale);
+    flashSaved();
+  });
+
+  cfgWalkHeight.addEventListener('input', async () => {
+    const groundOffsetPx = Number(cfgWalkHeight.value) || 0;
+    currentCfg = await window.arkPet.updateConfig({ walk: { groundOffsetPx, snapToGround: true } });
+    renderWalkVisuals(currentCfg.walk, currentCfg.scale);
+    flashSaved();
+  });
+
+  btnGroundTaskbar.addEventListener('click', async () => {
+    currentCfg = await window.arkPet.updateConfig({ walk: { groundOffsetPx: 0, snapToGround: true } });
+    renderWalkVisuals(currentCfg.walk, currentCfg.scale);
+    flashSaved('已贴紧任务栏水平线');
+  });
+
+  btnGroundCurrent.addEventListener('click', async () => {
+    const next = await window.arkPet.useCurrentHeightAsGround();
+    if (next) {
+      currentCfg = next;
+      renderWalkVisuals(currentCfg.walk, currentCfg.scale);
+      flashSaved(`已将当前高度设为水平线 (+${currentCfg.walk.groundOffsetPx} px)`);
+    }
+  });
+
+  cfgWalkSpeed.addEventListener('input', async () => {
+    const speedMultiplier = Number(cfgWalkSpeed.value) / 100;
+    currentCfg = await window.arkPet.updateConfig({ walk: { speedMultiplier } });
+    renderWalkVisuals(currentCfg.walk, currentCfg.scale);
+    flashSaved();
+  });
+
+  btnSpeedReset.addEventListener('click', async () => {
+    currentCfg = await window.arkPet.updateConfig({ walk: { speedMultiplier: 1.0 } });
+    renderWalkVisuals(currentCfg.walk, currentCfg.scale);
+    flashSaved('已恢复推荐自然步速 (1.0×)');
+  });
+
+  cfgWalkEnabled.addEventListener('change', async () => {
+    currentCfg = await window.arkPet.updateConfig({
+      randomWalk: cfgWalkEnabled.checked,
+      walk: { enabled: cfgWalkEnabled.checked },
+    });
+    flashSaved();
+  });
+
+  cfgWalkWorking.addEventListener('change', async () => {
+    currentCfg = await window.arkPet.updateConfig({ walk: { walkWhileWorking: cfgWalkWorking.checked } });
+    flashSaved();
+  });
+
+  cfgWalkSnap.addEventListener('change', async () => {
+    currentCfg = await window.arkPet.updateConfig({ walk: { snapToGround: cfgWalkSnap.checked } });
     flashSaved();
   });
 

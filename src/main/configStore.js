@@ -18,6 +18,15 @@ const DEFAULT_CONFIG = {
   soundVolume: 0.65,
   dndWhenFocused: true,
   randomWalk: true,
+  walk: {
+    enabled: true,
+    walkWhileWorking: true,
+    snapToGround: true,
+    groundOffsetPx: 0,
+    minXRatio: 0.0,
+    maxXRatio: 1.0,
+    speedMultiplier: 1.0,
+  },
   openSettingsOnStart: true,
   monitors: {
     antigravity: true,

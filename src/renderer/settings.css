@@ -730,6 +730,124 @@ kbd {
   pointer-events: none;
 }
 
+/* Horizontal Walk Patrol 2D Stage Preview */
+.walk-preview-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.walk-preview-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--prts-ink);
+}
+
+.walk-screen-stage {
+  border: 1px solid var(--rhodes-line-strong);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--rhodes-input-bg);
+  margin-bottom: 12px;
+}
+
+.walk-screen-area {
+  position: relative;
+  height: 112px;
+  background-color: #eef2f7;
+  background-image:
+    linear-gradient(rgba(24, 28, 34, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(24, 28, 34, 0.04) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.walk-horizon-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0%;
+  height: 0;
+  border-top: 1px dashed rgba(24, 28, 34, 0.28);
+  transition: bottom 140ms var(--ease-out);
+}
+
+.walk-track-fill {
+  position: absolute;
+  top: -4px;
+  height: 7px;
+  left: 0%;
+  width: 100%;
+  background: var(--rhodes-cyan);
+  border-radius: 2px;
+  box-shadow: 0 1px 4px rgba(0, 152, 220, 0.32);
+  transition: left 140ms var(--ease-out), width 140ms var(--ease-out);
+}
+
+.walk-track-fill::before,
+.walk-track-fill::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  width: 2px;
+  height: 15px;
+  background: var(--prts-carbon);
+}
+
+.walk-track-fill::before {
+  left: 0;
+}
+
+.walk-track-fill::after {
+  right: 0;
+}
+
+.walk-op-marker {
+  position: absolute;
+  left: 50%;
+  top: -15px;
+  width: 10px;
+  height: 10px;
+  transform: translateX(-50%) rotate(45deg);
+  background: var(--prts-carbon);
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+}
+
+.walk-taskbar-bar {
+  height: 22px;
+  background: var(--prts-carbon);
+  color: rgba(255, 255, 255, 0.72);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.walk-preset-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.slider-inline-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-xs {
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
 /* Search & Filter */
 .search-input-wrap {
   position: relative;
@@ -995,6 +1113,8 @@ select.field-input option {
   border-radius: 3px;
   background: var(--rhodes-cyan-soft);
   color: #0369a1;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .range-input {

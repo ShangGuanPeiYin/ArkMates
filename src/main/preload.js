@@ -26,6 +26,14 @@ contextBridge.exposeInMainWorld('arkPet', {
   setIgnoreMouse: (ignore) => ipcRenderer.send('pet:ignore-mouse', ignore),
   moveWindowBy: (dx, dy) => ipcRenderer.send('pet:move-by', dx, dy),
   saveWindowPos: () => ipcRenderer.send('pet:save-pos'),
+  setWalkPause: (reason, active) => ipcRenderer.send('pet:walk-pause', reason, active),
+  useCurrentHeightAsGround: () => ipcRenderer.invoke('walk:use-current-height'),
+  snapToWalkTrack: () => ipcRenderer.invoke('walk:snap-now'),
+  onWalkState: (cb) => {
+    const handler = (_e, state) => cb(state);
+    ipcRenderer.on('walk:state', handler);
+    return () => ipcRenderer.removeListener('walk:state', handler);
+  },
   openSettings: () => ipcRenderer.send('app:open-settings'),
   showContextMenu: () => ipcRenderer.send('pet:context-menu'),
   focusTool: (toolId) => ipcRenderer.invoke('tool:focus', toolId),

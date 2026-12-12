@@ -5,6 +5,7 @@ const { pathToFileURL } = require('url');
 const { ConfigStore } = require('./configStore');
 const { AssetCatalog } = require('./assetCatalog');
 const { downloadCatalogIndex, downloadOperatorAssets, downloadOperatorBatch } = require('./assetDownloader');
+const { WalkController, computeTrackBounds, computeGroundOffsetFromWindowY } = require('./walkController');
 const { MonitorManager } = require('./monitors/monitorManager');
 const { isToolFocused, focusToolWindow } = require('./windowHelper');
 const { chatWithPet } = require('./llmClient');
@@ -29,6 +30,7 @@ let tray = null;
 let configStore = null;
 let catalog = null;
 let monitorManager = null;
+let walkController = null;
 
 let pomodoroTimer = null;
 let pomodoroEndAt = 0;
@@ -134,11 +136,16 @@ function createPetWindow() {
   const display = screen.getPrimaryDisplay().workArea;
   const winW = PET_WIN_W;
   const winH = PET_WIN_H;
-  const defaultX = Math.round(display.x + display.width - winW - 40);
-  const defaultY = Math.round(display.y + display.height - winH - 20);
+  const track = computeTrackBounds(display, cfg.walk, winW, winH);
+  const defaultX = Math.round(Math.min(track.maxWinX, Math.max(track.minWinX, display.x + display.width - winW - 40)));
+  const defaultY = track.groundWinY;
 
-  const x = typeof cfg.windowX === 'number' ? cfg.windowX : defaultX;
-  const y = typeof cfg.windowY === 'number' ? cfg.windowY : defaultY;
+  const x = typeof cfg.windowX === 'number'
+    ? Math.round(Math.min(track.maxWinX, Math.max(track.minWinX, cfg.windowX)))
+    : defaultX;
+  const y = cfg.walk?.snapToGround !== false
+    ? track.groundWinY
+    : (typeof cfg.windowY === 'number' ? cfg.windowY : defaultY);
 
   petWindow = new BrowserWindow({
     width: winW,
@@ -261,6 +268,14 @@ function applyConfigPatch(patch) {
   }
   if (patch.reminders) {
     setupWaterReminder();
+  }
+  if (walkController && (patch.walk || patch.scale !== undefined || patch.lockPosition !== undefined || patch.randomWalk !== undefined)) {
+    walkController.updateConfig({
+      walk: next.walk,
+      scale: next.scale,
+      lockPosition: next.lockPosition,
+      randomWalk: next.randomWalk,
+    });
   }
   if (tray) {
     tray.setContextMenu(buildContextMenu());
@@ -495,8 +510,33 @@ function registerIpc() {
 
   ipcMain.on('pet:save-pos', () => {
     if (!petWindow || petWindow.isDestroyed()) return;
+    if (walkController && configStore.getAll().walk?.snapToGround !== false) {
+      walkController.snapToTrack(true);
+      return;
+    }
     const [windowX, windowY] = petWindow.getPosition();
     configStore.update({ windowX, windowY });
+  });
+
+  ipcMain.on('pet:walk-pause', (_e, reason, active) => {
+    if (walkController && reason) {
+      walkController.setPauseReason(String(reason), Boolean(active));
+    }
+  });
+
+  ipcMain.handle('walk:use-current-height', () => {
+    if (!petWindow || petWindow.isDestroyed()) return null;
+    const bounds = petWindow.getBounds();
+    const workArea = screen.getDisplayMatching(bounds).workArea;
+    const groundOffsetPx = computeGroundOffsetFromWindowY(workArea, bounds.y, PET_WIN_H);
+    return applyConfigPatch({ walk: { groundOffsetPx, snapToGround: true } });
+  });
+
+  ipcMain.handle('walk:snap-now', () => {
+    if (walkController) {
+      walkController.snapToTrack(true);
+    }
+    return true;
   });
 
   ipcMain.on('pet:context-menu', () => {
@@ -579,6 +619,10 @@ app.whenReady().then(() => {
   monitorManager = new MonitorManager(cfg.monitors);
 
   monitorManager.on('status', async (evt) => {
+    const activeTools = Array.isArray(evt.activeTools) ? evt.activeTools : [];
+    if (walkController) {
+      walkController.setWorking(activeTools.length > 0);
+    }
     let mutedByFocus = false;
     if (evt.state === 'completed' && configStore.getAll().dndWhenFocused) {
       mutedByFocus = await isToolFocused(evt.tool);
@@ -594,6 +638,38 @@ app.whenReady().then(() => {
   registerAssetProtocol();
   registerIpc();
   createPetWindow();
+  walkController = new WalkController({
+    winW: PET_WIN_W,
+    winH: PET_WIN_H,
+    walkCfg: cfg.walk,
+    scale: cfg.scale,
+    lockPosition: cfg.lockPosition,
+    getWorkArea: () => {
+      if (petWindow && !petWindow.isDestroyed()) {
+        return screen.getDisplayMatching(petWindow.getBounds()).workArea;
+      }
+      return screen.getPrimaryDisplay().workArea;
+    },
+    getWindowPos: () => {
+      if (!petWindow || petWindow.isDestroyed()) return null;
+      const [x, y] = petWindow.getPosition();
+      return { x, y };
+    },
+    setWindowBounds: (x, y, width, height) => {
+      if (petWindow && !petWindow.isDestroyed()) {
+        petWindow.setBounds({ x, y, width, height });
+      }
+    },
+    onVisualState: (state) => {
+      if (petWindow && !petWindow.isDestroyed()) {
+        petWindow.webContents.send('walk:state', state);
+      }
+    },
+    onPositionPersist: (windowX, windowY) => {
+      configStore.update({ windowX, windowY });
+    },
+  });
+  walkController.start();
   createTray();
   setupWaterReminder();
   monitorManager.startAll();
@@ -650,6 +726,7 @@ app.whenReady().then(() => {
 
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
+  if (walkController) walkController.stop();
   if (monitorManager) monitorManager.stopAll();
   stopPomodoro();
   if (waterTimer) clearInterval(waterTimer);
