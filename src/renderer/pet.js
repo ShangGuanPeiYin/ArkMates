@@ -422,8 +422,7 @@
       requestAnimationFrame(() => {
         positionOverlay();
         chatMessages.scrollTop = chatMessages.scrollHeight;
-        const interactive = isPointOverOverlay(lastClientX, lastClientY) || isPointOverPet(lastClientX, lastClientY);
-        setIgnoreMouse(!interactive);
+        refreshMousePassthrough();
       });
       void refreshMemory();
       setTimeout(() => chatInput.focus(), 60);
@@ -431,6 +430,8 @@
       chatPanel.classList.add('hidden');
       window.arkPet.setWalkPause('chat', false);
       window.arkPet.setFocusable(false);
+      // A click on the close button can leave the pointer over empty space.
+      refreshMousePassthrough();
     }
   }
 
@@ -466,6 +467,12 @@
     );
   }
 
+  function refreshMousePassthrough() {
+    if (isDragging) return;
+    const interactive = isPointOverOverlay(lastClientX, lastClientY) || isPointOverPet(lastClientX, lastClientY);
+    setIgnoreMouse(!interactive);
+  }
+
   // Hit-testing for transparent click-through
   window.addEventListener('mousemove', (e) => {
     lastClientX = e.clientX;
@@ -487,8 +494,7 @@
       }
       return;
     }
-    const interactive = isPointOverOverlay(e.clientX, e.clientY) || isPointOverPet(e.clientX, e.clientY);
-    setIgnoreMouse(!interactive);
+    refreshMousePassthrough();
   });
 
   stageWrap.addEventListener('mousedown', (e) => {

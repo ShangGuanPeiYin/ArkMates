@@ -12,7 +12,8 @@ const {
 const { downloadCatalogIndex, downloadOperatorAssets, downloadOperatorBatch } = require('./assetDownloader');
 const { WalkController, computeTrackBounds, computeGroundOffsetFromWindowY } = require('./walkController');
 const { MonitorManager } = require('./monitors/monitorManager');
-const { isToolFocused, focusToolWindow, stripWin11GhostFrame } = require('./windowHelper');
+const { isToolFocused, focusToolWindow } = require('./windowHelper');
+const { createPetBandWindow, showPetWindow, setPetChatFocusable } = require('./petWindow');
 const { chatWithPet, consolidateMemory } = require('./llmClient');
 const { MemoryStore, resolveThreadKey } = require('./memoryStore');
 
@@ -241,47 +242,15 @@ function createPetWindow() {
   petActorScreenX = x;
   petBandY = Math.round(y);
 
-  petWindow = new BrowserWindow({
+  petWindow = createPetBandWindow(BrowserWindow, {
     width: petBandWorkArea.width,
     height: winH,
     x: petBandWorkArea.x,
     y: petBandY,
-    title: '',
-    type: 'toolbar',
-    transparent: true,
-    backgroundColor: '#00000000',
-    frame: false,
-    thickFrame: false,
-    roundedCorners: false,
-    minimizable: false,
-    maximizable: false,
-    fullscreenable: false,
-    alwaysOnTop: true,
-    skipTaskbar: true,
-    resizable: false,
-    hasShadow: false,
-    focusable: false,
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      backgroundThrottling: false,
-    },
-  });
-
-  petWindow.removeMenu();
-  petWindow.on('page-title-updated', (e) => e.preventDefault());
-  petWindow.on('blur', () => {
-    if (!petWindow || petWindow.isDestroyed()) return;
-    stripWin11GhostFrame(petWindow.getNativeWindowHandle()).catch(() => {});
   });
   petWindow.webContents.once('did-finish-load', () => {
-    if (!petWindow || petWindow.isDestroyed()) return;
-    stripWin11GhostFrame(petWindow.getNativeWindowHandle()).catch(() => {});
     sendPetActorPos({ x: petActorScreenX, vx: 0, immediate: true });
   });
-  petWindow.setAlwaysOnTop(true, 'screen-saver');
-  petWindow.setIgnoreMouseEvents(true, { forward: true });
   petWindow.loadFile(path.join(__dirname, '..', 'renderer', 'pet.html'));
 
   petWindow.on('closed', () => {
@@ -359,11 +328,7 @@ function createTray() {
   tray.setToolTip('ArkMates');
   tray.setContextMenu(buildContextMenu());
   tray.on('double-click', () => openSettingsWindow());
-  tray.on('click', () => {
-    if (petWindow && !petWindow.isDestroyed()) {
-      petWindow.show();
-    }
-  });
+  tray.on('click', () => showPetWindow(petWindow));
 }
 
 function applyConfigPatch(patch) {
@@ -660,15 +625,7 @@ function registerIpc() {
   });
 
   ipcMain.on('pet:set-focusable', (_e, focusable) => {
-    if (!petWindow || petWindow.isDestroyed()) return;
-    const enable = Boolean(focusable);
-    petWindow.setFocusable(enable);
-    if (enable) {
-      petWindow.focus();
-    } else {
-      petWindow.blur();
-      stripWin11GhostFrame(petWindow.getNativeWindowHandle()).catch(() => {});
-    }
+    setPetChatFocusable(petWindow, Boolean(focusable));
   });
 
   ipcMain.handle('pet:get-actor-pos', () => buildActorPosPayload({ x: petActorScreenX, vx: 0, immediate: true }));
@@ -802,9 +759,7 @@ if (!isSmokeTest) {
     app.quit();
   } else {
     app.on('second-instance', () => {
-      if (petWindow && !petWindow.isDestroyed()) {
-        petWindow.show();
-      }
+      showPetWindow(petWindow);
       openSettingsWindow();
     });
   }
@@ -898,6 +853,7 @@ app.whenReady().then(() => {
     }
   };
   screen.on('display-metrics-changed', handleDisplayChange);
+  screen.on('display-added', handleDisplayChange);
   screen.on('display-removed', handleDisplayChange);
   createTray();
   setupWaterReminder();

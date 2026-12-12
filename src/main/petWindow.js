@@ -1,0 +1,63 @@
+const path = require('node:path');
+
+// A tray click or a second launch can arrive before the first composited frame.
+const readyWindows = new WeakSet();
+
+function showPetWindow(win) {
+  if (!readyWindows.has(win) || win.isDestroyed() || win.isVisible()) return;
+  win.showInactive();
+}
+
+function createPetBandWindow(BrowserWindow, bounds) {
+  // Electron #47946 / #47957. Let Chromium own the translucent HWND throughout
+  // its lifetime. Even backgroundMaterial: 'none' can reset the glass margins.
+  const win = new BrowserWindow({
+    ...bounds,
+    show: false,
+    title: '',
+    transparent: true,
+    backgroundColor: '#00000000',
+    frame: false,
+    thickFrame: false,
+    roundedCorners: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    resizable: false,
+    hasShadow: false,
+    focusable: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      backgroundThrottling: false,
+    },
+  });
+
+  win.removeMenu();
+  win.on('page-title-updated', (event) => event.preventDefault());
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.setIgnoreMouseEvents(true, { forward: true });
+  win.once('ready-to-show', () => {
+    if (win.isDestroyed()) return;
+    readyWindows.add(win);
+    showPetWindow(win);
+    // The chat shortcut may have arrived while the first frame was pending.
+    if (win.isFocusable()) win.focus();
+  });
+  return win;
+}
+
+function setPetChatFocusable(win, enabled, platform = process.platform) {
+  if (!win || win.isDestroyed()) return;
+  if (win.isFocusable() !== enabled) {
+    win.setFocusable(enabled);
+    // On Windows SetFocusable also calls SetSkipTaskbar(!enabled) and Focus(false).
+    if (platform === 'win32' && enabled) win.setSkipTaskbar(true);
+  }
+  if (enabled && readyWindows.has(win)) win.focus();
+  if (!enabled && platform !== 'win32') win.blur();
+}
+
+module.exports = { createPetBandWindow, showPetWindow, setPetChatFocusable };

@@ -115,7 +115,7 @@ ArkMates 不注入目标进程、不联网上传任何日志，仅在本地只�
 ```bash
 git clone https://github.com/ShangGuanPeiYin/ArkMates.git
 cd ArkMates
-npm install
+npm ci
 npm start
 ```
 
@@ -159,6 +159,7 @@ npm start
 ├── src/
 │   ├── main/                            # Electron 主进程
 │   │   ├── index.js                     # 窗口管理、系统托盘、全局快捷键、IPC 与番茄钟
+│   │   ├── petWindow.js                 # 透明跑道窗口的首次显示、穿透与聊天焦点
 │   │   ├── assetCatalog.js              # 本地 + 云端双态素材索引
 │   │   ├── assetDownloader.js           # 在线目录同步、按需与批量下载器（jsDelivr / GitHub / 自定义镜像）
 │   │   ├── configStore.js               # JSON 用户配置持久化
@@ -184,7 +185,10 @@ npm test    # 运行全部单元测试
 npm start   # 启动 ArkMates
 ```
 
-**技术栈**：Electron 35 · PixiJS 7 · pixi-spine 4
+**技术栈**：Electron 36.9.5 · PixiJS 7 · pixi-spine 4
+
+Windows 上的透明无框窗口依赖 [Electron 的失焦重绘修复](https://github.com/electron/electron/pull/47957)。
+从旧版源码升级时，先从托盘退出旧进程，执行 `npm ci`，再用 `node -p "require('fs').readFileSync('node_modules/electron/dist/version','utf8').trim()"` 确认可执行文件版本与锁文件一致。直接启动旧安装包或复用旧的 `node_modules` 会继续使用旧运行时。
 
 ---
 
