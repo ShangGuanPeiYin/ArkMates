@@ -146,7 +146,7 @@ function openSettingsWindow() {
     height: 690,
     minWidth: 840,
     minHeight: 600,
-    title: 'ArkMate — PRTS 终端',
+    title: 'ArkMates — PRTS 终端',
     backgroundColor: '#edf0f4',
     autoHideMenuBar: true,
     icon: createAppIcon(),
@@ -192,7 +192,7 @@ function buildContextMenu() {
     },
     { type: 'separator' },
     {
-      label: '❌ 退出 ArkMate',
+      label: '❌ 退出 ArkMates',
       click: () => app.quit(),
     },
   ]);
@@ -200,7 +200,7 @@ function buildContextMenu() {
 
 function createTray() {
   tray = new Tray(createTrayIcon());
-  tray.setToolTip('ArkMate');
+  tray.setToolTip('ArkMates');
   tray.setContextMenu(buildContextMenu());
   tray.on('double-click', () => openSettingsWindow());
   tray.on('click', () => {

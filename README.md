@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="./assets/icon.png" alt="ArkMate Icon" width="96" height="96" />
-  <h1>ArkMate</h1>
+  <img src="./assets/icon.png" alt="ArkMates Icon" width="96" height="96" />
+  <h1>ArkMates</h1>
   <p><strong>把明日方舟干员带到 Windows 桌面的 AI 编程伴侣</strong></p>
   <p>
     本地 Spine 骨骼动画渲染 · Antigravity / OpenAI Codex / DSH 任务完成提醒 · 番茄钟 · 快捷 AI 对话
@@ -9,9 +9,9 @@
 
 ---
 
-## ArkMate 是什么？
+## ArkMates 是什么？
 
-**ArkMate** 是一款面向 Windows 用户的轻量级开源桌面伴侣软件（基于 Electron + PixiJS）。它把《明日方舟》中的干员 Q 版小人常驻在你的桌面上，并结合了开发者的日常 AI 编程工作流：
+**ArkMates** 是一款面向 Windows 用户的轻量级开源桌面伴侣软件（基于 Electron + PixiJS）。它把《明日方舟》中的干员 Q 版小人常驻在你的桌面上，并结合了开发者的日常 AI 编程工作流：
 
 - **写代码时不再反复切窗口**：当你让 Antigravity、OpenAI Codex 或 DSH 在后台跑长任务时，干员会切换为移动动作并在头顶提示运行状态；一旦 AI 回复完成，干员立刻做出互动动作、弹出气泡并响起提示音，点一下气泡就能切回对应窗口。
 - **真正跑在桌面上的明日方舟干员**：直接读取本地 [ArkPets](https://github.com/isHarryh/Ark-Pets) 的 Spine 骨骼素材库，支持全量干员、时装皮肤与敌方单位，内置明日方舟浅色工业风 PRTS 设置终端。
@@ -63,8 +63,8 @@
 ## 快速开始
 
 ```bash
-git clone https://github.com/ShangGuanPeiYin/arknights-pets.git
-cd arknights-pets
+git clone https://github.com/ShangGuanPeiYin/ArkMates.git
+cd ArkMates
 npm install
 npm start
 ```
@@ -75,7 +75,7 @@ npm start
 
 默认素材路径为 `E:\Software4\ArkPets`。如果你的素材存放在其他目录：
 
-1. 启动一次 ArkMate 后从托盘右键退出；
+1. 启动一次 ArkMates 后从托盘右键退出；
 2. 打开本地配置文件 `%APPDATA%\ark-ai-pet\config.json`；
 3. 修改 `arkPetsRoot` 为你的 ArkPets 目录路径：
 
@@ -105,7 +105,7 @@ npm start
 ## 项目结构
 
 ```text
-├── assets/                  # ArkMate 矢量与应用图标（SVG / PNG / 多分辨率 ICO）
+├── assets/                  # ArkMates 矢量与应用图标（SVG / PNG / 多分辨率 ICO）
 ├── src/
 │   ├── main/                # Electron 主进程
 │   │   ├── index.js         # 窗口管理、系统托盘、全局快捷键、IPC 与番茄钟
@@ -129,7 +129,7 @@ npm start
 
 ```bash
 npm test    # 运行单元测试
-npm start   # 启动 ArkMate
+npm start   # 启动 ArkMates
 ```
 
 **技术栈**：Electron · PixiJS 7 · pixi-spine 4
@@ -146,4 +146,4 @@ npm start   # 启动 ArkMate
 ## 致谢与版权声明
 
 - 干员 Spine 模型数据结构兼容并致谢开源项目 [ArkPets](https://github.com/isHarryh/Ark-Pets)。
-- 《明日方舟》相关角色与美术素材版权归 **上海鹰角网络科技有限公司（Hypergryph）** 所有。ArkMate 为非官方开源粉丝工具，仅供学习与个人使用，请勿用于商业用途。
+- 《明日方舟》相关角色与美术素材版权归 **上海鹰角网络科技有限公司（Hypergryph）** 所有。ArkMates 为非官方开源粉丝工具，仅供学习与个人使用，请勿用于商业用途。
