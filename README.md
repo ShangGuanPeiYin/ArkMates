@@ -171,5 +171,5 @@ npm start   # 启动 ArkMates
 
 ## 致谢与版权声明
 
-- **特别致谢 [@isHarryh](https://github.com/isHarryh)**：感谢这位同样热爱《明日方舟》的开源社区开发者持续维护 [Ark-Models](https://github.com/isHarryh/Ark-Models) 与 [ArkPets](https://github.com/isHarryh/Ark-Pets) 项目，为社区整理了清晰的 Spine 干员模型索引（`models_data.json`）与素材镜像，让 ArkMates 得以直接兼容本地素材目录并提供开箱即用的在线下载体验。
+- **特别致谢 [@isHarryh](https://github.com/isHarryh)**：感谢这位同样热爱《明日方舟》的开源社区开发者持续维护 [Ark-Models](https://github.com/isHarryh/Ark-Models) 项目，为社区整理了清晰的 Spine 干员模型索引（`models_data.json`）与素材仓库，让 ArkMates 得以支持在线按需获取与本地目录兼容读取。
 - **版权声明**：《明日方舟》相关角色、世界观与美术素材的版权归 **上海鹰角网络科技有限公司（Hypergryph）** 所有。ArkMates 为非官方开源粉丝工具，仅供学习与个人使用，请勿用于任何商业用途。
