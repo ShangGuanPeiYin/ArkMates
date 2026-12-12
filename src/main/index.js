@@ -3,7 +3,12 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { ConfigStore } = require('./configStore');
-const { AssetCatalog, rewriteAtlasTextureUrls } = require('./assetCatalog');
+const {
+  AssetCatalog,
+  rewriteAtlasTextureUrls,
+  resolveVirtualSkeletonFile,
+  resolveAssetFilePath,
+} = require('./assetCatalog');
 const { downloadCatalogIndex, downloadOperatorAssets, downloadOperatorBatch } = require('./assetDownloader');
 const { WalkController, computeTrackBounds, computeGroundOffsetFromWindowY } = require('./walkController');
 const { MonitorManager } = require('./monitors/monitorManager');
@@ -117,19 +122,26 @@ function registerAssetProtocol() {
       if (!assets) {
         return new Response('Operator not found', { status: 404 });
       }
-      const targetPath = path.resolve(assets.modelDir, fileName);
-      if (!targetPath.startsWith(path.resolve(assets.modelDir))) {
+      const resolved = resolveAssetFilePath(assets, fileName);
+      if (resolved && resolved.forbidden) {
         return new Response('Forbidden', { status: 403 });
       }
-      if (!fs.existsSync(targetPath)) {
+      if (!resolved || !resolved.targetPath) {
         return new Response('File not found', { status: 404 });
       }
+      const { targetPath, contentType } = resolved;
       if (/\.atlas$/i.test(targetPath)) {
         const rawAtlas = fs.readFileSync(targetPath, 'utf8');
         const safeAtlas = rewriteAtlasTextureUrls(rawAtlas);
         return new Response(safeAtlas, {
           status: 200,
           headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        });
+      }
+      if (contentType) {
+        return new Response(fs.readFileSync(targetPath), {
+          status: 200,
+          headers: { 'Content-Type': contentType },
         });
       }
       return net.fetch(pathToFileURL(targetPath).toString());
@@ -141,10 +153,72 @@ function registerAssetProtocol() {
 
 const PET_WIN_W = 360;
 const PET_WIN_H = 420;
+let petBandWorkArea = null;
+let petActorScreenX = 0;
+let petBandY = 0;
+
+function getPetBandWorkArea() {
+  return petBandWorkArea || screen.getPrimaryDisplay().workArea;
+}
+
+function syncPetBandWindow(workArea, bandY) {
+  if (!workArea) return;
+  const nextY = Math.round(bandY);
+  const nextArea = {
+    x: Math.round(workArea.x),
+    y: Math.round(workArea.y),
+    width: Math.round(workArea.width),
+    height: Math.round(workArea.height),
+  };
+  const changed =
+    !petBandWorkArea ||
+    petBandWorkArea.x !== nextArea.x ||
+    petBandWorkArea.width !== nextArea.width ||
+    petBandWorkArea.height !== nextArea.height ||
+    petBandY !== nextY;
+  petBandWorkArea = nextArea;
+  petBandY = nextY;
+  if (changed && petWindow && !petWindow.isDestroyed()) {
+    petWindow.setBounds({
+      x: nextArea.x,
+      y: nextY,
+      width: nextArea.width,
+      height: PET_WIN_H,
+    });
+  }
+}
+
+function buildActorPosPayload({ x, vx = 0, minX, maxX, moving = false, immediate = false } = {}) {
+  const workArea = getPetBandWorkArea();
+  const cfg = configStore ? configStore.getAll() : null;
+  const track = (Number.isFinite(minX) && Number.isFinite(maxX))
+    ? { minWinX: minX, maxWinX: maxX }
+    : computeTrackBounds(workArea, cfg?.walk, PET_WIN_W, PET_WIN_H);
+  const screenX = Number.isFinite(x) ? x : petActorScreenX;
+  return {
+    actorX: screenX - workArea.x,
+    vx: Number.isFinite(vx) ? vx : 0,
+    minActorX: track.minWinX - workArea.x,
+    maxActorX: track.maxWinX - workArea.x,
+    moving: Boolean(moving),
+    immediate: Boolean(immediate),
+  };
+}
+
+function sendPetActorPos(payload) {
+  if (petWindow && !petWindow.isDestroyed()) {
+    petWindow.webContents.send('pet:actor-pos', buildActorPosPayload(payload));
+  }
+}
 
 function createPetWindow() {
   const cfg = configStore.getAll();
-  const display = screen.getPrimaryDisplay().workArea;
+  const display = (typeof cfg.windowX === 'number' && typeof cfg.windowY === 'number')
+    ? screen.getDisplayNearestPoint({
+        x: Math.round(cfg.windowX + PET_WIN_W / 2),
+        y: Math.round(cfg.windowY + PET_WIN_H / 2),
+      }).workArea
+    : screen.getPrimaryDisplay().workArea;
   const winW = PET_WIN_W;
   const winH = PET_WIN_H;
   const track = computeTrackBounds(display, cfg.walk, winW, winH);
@@ -158,11 +232,20 @@ function createPetWindow() {
     ? track.groundWinY
     : (typeof cfg.windowY === 'number' ? cfg.windowY : defaultY);
 
+  petBandWorkArea = {
+    x: Math.round(display.x),
+    y: Math.round(display.y),
+    width: Math.round(display.width),
+    height: Math.round(display.height),
+  };
+  petActorScreenX = x;
+  petBandY = Math.round(y);
+
   petWindow = new BrowserWindow({
-    width: winW,
+    width: petBandWorkArea.width,
     height: winH,
-    x,
-    y,
+    x: petBandWorkArea.x,
+    y: petBandY,
     title: '',
     type: 'toolbar',
     transparent: true,
@@ -182,6 +265,7 @@ function createPetWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      backgroundThrottling: false,
     },
   });
 
@@ -194,6 +278,7 @@ function createPetWindow() {
   petWindow.webContents.once('did-finish-load', () => {
     if (!petWindow || petWindow.isDestroyed()) return;
     stripWin11GhostFrame(petWindow.getNativeWindowHandle()).catch(() => {});
+    sendPetActorPos({ x: petActorScreenX, vx: 0, immediate: true });
   });
   petWindow.setAlwaysOnTop(true, 'screen-saver');
   petWindow.setIgnoreMouseEvents(true, { forward: true });
@@ -559,9 +644,10 @@ function registerIpc() {
     const item = catalog.getOperatorAssets(id);
     if (!item) return null;
     const encodedId = encodeURIComponent(item.id);
+    const virtualSkelFile = resolveVirtualSkeletonFile(item.skelFile, item.skelPath);
     return {
       ...item,
-      skelUrl: `arkpet://model/${encodedId}/${encodeURIComponent(item.skelFile)}`,
+      skelUrl: `arkpet://model/${encodedId}/${encodeURIComponent(virtualSkelFile)}`,
       atlasUrl: `arkpet://model/${encodedId}/${encodeURIComponent(item.atlasFile)}`,
       pngUrl: `arkpet://model/${encodedId}/${encodeURIComponent(item.pngFile)}`,
     };
@@ -585,15 +671,19 @@ function registerIpc() {
     }
   });
 
+  ipcMain.handle('pet:get-actor-pos', () => buildActorPosPayload({ x: petActorScreenX, vx: 0, immediate: true }));
+
   ipcMain.on('pet:move-by', (_e, dx, dy) => {
     if (!petWindow || petWindow.isDestroyed()) return;
-    const [x, y] = petWindow.getPosition();
-    petWindow.setBounds({
-      x: Math.round(x + dx),
-      y: Math.round(y + dy),
-      width: PET_WIN_W,
-      height: PET_WIN_H,
-    });
+    const nextScreenX = petActorScreenX + (Number(dx) || 0);
+    const nextY = petBandY + (Number(dy) || 0);
+    const targetWorkArea = screen.getDisplayNearestPoint({
+      x: Math.round(nextScreenX + PET_WIN_W / 2),
+      y: Math.round(nextY + PET_WIN_H / 2),
+    }).workArea;
+    petActorScreenX = nextScreenX;
+    syncPetBandWindow(targetWorkArea, nextY);
+    sendPetActorPos({ x: petActorScreenX, vx: 0, immediate: true });
   });
 
   ipcMain.on('pet:save-pos', () => {
@@ -602,8 +692,7 @@ function registerIpc() {
       walkController.snapToTrack(true);
       return;
     }
-    const [windowX, windowY] = petWindow.getPosition();
-    configStore.update({ windowX, windowY });
+    configStore.update({ windowX: Math.round(petActorScreenX), windowY: Math.round(petBandY) });
   });
 
   ipcMain.on('pet:walk-pause', (_e, reason, active) => {
@@ -614,9 +703,8 @@ function registerIpc() {
 
   ipcMain.handle('walk:use-current-height', () => {
     if (!petWindow || petWindow.isDestroyed()) return null;
-    const bounds = petWindow.getBounds();
-    const workArea = screen.getDisplayMatching(bounds).workArea;
-    const groundOffsetPx = computeGroundOffsetFromWindowY(workArea, bounds.y, PET_WIN_H);
+    const workArea = getPetBandWorkArea();
+    const groundOffsetPx = computeGroundOffsetFromWindowY(workArea, petBandY, PET_WIN_H);
     return applyConfigPatch({ walk: { groundOffsetPx, snapToGround: true } });
   });
 
@@ -767,21 +855,25 @@ app.whenReady().then(() => {
     walkCfg: cfg.walk,
     scale: cfg.scale,
     lockPosition: cfg.lockPosition,
-    getWorkArea: () => {
-      if (petWindow && !petWindow.isDestroyed()) {
-        return screen.getDisplayMatching(petWindow.getBounds()).workArea;
-      }
-      return screen.getPrimaryDisplay().workArea;
-    },
+    getWorkArea: () => getPetBandWorkArea(),
     getWindowPos: () => {
       if (!petWindow || petWindow.isDestroyed()) return null;
-      const [x, y] = petWindow.getPosition();
-      return { x, y };
+      return { x: petActorScreenX, y: petBandY };
     },
-    setWindowBounds: (x, y, width, height) => {
-      if (petWindow && !petWindow.isDestroyed()) {
-        petWindow.setBounds({ x, y, width, height });
+    setWindowBounds: (x, y) => {
+      // Horizontal motion is GPU-composited inside the full-width transparent band;
+      // only invoke OS setBounds when vertical ground Y actually changes.
+      petActorScreenX = x;
+      if (Math.round(y) !== petBandY) {
+        syncPetBandWindow(getPetBandWorkArea(), y);
       }
+    },
+    onPositionUpdate: (pos) => {
+      petActorScreenX = pos.x;
+      if (Math.round(pos.y) !== petBandY) {
+        syncPetBandWindow(getPetBandWorkArea(), pos.y);
+      }
+      sendPetActorPos(pos);
     },
     onVisualState: (state) => {
       if (petWindow && !petWindow.isDestroyed()) {
@@ -793,6 +885,20 @@ app.whenReady().then(() => {
     },
   });
   walkController.start();
+
+  const handleDisplayChange = () => {
+    if (!petWindow || petWindow.isDestroyed()) return;
+    const nextWorkArea = screen.getDisplayNearestPoint({
+      x: Math.round(petActorScreenX + PET_WIN_W / 2),
+      y: Math.round(petBandY + PET_WIN_H / 2),
+    }).workArea;
+    syncPetBandWindow(nextWorkArea, petBandY);
+    if (walkController) {
+      walkController.snapToTrack(false);
+    }
+  };
+  screen.on('display-metrics-changed', handleDisplayChange);
+  screen.on('display-removed', handleDisplayChange);
   createTray();
   setupWaterReminder();
   monitorManager.startAll();

@@ -27,6 +27,12 @@ contextBridge.exposeInMainWorld('arkPet', {
   setFocusable: (focusable) => ipcRenderer.send('pet:set-focusable', focusable),
   moveWindowBy: (dx, dy) => ipcRenderer.send('pet:move-by', dx, dy),
   saveWindowPos: () => ipcRenderer.send('pet:save-pos'),
+  getActorPos: () => ipcRenderer.invoke('pet:get-actor-pos'),
+  onActorPos: (cb) => {
+    const handler = (_e, pos) => cb(pos);
+    ipcRenderer.on('pet:actor-pos', handler);
+    return () => ipcRenderer.removeListener('pet:actor-pos', handler);
+  },
   setWalkPause: (reason, active) => ipcRenderer.send('pet:walk-pause', reason, active),
   useCurrentHeightAsGround: () => ipcRenderer.invoke('walk:use-current-height'),
   snapToWalkTrack: () => ipcRenderer.invoke('walk:snap-now'),

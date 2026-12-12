@@ -98,6 +98,7 @@ class WalkController {
     this.getWindowPos = options.getWindowPos;
     this.setWindowBounds = options.setWindowBounds;
     this.onVisualState = typeof options.onVisualState === 'function' ? options.onVisualState : () => {};
+    this.onPositionUpdate = typeof options.onPositionUpdate === 'function' ? options.onPositionUpdate : null;
     this.onPositionPersist = typeof options.onPositionPersist === 'function' ? options.onPositionPersist : () => {};
     this.random = typeof options.random === 'function' ? options.random : Math.random;
 
@@ -133,6 +134,24 @@ class WalkController {
     return computeTrackBounds(workArea, this.walkCfg, this.winW, this.winH);
   }
 
+  _emitPosition(moving, track, immediate = false) {
+    if (!this.onPositionUpdate) return;
+    const activeTrack = track || this._getTrack();
+    const { speedPxPerSec, animTimeScale } = computeWalkKinematics(this.scale, this.walkCfg.speedMultiplier);
+    const vx = moving ? this.facing * speedPxPerSec : 0;
+    this.onPositionUpdate({
+      x: this.posX,
+      y: this.posY,
+      vx,
+      minX: activeTrack.minWinX,
+      maxX: activeTrack.maxWinX,
+      moving: Boolean(moving),
+      facing: this.facing,
+      animTimeScale: moving ? animTimeScale : 1.0,
+      immediate: Boolean(immediate),
+    });
+  }
+
   _emitVisual(moving) {
     const { animTimeScale } = computeWalkKinematics(this.scale, this.walkCfg.speedMultiplier);
     const ts = moving ? animTimeScale : 1.0;
@@ -159,6 +178,9 @@ class WalkController {
       this.mode = 'idle';
       this.targetX = null;
       this._emitVisual(false);
+      if (this.initialized) {
+        this._emitPosition(false, null, false);
+      }
     } else if (!nowPaused && wasPaused) {
       this._syncPositionFromWindow();
       if (reason === 'drag' && this.walkCfg.snapToGround) {
@@ -176,6 +198,9 @@ class WalkController {
       this.targetX = null;
       this.idleRemainingSec = 3.5 + this.random() * 4;
       this._emitVisual(false);
+      if (this.initialized) {
+        this._emitPosition(false, null, false);
+      }
     }
   }
 
@@ -207,9 +232,15 @@ class WalkController {
       this.mode = 'idle';
       this.targetX = null;
       this._emitVisual(false);
+      if (this.initialized) {
+        this._emitPosition(false, null, false);
+      }
     } else if (this.mode === 'walking' || this.mode === 'patrol') {
       // Refresh timeScale immediately when user adjusts speed or scale while moving
       this._emitVisual(true);
+      if (this.initialized) {
+        this._emitPosition(true, null, false);
+      }
     }
   }
 
@@ -222,6 +253,7 @@ class WalkController {
     this.posX = nextX;
     this.posY = nextY;
     this.setWindowBounds(Math.round(nextX), Math.round(nextY), this.winW, this.winH);
+    this._emitPosition(this.mode === 'walking' || this.mode === 'patrol', track, true);
     if (persist) {
       this.onPositionPersist(Math.round(nextX), Math.round(nextY));
     }
@@ -288,6 +320,7 @@ class WalkController {
       this.posX = nextX;
       this.posY = nextY;
       this.setWindowBounds(Math.round(nextX), Math.round(nextY), this.winW, this.winH);
+      this._emitPosition(true, track, false);
       this._emitVisual(true);
       return;
     }
@@ -321,6 +354,7 @@ class WalkController {
       this.mode = 'idle';
       this.targetX = null;
       this.idleRemainingSec = 4 + this.random() * 6;
+      this._emitPosition(false, track, false);
       this._emitVisual(false);
       this.onPositionPersist(Math.round(this.posX), Math.round(this.posY));
       return;
@@ -330,6 +364,7 @@ class WalkController {
     this.posX += this.facing * maxStep;
     this.posY = nextY;
     this.setWindowBounds(Math.round(this.posX), Math.round(this.posY), this.winW, this.winH);
+    this._emitPosition(true, track, false);
     this._emitVisual(true);
   }
 

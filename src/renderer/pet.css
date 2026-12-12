@@ -52,6 +52,17 @@ body {
   position: relative;
   width: 100vw;
   height: 100vh;
+  overflow: hidden;
+}
+
+#pet-actor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 360px;
+  height: 420px;
+  will-change: transform;
+  transform: translate3d(0px, 0px, 0px);
 }
 
 #stage-wrap {
@@ -68,13 +79,13 @@ body {
 
 #top-overlay {
   position: absolute;
-  left: 50%;
+  left: 180px;
   bottom: 180px;
   transform: translateX(-50%);
   width: max-content;
   /* Reserve the lower interaction area even with all status pills visible. */
-  max-height: calc(100vh - 96px);
-  max-width: calc(100vw - 16px);
+  max-height: calc(100% - 96px);
+  max-width: 344px;
   z-index: 10;
   display: flex;
   flex-direction: column;

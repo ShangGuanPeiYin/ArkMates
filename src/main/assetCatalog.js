@@ -94,12 +94,17 @@ class AssetCatalog {
       const assetList = entry.assetList || {};
 
       const atlasFiles = toFileArray(assetList['.atlas']);
-      const skelFiles = toFileArray(assetList['.skel']);
+      const skelFiles = [
+        ...toFileArray(assetList['.skel']),
+        ...toFileArray(assetList['.json']),
+      ];
       const pngFiles = toFileArray(assetList['.png']);
 
       const atlasFile = atlasFiles[0];
       const atlasStem = atlasFile ? atlasFile.replace(/\.atlas$/i, '') : '';
-      const skelFile = skelFiles.find((f) => f === `${atlasStem}.skel`) || skelFiles[0];
+      const skelFile =
+        skelFiles.find((f) => f === `${atlasStem}.skel` || f === `${atlasStem}.json` || f === atlasStem) ||
+        skelFiles[0];
       const pngFile = pngFiles[0];
 
       if (!atlasFile || !skelFile || !pngFile) continue;
@@ -240,4 +245,96 @@ function rewriteAtlasTextureUrls(atlasText) {
   );
 }
 
-module.exports = { AssetCatalog, rewriteAtlasTextureUrls };
+/**
+ * Peeks the leading bytes of a Spine skeleton file to distinguish Spine JSON ("{...")
+ * from Spine binary (".skel"), even when the file on disk has no extension.
+ */
+function detectSkeletonFormat(skelPath) {
+  let fd;
+  try {
+    fd = fs.openSync(skelPath, 'r');
+    const buf = Buffer.alloc(64);
+    const bytesRead = fs.readSync(fd, buf, 0, 64, 0);
+    const head = buf.slice(0, bytesRead).toString('utf8').replace(/^\uFEFF/, '').trimStart();
+    return head.startsWith('{') ? 'json' : 'skel';
+  } catch {
+    return 'skel';
+  } finally {
+    if (fd !== undefined) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // Ignore close error.
+      }
+    }
+  }
+}
+
+/**
+ * Ensures the URL filename served to pixi-spine ends with ".json" for JSON skeletons
+ * and ".skel" for binary skeletons so PIXI.Assets selects the right Spine parser.
+ */
+function resolveVirtualSkeletonFile(skelFile, skelPath) {
+  const name = String(skelFile || '');
+  if (!name) return name;
+  const fmt = detectSkeletonFormat(skelPath);
+  if (fmt === 'json') {
+    return /\.json$/i.test(name) ? name : `${name.replace(/\.skel$/i, '')}.json`;
+  }
+  return /\.skel$/i.test(name) ? name : `${name.replace(/\.json$/i, '')}.skel`;
+}
+
+/**
+ * Resolves a requested arkpet:// filename within assets.modelDir, mapping virtual ".json"/".skel"
+ * skeleton URLs back to extensionless or misnamed skeleton files on disk while blocking traversal.
+ */
+function resolveAssetFilePath(assets, requestedFileName) {
+  if (!assets || !assets.modelDir || !requestedFileName) return null;
+  const rootDir = path.resolve(assets.modelDir);
+  const isInsideRoot = (candidate) => {
+    const rel = path.relative(rootDir, candidate);
+    return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+  };
+
+  const directPath = path.resolve(rootDir, requestedFileName);
+  if (!isInsideRoot(directPath)) {
+    return { forbidden: true };
+  }
+  if (fs.existsSync(directPath)) {
+    return {
+      targetPath: directPath,
+      contentType: /\.json$/i.test(requestedFileName) ? 'application/json; charset=utf-8' : null,
+    };
+  }
+
+  if (/\.(json|skel)$/i.test(requestedFileName)) {
+    const bareName = requestedFileName.replace(/\.(json|skel)$/i, '');
+    const barePath = path.resolve(rootDir, bareName);
+    if (isInsideRoot(barePath) && fs.existsSync(barePath)) {
+      return {
+        targetPath: barePath,
+        contentType: /\.json$/i.test(requestedFileName) ? 'application/json; charset=utf-8' : null,
+      };
+    }
+    if (assets.skelPath && fs.existsSync(assets.skelPath) && isInsideRoot(path.resolve(assets.skelPath))) {
+      const skelStem = String(assets.skelFile || '').replace(/\.(json|skel)$/i, '');
+      const atlasStem = String(assets.atlasFile || '').replace(/\.atlas$/i, '');
+      if (bareName === skelStem || (atlasStem && bareName === atlasStem)) {
+        return {
+          targetPath: path.resolve(assets.skelPath),
+          contentType: /\.json$/i.test(requestedFileName) ? 'application/json; charset=utf-8' : null,
+        };
+      }
+    }
+  }
+
+  return null;
+}
+
+module.exports = {
+  AssetCatalog,
+  rewriteAtlasTextureUrls,
+  detectSkeletonFormat,
+  resolveVirtualSkeletonFile,
+  resolveAssetFilePath,
+};

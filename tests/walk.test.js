@@ -90,3 +90,40 @@ test('WalkController walks along ground line, flips facing, turns at edges in pa
   assert.equal(win.x, track.maxWinX);
   assert.equal(ctrl.facing, -1);
 });
+
+test('WalkController emits sub-pixel position updates and zero velocity on pause/snap for GPU glide', () => {
+  const workArea = { x: 0, y: 0, width: 1920, height: 1032 };
+  const win = { x: 500, y: 636 };
+  const updates = [];
+
+  const ctrl = new WalkController({
+    winW: 360,
+    winH: 420,
+    scale: 0.75,
+    walkCfg: { enabled: true, walkWhileWorking: true, snapToGround: true, groundOffsetPx: 0, minXRatio: 0, maxXRatio: 1, speedMultiplier: 1.0 },
+    getWorkArea: () => workArea,
+    getWindowPos: () => ({ x: win.x, y: win.y }),
+    setWindowBounds: (x, y) => {
+      win.x = x;
+      win.y = y;
+    },
+    onPositionUpdate: (pos) => updates.push(pos),
+    random: () => 0.8,
+  });
+
+  ctrl.snapToTrack(false);
+  assert.equal(updates.at(-1).immediate, true);
+  assert.equal(updates.at(-1).vx, 0);
+
+  ctrl.setWorking(true);
+  ctrl.step(0.033);
+  const movingUpdate = updates.at(-1);
+  assert.equal(movingUpdate.moving, true);
+  assert.equal(movingUpdate.immediate, false);
+  assert.equal(movingUpdate.vx, 63);
+  assert.notEqual(movingUpdate.x, Math.round(movingUpdate.x)); // sub-pixel precision preserved
+
+  ctrl.setPauseReason('chat', true);
+  assert.equal(updates.at(-1).moving, false);
+  assert.equal(updates.at(-1).vx, 0);
+});

@@ -5,7 +5,13 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 
-const { AssetCatalog, rewriteAtlasTextureUrls } = require('../src/main/assetCatalog');
+const {
+  AssetCatalog,
+  rewriteAtlasTextureUrls,
+  detectSkeletonFormat,
+  resolveVirtualSkeletonFile,
+  resolveAssetFilePath,
+} = require('../src/main/assetCatalog');
 const {
   resolveBaseUrl,
   assertSafeRelativeFile,
@@ -53,6 +59,36 @@ const MOCK_INDEX = {
     },
   },
 };
+
+test('detectSkeletonFormat and resolveAssetFilePath handle extensionless Spine JSON and block traversal', () => {
+  const dir = makeTempDir('arkmates-skel-');
+  const modelDir = path.join(dir, 'models', '1028_texas2_epoque#36');
+  fs.mkdirSync(modelDir, { recursive: true });
+  const bareSkelPath = path.join(modelDir, 'build_char_1028_texas2_epoque#36');
+  const binSkelPath = path.join(modelDir, 'build_char_1028_texas2.skel');
+  fs.writeFileSync(bareSkelPath, '{"skeleton":{"spine":"3.8.99"}}', 'utf8');
+  fs.writeFileSync(binSkelPath, Buffer.from([0x1c, 0x31, 0x50, 0x39, 0x36]));
+
+  assert.equal(detectSkeletonFormat(bareSkelPath), 'json');
+  assert.equal(detectSkeletonFormat(binSkelPath), 'skel');
+
+  const virtualJson = resolveVirtualSkeletonFile('build_char_1028_texas2_epoque#36', bareSkelPath);
+  assert.equal(virtualJson, 'build_char_1028_texas2_epoque#36.json');
+  assert.equal(resolveVirtualSkeletonFile('build_char_1028_texas2.skel', binSkelPath), 'build_char_1028_texas2.skel');
+
+  const assets = {
+    modelDir,
+    skelFile: 'build_char_1028_texas2_epoque#36',
+    atlasFile: 'build_char_1028_texas2_epoque#36.atlas',
+    skelPath: bareSkelPath,
+  };
+  const resolved = resolveAssetFilePath(assets, virtualJson);
+  assert.equal(resolved.targetPath, path.resolve(bareSkelPath));
+  assert.match(resolved.contentType, /application\/json/);
+
+  const traversal = resolveAssetFilePath(assets, '../secret.json');
+  assert.equal(traversal.forbidden, true);
+});
 
 test('rewriteAtlasTextureUrls encodes # and ? on Spine atlas image lines without touching region data', () => {
   const raw = '\nbuild_char_4064_mlynar_epoque#28.png\nsize: 892,892\nformat: RGBA8888\nB_L_Fins\n  rotate: false\n';

@@ -1,4 +1,7 @@
 (function () {
+  const ACTOR_W = 360;
+  const ACTOR_H = 420;
+  const petActor = document.getElementById('pet-actor');
   const stageWrap = document.getElementById('stage-wrap');
   const topOverlay = document.getElementById('top-overlay');
   const statusList = document.getElementById('status-list');
@@ -20,7 +23,8 @@
   const btnChatClose = document.getElementById('btn-chat-close');
 
   const app = new PIXI.Application({
-    resizeTo: window,
+    width: ACTOR_W,
+    height: ACTOR_H,
     backgroundAlpha: 0,
     antialias: true,
     resolution: window.devicePixelRatio || 1,
@@ -41,14 +45,108 @@
   let dragMoved = false;
   let dragLastScreenX = 0;
   let dragLastScreenY = 0;
+  let lastClientX = -9999;
+  let lastClientY = -9999;
   let currentAlertTool = null;
   let alertHideTimer = null;
   let currentIgnoreMouse = true;
+  let cachedPetTopY = null;
+  let cachedOverlayW = 0;
+  let lastAppliedOverlayLeft = null;
+  let lastStatusToolsKey = '';
+
+  // VSync 165Hz GPU actor glide state
+  let renderActorX = 0;
+  let targetActorX = 0;
+  let targetActorVx = 0;
+  let targetMinActorX = -200;
+  let targetMaxActorX = 4000;
+  let targetReceivedAt = performance.now();
+  let lastGlideFrameAt = performance.now();
+  let glideRafId = null;
+
   const chatMemory = document.getElementById('chat-memory');
   const chatSend = document.getElementById('chat-send');
   let memory = null;
   let sendingKey = null;
   let chatError = '';
+
+  function clampNum(v, min, max) {
+    return Math.max(min, Math.min(max, v));
+  }
+
+  function updateOverlayEdgeClamp() {
+    if (!topOverlay) return;
+    const winW = window.innerWidth || ACTOR_W;
+    const halfW = (cachedOverlayW || topOverlay.offsetWidth || 0) / 2;
+    const margin = 8;
+    const minLeft = margin - renderActorX + halfW;
+    const maxLeft = Math.max(minLeft, winW - margin - renderActorX - halfW);
+    const desiredLeft = Math.round(clampNum(ACTOR_W / 2, minLeft, maxLeft));
+    if (desiredLeft !== lastAppliedOverlayLeft) {
+      lastAppliedOverlayLeft = desiredLeft;
+      topOverlay.style.left = `${desiredLeft}px`;
+    }
+  }
+
+  function applyActorTransform() {
+    if (!petActor) return;
+    petActor.style.transform = `translate3d(${renderActorX.toFixed(2)}px, 0px, 0px)`;
+    updateOverlayEdgeClamp();
+  }
+
+  function startActorGlideLoop() {
+    if (glideRafId !== null) return;
+    lastGlideFrameAt = performance.now();
+    const tick = (now) => {
+      glideRafId = null;
+      const dtSec = clampNum((now - lastGlideFrameAt) / 1000, 0.001, 0.05);
+      lastGlideFrameAt = now;
+
+      if (Math.abs(targetActorVx) > 0.01) {
+        const elapsed = clampNum((now - targetReceivedAt) / 1000, 0, 0.12);
+        const predictedX = clampNum(targetActorX + targetActorVx * elapsed, targetMinActorX, targetMaxActorX);
+        renderActorX += targetActorVx * dtSec;
+        const blend = 1 - Math.exp(-14 * dtSec);
+        renderActorX = clampNum(renderActorX + (predictedX - renderActorX) * blend, targetMinActorX, targetMaxActorX);
+        applyActorTransform();
+        glideRafId = requestAnimationFrame(tick);
+        return;
+      }
+
+      const diff = targetActorX - renderActorX;
+      if (Math.abs(diff) <= 0.15) {
+        renderActorX = targetActorX;
+        applyActorTransform();
+        return;
+      }
+      renderActorX += diff * (1 - Math.exp(-18 * dtSec));
+      applyActorTransform();
+      glideRafId = requestAnimationFrame(tick);
+    };
+    glideRafId = requestAnimationFrame(tick);
+  }
+
+  function syncActorPos(pos) {
+    if (!pos || !Number.isFinite(pos.actorX)) return;
+    targetActorX = pos.actorX;
+    targetActorVx = Number.isFinite(pos.vx) ? pos.vx : 0;
+    if (Number.isFinite(pos.minActorX)) targetMinActorX = pos.minActorX;
+    if (Number.isFinite(pos.maxActorX)) targetMaxActorX = pos.maxActorX;
+    targetReceivedAt = performance.now();
+
+    if (pos.immediate || isDragging) {
+      if (glideRafId !== null) {
+        cancelAnimationFrame(glideRafId);
+        glideRafId = null;
+      }
+      renderActorX = pos.actorX;
+      applyActorTransform();
+      return;
+    }
+
+    startActorGlideLoop();
+  }
 
   function setIgnoreMouse(ignore) {
     if (ignore !== currentIgnoreMouse) {
@@ -123,44 +221,51 @@
     }
   }
 
+  function refreshRestHeadY() {
+    if (!spineObj) {
+      cachedPetTopY = ACTOR_H - 180;
+      return;
+    }
+    const b = spineObj.getBounds();
+    if (b.height > 10) {
+      cachedPetTopY = clampNum(b.y, 40, ACTOR_H - 60);
+    }
+  }
+
   function positionOverlay() {
     if (!topOverlay) return;
-    const winW = window.innerWidth || 360;
-    const winH = window.innerHeight || 420;
-    const b = spineObj?.getBounds() || { width: 0, height: 0 };
-    const petCenterX = b.width > 0 ? b.x + b.width / 2 : winW / 2;
-    const petTopY = b.height > 0 ? b.y : winH - 180;
-
-    const overlayW = topOverlay.offsetWidth || 0;
+    const petTopY = Number.isFinite(cachedPetTopY) ? cachedPetTopY : ACTOR_H - 180;
+    cachedOverlayW = topOverlay.offsetWidth || 0;
     const overlayH = topOverlay.offsetHeight || 0;
     const margin = 8;
 
-    const minCenterX = overlayW / 2 + margin;
-    const maxCenterX = Math.max(minCenterX, winW - overlayW / 2 - margin);
-    const clampedX = Math.max(minCenterX, Math.min(maxCenterX, petCenterX));
-
-    // Anchor 10px directly above the operator's head, without clipping past the top edge
-    const desiredBottom = winH - petTopY + 10;
-    const maxBottom = Math.max(margin, winH - overlayH - margin);
+    // Anchor 10px directly above the operator's rest head height, without clipping past the top edge
+    const desiredBottom = ACTOR_H - petTopY + 10;
+    const maxBottom = Math.max(margin, ACTOR_H - overlayH - margin);
     const clampedBottom = Math.max(margin, Math.min(maxBottom, desiredBottom));
 
-    topOverlay.style.left = `${Math.round(clampedX)}px`;
     topOverlay.style.bottom = `${Math.round(clampedBottom)}px`;
+    updateOverlayEdgeClamp();
   }
 
-  function applyVisualTransform() {
+  function applyVisualTransform(updateAnchor = false) {
     if (!spineObj || !config) return;
     const baseScale = (Number(config.scale) || 0.75) * 0.62;
     const dir = walkFacing !== null && config.walk?.enabled !== false ? walkFacing : (config.flipX ? -1 : 1);
     spineObj.scale.set(baseScale * dir, baseScale);
     spineObj.alpha = Math.max(0.25, Math.min(1, Number(config.opacity) || 1));
-    spineObj.x = app.screen.width / 2;
-    spineObj.y = app.screen.height - 24;
-    requestAnimationFrame(positionOverlay);
+    spineObj.x = ACTOR_W / 2;
+    spineObj.y = ACTOR_H - 24;
+    if (updateAnchor || !Number.isFinite(cachedPetTopY)) {
+      requestAnimationFrame(() => {
+        refreshRestHeadY();
+        positionOverlay();
+      });
+    }
   }
 
   window.addEventListener('resize', () => {
-    applyVisualTransform();
+    updateOverlayEdgeClamp();
   });
 
   async function loadOperator(operatorId) {
@@ -187,14 +292,22 @@
       spineObj = new PIXI.spine.Spine(resource.spineData);
       animMap = resolveAnimations(spineObj);
       currentAnimKind = null;
-      applyVisualTransform();
+      cachedPetTopY = null;
       app.stage.addChild(spineObj);
+      applyVisualTransform(false);
+      // Sample rest-pose head height once so status pills stay rock-steady while walking
+      playAnim('idle', true);
+      try {
+        spineObj.update(0);
+      } catch {
+        // Ignore initial tick edge cases.
+      }
+      refreshRestHeadY();
+      positionOverlay();
       if (isWalkingNow) {
         playAnim('move', true, false, walkTimeScale);
       } else if (isWorking && config?.walk?.walkWhileWorking === false) {
         playAnim('move', true, false, 1.0);
-      } else {
-        playAnim('idle', true);
       }
       window.__petLoadedOperator = assets.id;
       window.__petAnimations = Object.values(animMap);
@@ -309,9 +422,10 @@
       requestAnimationFrame(() => {
         positionOverlay();
         chatMessages.scrollTop = chatMessages.scrollHeight;
+        const interactive = isPointOverOverlay(lastClientX, lastClientY) || isPointOverPet(lastClientX, lastClientY);
+        setIgnoreMouse(!interactive);
       });
       void refreshMemory();
-      setIgnoreMouse(false);
       setTimeout(() => chatInput.focus(), 60);
     } else {
       chatPanel.classList.add('hidden');
@@ -321,6 +435,9 @@
   }
 
   function isPointOverOverlay(clientX, clientY) {
+    if (clientX < renderActorX - 240 || clientX > renderActorX + ACTOR_W + 240) {
+      return false;
+    }
     const statusPills = statusList.classList.contains('hidden')
       ? []
       : Array.from(statusList.querySelectorAll('.status-pill'));
@@ -337,11 +454,13 @@
 
   function isPointOverPet(clientX, clientY) {
     if (!spineObj) return false;
+    const localX = clientX - renderActorX;
+    if (localX < -16 || localX > ACTOR_W + 16) return false;
     const b = spineObj.getBounds();
     const pad = 10;
     return (
-      clientX >= b.x - pad &&
-      clientX <= b.x + b.width + pad &&
+      localX >= b.x - pad &&
+      localX <= b.x + b.width + pad &&
       clientY >= b.y - pad &&
       clientY <= b.y + b.height + pad
     );
@@ -349,6 +468,8 @@
 
   // Hit-testing for transparent click-through
   window.addEventListener('mousemove', (e) => {
+    lastClientX = e.clientX;
+    lastClientY = e.clientY;
     if (isDragging) {
       if (!config?.lockPosition) {
         const dx = e.screenX - dragLastScreenX;
@@ -357,6 +478,10 @@
           dragMoved = true;
           dragLastScreenX = e.screenX;
           dragLastScreenY = e.screenY;
+          renderActorX += dx;
+          targetActorX = renderActorX;
+          targetActorVx = 0;
+          applyActorTransform();
           window.arkPet.moveWindowBy(dx, dy);
         }
       }
@@ -475,8 +600,11 @@
   });
 
   // Subscribe to main-process events
+  window.arkPet.onActorPos(syncActorPos);
+
   window.arkPet.onConfigChanged(async (nextCfg) => {
     const opChanged = !config || nextCfg.operatorId !== config.operatorId || nextCfg.arkPetsRoot !== config.arkPetsRoot;
+    const scaleChanged = !config || nextCfg.scale !== config.scale;
     if (config && nextCfg.flipX !== config.flipX) {
       walkFacing = null;
     }
@@ -485,7 +613,7 @@
     if (opChanged) {
       await loadOperator(config.operatorId);
     } else {
-      applyVisualTransform();
+      applyVisualTransform(scaleChanged);
     }
   });
 
@@ -496,7 +624,7 @@
       walkFacing = st.facing;
     }
     walkTimeScale = Number(st.animTimeScale) || 1.0;
-    applyVisualTransform();
+    applyVisualTransform(false);
     if (isWalkingNow) {
       playAnim('move', true, false, walkTimeScale);
     } else if (!isWorking || config?.walk?.walkWhileWorking !== false) {
@@ -513,10 +641,15 @@
   }
 
   function renderStatusList(activeTools) {
+    const nextKey = activeTools.join('|');
+    if (nextKey === lastStatusToolsKey) {
+      return false;
+    }
+    lastStatusToolsKey = nextKey;
     statusList.innerHTML = '';
     if (!activeTools.length) {
       statusList.classList.add('hidden');
-      return;
+      return true;
     }
     const frag = document.createDocumentFragment();
     for (const label of activeTools) {
@@ -542,14 +675,17 @@
     }
     statusList.appendChild(frag);
     statusList.classList.remove('hidden');
+    return true;
   }
 
   window.arkPet.onMonitorStatus((evt) => {
     const active = Array.isArray(evt.activeTools) ? evt.activeTools : [];
-    renderStatusList(active);
+    const listChanged = renderStatusList(active);
     if (active.length > 0) {
       isWorking = true;
-      requestAnimationFrame(positionOverlay);
+      if (listChanged) {
+        requestAnimationFrame(positionOverlay);
+      }
       if (!isWalkingNow) {
         playAnim('move', true, false, 1.0);
       }
@@ -592,6 +728,10 @@
   // Initial boot
   (async () => {
     config = await window.arkPet.getConfig();
+    if (typeof window.arkPet.getActorPos === 'function') {
+      const initPos = await window.arkPet.getActorPos();
+      syncActorPos(initPos);
+    }
     void refreshMemory();
     await loadOperator(config.operatorId);
   })();
