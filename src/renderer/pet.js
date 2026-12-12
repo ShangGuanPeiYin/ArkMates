@@ -1,8 +1,7 @@
 (function () {
   const stageWrap = document.getElementById('stage-wrap');
   const topOverlay = document.getElementById('top-overlay');
-  const statusBadge = document.getElementById('status-badge');
-  const statusText = document.getElementById('status-text');
+  const statusList = document.getElementById('status-list');
   const pomodoroPill = document.getElementById('pomodoro-pill');
   const pomodoroText = document.getElementById('pomodoro-text');
   const alertBubble = document.getElementById('alert-bubble');
@@ -239,7 +238,10 @@
   }
 
   function isPointOverOverlay(clientX, clientY) {
-    const elements = [statusBadge, pomodoroPill, alertBubble, chatPanel];
+    const statusPills = statusList.classList.contains('hidden')
+      ? []
+      : Array.from(statusList.querySelectorAll('.status-pill'));
+    const elements = [...statusPills, pomodoroPill, alertBubble, chatPanel];
     for (const el of elements) {
       if (el.classList.contains('hidden')) continue;
       const r = el.getBoundingClientRect();
@@ -397,17 +399,55 @@
     }
   });
 
+  function resolveToolIdFromLabel(label) {
+    const lower = String(label || '').toLowerCase();
+    if (lower.includes('antigravity')) return 'antigravity';
+    if (lower.includes('codex')) return 'codex';
+    if (lower.includes('dsh')) return 'dsh';
+    return null;
+  }
+
+  function renderStatusList(activeTools) {
+    statusList.innerHTML = '';
+    if (!activeTools.length) {
+      statusList.classList.add('hidden');
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    for (const label of activeTools) {
+      const toolId = resolveToolIdFromLabel(label);
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = `status-pill${toolId ? ` tool-${toolId}` : ''}`;
+      pill.title = `点击切到 ${label}`;
+
+      const dot = document.createElement('span');
+      dot.className = 'pulse-dot';
+      dot.setAttribute('aria-hidden', 'true');
+
+      const text = document.createElement('span');
+      text.textContent = `${label} 运行中…`;
+
+      pill.appendChild(dot);
+      pill.appendChild(text);
+      if (toolId) {
+        pill.addEventListener('click', () => window.arkPet.focusTool(toolId));
+      }
+      frag.appendChild(pill);
+    }
+    statusList.appendChild(frag);
+    statusList.classList.remove('hidden');
+  }
+
   window.arkPet.onMonitorStatus((evt) => {
     const active = Array.isArray(evt.activeTools) ? evt.activeTools : [];
+    renderStatusList(active);
     if (active.length > 0) {
       isWorking = true;
-      statusText.textContent = `${active.join(' / ')} 运行中…`;
-      statusBadge.classList.remove('hidden');
       requestAnimationFrame(positionOverlay);
       playAnim('move', true);
     } else {
       isWorking = false;
-      statusBadge.classList.add('hidden');
       if (evt.state !== 'completed') {
         playAnim('idle', true);
       }
