@@ -31,14 +31,29 @@ let pomodoroTimer = null;
 let pomodoroEndAt = 0;
 let waterTimer = null;
 
+function createAppIcon() {
+  const assetsDir = path.join(__dirname, '..', '..', 'assets');
+  for (const file of ['icon.ico', 'icon.png', 'tray-icon.png']) {
+    const p = path.join(assetsDir, file);
+    if (fs.existsSync(p)) {
+      const img = nativeImage.createFromPath(p);
+      if (!img.isEmpty()) return img;
+    }
+  }
+  return nativeImage.createEmpty();
+}
+
 function createTrayIcon() {
-  // 16x16 Rhodes Island light-industrial cyan diamond SVG rendered as data URL
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-    <rect width="64" height="64" rx="12" fill="#f4f6f9" stroke="#1f242c" stroke-width="3"/>
-    <path d="M32 11 L53 32 L32 53 L11 32 Z" fill="none" stroke="#0098dc" stroke-width="5"/>
-    <polygon points="32,23 41,32 32,41 23,32" fill="#1f242c"/>
-  </svg>`;
-  return nativeImage.createFromDataURL(`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`);
+  const assetsDir = path.join(__dirname, '..', '..', 'assets');
+  // Windows Tray renders .ico natively across 16/24/32px DPI scales; PNG is fallback.
+  for (const file of ['icon.ico', 'tray-icon.png', 'icon.png']) {
+    const p = path.join(assetsDir, file);
+    if (fs.existsSync(p)) {
+      const img = nativeImage.createFromPath(p);
+      if (!img.isEmpty()) return img;
+    }
+  }
+  return nativeImage.createEmpty();
 }
 
 function registerAssetProtocol() {
@@ -129,7 +144,7 @@ function openSettingsWindow() {
     title: 'PRTS 桌宠终端 — 明日方舟 AI 桌面宠物',
     backgroundColor: '#edf0f4',
     autoHideMenuBar: true,
-    icon: createTrayIcon(),
+    icon: createAppIcon(),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
