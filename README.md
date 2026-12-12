@@ -82,7 +82,16 @@ ArkMates 不注入目标进程、不联网上传任何日志，仅在本地只�
 
 ---
 
-## 环境要求与快速开始
+## 下载与快速开始
+
+### 方式一：直接下载安装包（推荐普通用户，无需安装 Node.js）
+
+前往 [**GitHub Releases**](https://github.com/ShangGuanPeiYin/ArkMates/releases/latest) 下载 Windows 64 位版本：
+
+- **安装版（推荐）**：下载 `ArkMates-Setup-x.x.x.exe`，双击安装即可自动创建桌面与开始菜单快捷方式（支持 uTools 直接搜索启动）。
+- **绿色便携版**：下载 `ArkMates-x.x.x-win-x64.zip`，解压后直接运行 `ArkMates.exe`。
+
+### 方式二：从源码运行（开发者）
 
 - **操作系统**：Windows 10 / 11
 - **运行时**：[Node.js](https://nodejs.org/) 18 及以上
@@ -94,7 +103,7 @@ npm install
 npm start
 ```
 
-安装依赖后，也可以直接双击根目录下的 `启动方舟桌宠.vbs` 无黑框静默启动。
+安装依赖后，也可以直接双击根目录下的 `启动方舟桌宠.vbs` 无黑框静默启动，或运行 `npm run dist` 在本地自行打包 Windows 安装包与便携版。
 
 ### 首次配置干员素材（两种方式任选其一）
 

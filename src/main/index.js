@@ -59,26 +59,37 @@ function broadcastDownloadProgress(payload) {
   }
 }
 
+function getIconSearchDirs() {
+  const dirs = [];
+  if (app.isPackaged && process.resourcesPath) {
+    dirs.push(path.join(process.resourcesPath, 'assets'));
+  }
+  dirs.push(path.join(__dirname, '..', '..', 'assets'));
+  return dirs;
+}
+
 function createAppIcon() {
-  const assetsDir = path.join(__dirname, '..', '..', 'assets');
-  for (const file of ['icon.ico', 'icon.png', 'tray-icon.png']) {
-    const p = path.join(assetsDir, file);
-    if (fs.existsSync(p)) {
-      const img = nativeImage.createFromPath(p);
-      if (!img.isEmpty()) return img;
+  for (const assetsDir of getIconSearchDirs()) {
+    for (const file of ['icon.ico', 'icon.png', 'tray-icon.png']) {
+      const p = path.join(assetsDir, file);
+      if (fs.existsSync(p)) {
+        const img = nativeImage.createFromPath(p);
+        if (!img.isEmpty()) return img;
+      }
     }
   }
   return nativeImage.createEmpty();
 }
 
 function createTrayIcon() {
-  const assetsDir = path.join(__dirname, '..', '..', 'assets');
   // Windows Tray renders .ico natively across 16/24/32px DPI scales; PNG is fallback.
-  for (const file of ['icon.ico', 'tray-icon.png', 'icon.png']) {
-    const p = path.join(assetsDir, file);
-    if (fs.existsSync(p)) {
-      const img = nativeImage.createFromPath(p);
-      if (!img.isEmpty()) return img;
+  for (const assetsDir of getIconSearchDirs()) {
+    for (const file of ['icon.ico', 'tray-icon.png', 'icon.png']) {
+      const p = path.join(assetsDir, file);
+      if (fs.existsSync(p)) {
+        const img = nativeImage.createFromPath(p);
+        if (!img.isEmpty()) return img;
+      }
     }
   }
   return nativeImage.createEmpty();

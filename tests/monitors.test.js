@@ -37,7 +37,10 @@ test('ConfigStore persists updates and preserves nested defaults', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('AssetCatalog loads local ArkPets operators and searches by CN/EN name', () => {
+test(
+  'AssetCatalog loads local ArkPets operators and searches by CN/EN name',
+  { skip: !fs.existsSync('E:\\Software4\\ArkPets\\models_data.json') },
+  () => {
   const catalog = new AssetCatalog('E:\\Software4\\ArkPets');
   assert.ok(catalog.items.length > 500, `Expected >500 operators, got ${catalog.items.length}`);
 

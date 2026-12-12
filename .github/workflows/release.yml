@@ -1,0 +1,54 @@
+name: Build and Release ArkMates
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build Windows Installer & Portable ZIP
+        run: npm run dist
+
+      - name: Upload artifacts to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          name: ArkMates ${{ github.ref_name }}
+          body: |
+            ## ArkMates ${{ github.ref_name }} (Windows x64)
+
+            把《明日方舟》干员带到 Windows 桌面的 AI 编程伴侣与桌面助手。
+
+            ### 下载说明
+            - **安装版（推荐）**：下载 `ArkMates-Setup-*.exe`，双击安装即可自动创建桌面与开始菜单快捷方式（支持 uTools 直接搜索启动）。
+            - **绿色便携版**：下载 `ArkMates-*-win-x64.zip`，解压后直接运行 `ArkMates.exe`。
+
+            ### 首次使用
+            启动后在 PRTS 设置终端点击 **「在线获取干员目录」**（默认 jsDelivr CDN，支持按需单个秒下、热门 5 位或全部下载），或点击 **「选择目录」** 复用本地已有的 ArkPets / Ark-Models 文件夹。
+          files: |
+            dist/ArkMates-Setup-*.exe
+            dist/ArkMates-*-win-x64.zip
