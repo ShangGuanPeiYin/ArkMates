@@ -1,14 +1,14 @@
 {
   "name": "ark-ai-pet",
   "productName": "ArkMates",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "ArkMates — 明日方舟干员 Windows 桌面伴侣，支持本地 Spine 渲染与 Antigravity / Codex / DSH 对话完成提醒",
   "main": "src/main/index.js",
   "scripts": {
     "start": "electron .",
     "test": "node --test tests/*.test.js",
-    "dist:dir": "electron-builder --win --dir",
-    "dist": "electron-builder --win nsis zip"
+    "dist:dir": "electron-builder --win --dir --publish never",
+    "dist": "electron-builder --win --x64 --publish never"
   },
   "build": {
     "appId": "com.shangguanpeiyin.arkmates",

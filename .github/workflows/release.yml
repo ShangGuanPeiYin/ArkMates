@@ -32,10 +32,26 @@ jobs:
       - name: Build Windows Installer & Portable ZIP
         run: npm run dist
 
+      - name: Verify Windows release files
+        id: verify
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Tag $env:GITHUB_REF_NAME does not match package version $version"
+          }
+          foreach ($file in "dist/ArkMates-Setup-$version.exe", "dist/ArkMates-$version-win-x64.zip") {
+            if ((Get-Item -LiteralPath $file -ErrorAction Stop).Length -eq 0) {
+              throw "Empty artifact: $file"
+            }
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
       - name: Upload artifacts to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          fail_on_unmatched_files: true
           generate_release_notes: true
           name: ArkMates ${{ github.ref_name }}
           body: |
@@ -50,5 +66,5 @@ jobs:
             ### 首次使用
             启动后在 PRTS 设置终端点击 **「在线获取干员目录」**（默认 jsDelivr CDN，支持按需单个秒下、热门 5 位或全部下载），或点击 **「选择目录」** 复用本地已有的 ArkPets / Ark-Models 文件夹。
           files: |
-            dist/ArkMates-Setup-*.exe
-            dist/ArkMates-*-win-x64.zip
+            dist/ArkMates-Setup-${{ steps.verify.outputs.version }}.exe
+            dist/ArkMates-${{ steps.verify.outputs.version }}-win-x64.zip
