@@ -1,5 +1,6 @@
 (function () {
   const stageWrap = document.getElementById('stage-wrap');
+  const topOverlay = document.getElementById('top-overlay');
   const statusBadge = document.getElementById('status-badge');
   const statusText = document.getElementById('status-text');
   const pomodoroPill = document.getElementById('pomodoro-pill');
@@ -20,8 +21,7 @@
   const btnChatClose = document.getElementById('btn-chat-close');
 
   const app = new PIXI.Application({
-    width: window.innerWidth,
-    height: window.innerHeight,
+    resizeTo: window,
     backgroundAlpha: 0,
     antialias: true,
     resolution: window.devicePixelRatio || 1,
@@ -110,6 +110,37 @@
     }
   }
 
+  function positionOverlay() {
+    if (!topOverlay) return;
+    const winW = window.innerWidth || 360;
+    const winH = window.innerHeight || 420;
+    if (!spineObj) {
+      topOverlay.style.left = `${Math.round(winW / 2)}px`;
+      topOverlay.style.bottom = '180px';
+      return;
+    }
+
+    const b = spineObj.getBounds();
+    const petCenterX = b.width > 0 ? b.x + b.width / 2 : winW / 2;
+    const petTopY = b.height > 0 ? b.y : winH - 180;
+
+    const overlayW = topOverlay.offsetWidth || 0;
+    const overlayH = topOverlay.offsetHeight || 0;
+    const margin = 8;
+
+    const minCenterX = overlayW / 2 + margin;
+    const maxCenterX = Math.max(minCenterX, winW - overlayW / 2 - margin);
+    const clampedX = Math.max(minCenterX, Math.min(maxCenterX, petCenterX));
+
+    // Anchor 10px directly above the operator's head, without clipping past the top edge
+    const desiredBottom = winH - petTopY + 10;
+    const maxBottom = Math.max(margin, winH - overlayH - margin);
+    const clampedBottom = Math.max(margin, Math.min(maxBottom, desiredBottom));
+
+    topOverlay.style.left = `${Math.round(clampedX)}px`;
+    topOverlay.style.bottom = `${Math.round(clampedBottom)}px`;
+  }
+
   function applyVisualTransform() {
     if (!spineObj || !config) return;
     const baseScale = (Number(config.scale) || 0.75) * 0.62;
@@ -118,7 +149,12 @@
     spineObj.alpha = Math.max(0.25, Math.min(1, Number(config.opacity) || 1));
     spineObj.x = app.screen.width / 2;
     spineObj.y = app.screen.height - 24;
+    requestAnimationFrame(positionOverlay);
   }
+
+  window.addEventListener('resize', () => {
+    applyVisualTransform();
+  });
 
   async function loadOperator(operatorId) {
     const assets = await window.arkPet.getOperatorAssets(operatorId);
@@ -161,6 +197,7 @@
     alertTitle.textContent = title;
     alertDetail.textContent = detail;
     alertBubble.classList.remove('hidden');
+    requestAnimationFrame(positionOverlay);
 
     if (alertHideTimer) clearTimeout(alertHideTimer);
     if (autoHideMs > 0) {
@@ -189,6 +226,7 @@
     const willOpen = typeof forceOpen === 'boolean' ? forceOpen : chatPanel.classList.contains('hidden');
     if (willOpen) {
       chatPanel.classList.remove('hidden');
+      requestAnimationFrame(positionOverlay);
       if (chatMessages.children.length === 0) {
         const name = currentOperator?.name || '阿米娅';
         appendChatMsg('pet', `博士，${name}随时待命。需要我帮你看下什么问题吗？`);
@@ -365,6 +403,7 @@
       isWorking = true;
       statusText.textContent = `${active.join(' / ')} 运行中…`;
       statusBadge.classList.remove('hidden');
+      requestAnimationFrame(positionOverlay);
       playAnim('move', true);
     } else {
       isWorking = false;
@@ -395,6 +434,7 @@
       const s = String(st.remainingSec % 60).padStart(2, '0');
       pomodoroText.textContent = `${m}:${s}`;
       pomodoroPill.classList.remove('hidden');
+      requestAnimationFrame(positionOverlay);
     } else {
       pomodoroPill.classList.add('hidden');
     }

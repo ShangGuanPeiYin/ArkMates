@@ -69,9 +69,11 @@ body {
 
 #top-overlay {
   position: absolute;
-  top: 8px;
-  left: 12px;
-  right: 12px;
+  left: 50%;
+  bottom: 180px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 16px);
   z-index: 10;
   display: flex;
   flex-direction: column;

@@ -72,11 +72,14 @@ function registerAssetProtocol() {
   });
 }
 
+const PET_WIN_W = 360;
+const PET_WIN_H = 420;
+
 function createPetWindow() {
   const cfg = configStore.getAll();
   const display = screen.getPrimaryDisplay().workArea;
-  const winW = 360;
-  const winH = 420;
+  const winW = PET_WIN_W;
+  const winH = PET_WIN_H;
   const defaultX = Math.round(display.x + display.width - winW - 40);
   const defaultY = Math.round(display.y + display.height - winH - 20);
 
@@ -308,7 +311,12 @@ function registerIpc() {
   ipcMain.on('pet:move-by', (_e, dx, dy) => {
     if (!petWindow || petWindow.isDestroyed()) return;
     const [x, y] = petWindow.getPosition();
-    petWindow.setPosition(Math.round(x + dx), Math.round(y + dy));
+    petWindow.setBounds({
+      x: Math.round(x + dx),
+      y: Math.round(y + dy),
+      width: PET_WIN_W,
+      height: PET_WIN_H,
+    });
   });
 
   ipcMain.on('pet:save-pos', () => {
