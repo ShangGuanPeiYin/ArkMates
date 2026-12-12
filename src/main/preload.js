@@ -28,6 +28,11 @@ contextBridge.exposeInMainWorld('arkPet', {
   moveWindowBy: (dx, dy) => ipcRenderer.send('pet:move-by', dx, dy),
   saveWindowPos: () => ipcRenderer.send('pet:save-pos'),
   getActorPos: () => ipcRenderer.invoke('pet:get-actor-pos'),
+  onPetLanded: (cb) => {
+    const handler = (_e, info) => cb(info);
+    ipcRenderer.on('pet:landed', handler);
+    return () => ipcRenderer.removeListener('pet:landed', handler);
+  },
   onActorPos: (cb) => {
     const handler = (_e, pos) => cb(pos);
     ipcRenderer.on('pet:actor-pos', handler);

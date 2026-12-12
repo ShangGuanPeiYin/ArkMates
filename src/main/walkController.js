@@ -11,12 +11,18 @@ const DEFAULT_WALK_CONFIG = {
 // Empirically matched stride speed at scale=1.0 for Arknights chibi Move animation (~84 px/s).
 // At default scale=0.75, natural speed is ~63 px/s with Spine timeScale=1.0 (zero foot sliding).
 const BASE_NATURAL_SPEED_AT_SCALE_1 = 84;
+const GRAVITY_PX_PER_SEC2 = 1900;
+const FALL_TICK_MS = 16;
 const FOOT_PADDING_PX = 24;
 const EDGE_MARGIN_PX = 56;
 const MIN_RANGE_SPAN_RATIO = 0.12;
 
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
+}
+
+function clampVisibleX(x, area, winW) {
+  return clamp(x, area.x - Math.round(winW * 0.35), area.x + area.width - Math.round(winW * 0.65));
 }
 
 function normalizeWalkConfig(raw = {}) {
@@ -100,6 +106,7 @@ class WalkController {
     this.onVisualState = typeof options.onVisualState === 'function' ? options.onVisualState : () => {};
     this.onPositionUpdate = typeof options.onPositionUpdate === 'function' ? options.onPositionUpdate : null;
     this.onPositionPersist = typeof options.onPositionPersist === 'function' ? options.onPositionPersist : () => {};
+    this.onLanded = typeof options.onLanded === 'function' ? options.onLanded : () => {};
     this.random = typeof options.random === 'function' ? options.random : Math.random;
 
     this.walkCfg = normalizeWalkConfig(options.walkCfg);
@@ -111,7 +118,11 @@ class WalkController {
     this.posX = 0;
     this.posY = 0;
     this.initialized = false;
-    this.mode = 'idle'; // 'idle' | 'walking' | 'patrol'
+    this.mode = 'idle'; // 'idle' | 'walking' | 'patrol' | 'falling' | 'returning'
+    this.velY = 0;
+    this.returnTargetX = null;
+    // null means no recovery, otherwise retain the persist flag across temporary pauses.
+    this.pendingReturn = null;
     this.targetX = null;
     this.facing = 1; // +1 right, -1 left
     this.idleRemainingSec = 3.5;
@@ -134,10 +145,17 @@ class WalkController {
     return computeTrackBounds(workArea, this.walkCfg, this.winW, this.winH);
   }
 
+  _kinematics() {
+    const normal = computeWalkKinematics(this.scale, this.walkCfg.speedMultiplier);
+    if (this.mode !== 'returning') return normal;
+    const speedPxPerSec = normal.naturalSpeed * 1.35;
+    return { speedPxPerSec, animTimeScale: clamp(speedPxPerSec / normal.naturalSpeed, 0.6, 2.2) };
+  }
+
   _emitPosition(moving, track, immediate = false) {
     if (!this.onPositionUpdate) return;
     const activeTrack = track || this._getTrack();
-    const { speedPxPerSec, animTimeScale } = computeWalkKinematics(this.scale, this.walkCfg.speedMultiplier);
+    const { speedPxPerSec, animTimeScale } = this._kinematics();
     const vx = moving ? this.facing * speedPxPerSec : 0;
     this.onPositionUpdate({
       x: this.posX,
@@ -145,6 +163,8 @@ class WalkController {
       vx,
       minX: activeTrack.minWinX,
       maxX: activeTrack.maxWinX,
+      glideMinX: Math.min(activeTrack.minWinX, this.posX),
+      glideMaxX: Math.max(activeTrack.maxWinX, this.posX),
       moving: Boolean(moving),
       facing: this.facing,
       animTimeScale: moving ? animTimeScale : 1.0,
@@ -153,7 +173,7 @@ class WalkController {
   }
 
   _emitVisual(moving) {
-    const { animTimeScale } = computeWalkKinematics(this.scale, this.walkCfg.speedMultiplier);
+    const { animTimeScale } = this._kinematics();
     const ts = moving ? animTimeScale : 1.0;
     const key = `${moving ? 1 : 0}:${this.facing}:${ts}`;
     if (key !== this.lastVisualKey) {
@@ -166,6 +186,14 @@ class WalkController {
     return this.lockPosition || this.pauseReasons.size > 0;
   }
 
+  _resetMotion() {
+    if (this.mode === 'falling' && this.timer) this._schedule(this.tickMs);
+    this.mode = 'idle';
+    this.targetX = null;
+    this.velY = 0;
+    this.returnTargetX = null;
+  }
+
   setPauseReason(reason, active) {
     const wasPaused = this.isPaused();
     if (active) {
@@ -175,17 +203,12 @@ class WalkController {
     }
     const nowPaused = this.isPaused();
     if (nowPaused && !wasPaused) {
-      this.mode = 'idle';
-      this.targetX = null;
+      this._resetMotion();
       this._emitVisual(false);
-      if (this.initialized) {
-        this._emitPosition(false, null, false);
-      }
+      if (this.initialized) this._emitPosition(false);
     } else if (!nowPaused && wasPaused) {
       this._syncPositionFromWindow();
-      if (reason === 'drag' && this.walkCfg.snapToGround) {
-        this.snapToTrack(true);
-      }
+      if (this.pendingReturn !== null) this.returnToTrack(this.pendingReturn);
     }
   }
 
@@ -209,8 +232,9 @@ class WalkController {
     if (walk === undefined && typeof randomWalk === 'boolean') {
       mergedWalk.enabled = randomWalk;
     }
+    const wasLocked = this.lockPosition;
     const prevCfg = this.walkCfg;
-    this.walkCfg = normalizeWalkConfig(mergedWalk);
+    this.walkCfg = normalizeWalkConfig({ ...prevCfg, ...mergedWalk });
     if (Number.isFinite(Number(scale))) {
       this.scale = Number(scale);
     }
@@ -222,32 +246,109 @@ class WalkController {
       prevCfg.groundOffsetPx !== this.walkCfg.groundOffsetPx ||
       prevCfg.minXRatio !== this.walkCfg.minXRatio ||
       prevCfg.maxXRatio !== this.walkCfg.maxXRatio ||
-      (!prevCfg.snapToGround && this.walkCfg.snapToGround);
+      prevCfg.snapToGround !== this.walkCfg.snapToGround ||
+      prevCfg.enabled !== this.walkCfg.enabled;
 
-    if (this.initialized && trackChanged) {
-      this.snapToTrack(false);
-    }
-
-    if (!this.walkCfg.enabled || this.lockPosition) {
-      this.mode = 'idle';
-      this.targetX = null;
+    if (this.lockPosition) {
+      this._resetMotion();
       this._emitVisual(false);
-      if (this.initialized) {
-        this._emitPosition(false, null, false);
-      }
-    } else if (this.mode === 'walking' || this.mode === 'patrol') {
-      // Refresh timeScale immediately when user adjusts speed or scale while moving
+      if (this.initialized) this._emitPosition(false);
+    } else if (this.initialized && (trackChanged || wasLocked)) {
+      this.returnToTrack(this.pendingReturn ?? false);
+    } else if (['walking', 'patrol', 'returning'].includes(this.mode)) {
       this._emitVisual(true);
-      if (this.initialized) {
-        this._emitPosition(true, null, false);
-      }
+      this._emitPosition(true);
     }
+  }
+
+  releaseFromDrag(persist = true) {
+    this.pauseReasons.delete('drag');
+    this._syncPositionFromWindow();
+    if (!this.initialized) return;
+    this.posX = clampVisibleX(this.posX, this.getWorkArea(), this.winW);
+    this.returnToTrack(persist);
+  }
+
+  returnToTrack(persist = false) {
+    if (!this.initialized) this._syncPositionFromWindow();
+    if (!this.initialized) return;
+    this._resetMotion();
+    this.pendingReturn = persist;
+    if (this.isPaused()) return;
+
+    const track = this._getTrack();
+    if (this.walkCfg.snapToGround && Math.abs(this.posY - track.groundWinY) > 1) {
+      this.mode = 'falling';
+      this.velY = this.posY < track.groundWinY ? 80 : 0;
+      if (this.timer) this._schedule(FALL_TICK_MS);
+      this._emitVisual(false);
+      this._emitPosition(false, track);
+      return;
+    }
+    if (this.walkCfg.snapToGround && this.posY !== track.groundWinY) {
+      this.posY = track.groundWinY;
+      this.setWindowBounds(Math.round(this.posX), this.posY, this.winW, this.winH);
+    }
+    this._startHorizontalReturn(track);
+  }
+
+  _startHorizontalReturn(track) {
+    const { minWinX, maxWinX } = track;
+    if (this.walkCfg.enabled && (this.posX < minWinX || this.posX > maxWinX)) {
+      const inset = Math.min(24, Math.floor((maxWinX - minWinX) / 2));
+      this.facing = this.posX < minWinX ? 1 : -1;
+      this.returnTargetX = this.facing === 1 ? minWinX + inset : maxWinX - inset;
+      this.mode = 'returning';
+      this._emitVisual(true);
+      this._emitPosition(true, track);
+      return;
+    }
+    this._finishReturn(track);
+  }
+
+  _finishReturn(track) {
+    const patrol = this.walkCfg.enabled && this.isWorking && this.walkCfg.walkWhileWorking;
+    this.returnTargetX = null;
+    this.mode = patrol ? 'patrol' : 'idle';
+    this.idleRemainingSec = 3.5;
+    this._emitPosition(patrol, track);
+    this._emitVisual(patrol);
+    if (this.pendingReturn) this.onPositionPersist(Math.round(this.posX), Math.round(this.posY));
+    this.pendingReturn = null;
+  }
+
+  _stepFall(track, dt) {
+    const ground = track.groundWinY;
+    const lastY = Math.round(this.posY);
+    if (this.posY < ground) {
+      this.velY = Math.min(1450, this.velY + GRAVITY_PX_PER_SEC2 * dt);
+      this.posY = Math.min(ground, this.posY + this.velY * dt);
+    } else {
+      const rise = Math.max(120 * dt, (this.posY - ground) * (1 - Math.exp(-14 * dt)));
+      this.posY -= rise;
+      if (this.posY - ground <= 1.5) this.posY = ground;
+    }
+    if (Math.round(this.posY) !== lastY) {
+      this.setWindowBounds(Math.round(this.posX), Math.round(this.posY), this.winW, this.winH);
+    }
+    if (this.posY !== ground) {
+      this._emitPosition(false, track);
+      return;
+    }
+    this.onLanded({ impactSpeed: this.velY });
+    this._resetMotion();
+    this._startHorizontalReturn(track);
   }
 
   snapToTrack(persist = false) {
     this._syncPositionFromWindow();
     if (!this.initialized) return;
     const track = this._getTrack();
+    if (this.pendingReturn !== null) {
+      this.pendingReturn = null;
+      this._resetMotion();
+      this._emitVisual(false);
+    }
     const nextX = clamp(this.posX, track.minWinX, track.maxWinX);
     const nextY = this.walkCfg.snapToGround ? track.groundWinY : this.posY;
     this.posX = nextX;
@@ -278,24 +379,30 @@ class WalkController {
       if (!this.initialized) return;
     }
 
-    if (!this.walkCfg.enabled || this.isPaused()) {
-      if (this.mode !== 'idle') {
-        this.mode = 'idle';
-        this.targetX = null;
-        this._emitVisual(false);
+    if (this.isPaused()) return;
+    const track = this._getTrack();
+    const dt = clamp(dtSec, 0.001, 0.2);
+    if (this.mode === 'falling') {
+      this._stepFall(track, dt);
+      return;
+    }
+    if (!this.walkCfg.enabled) return;
+    const maxStep = this._kinematics().speedPxPerSec * dt;
+    if (this.mode === 'returning') {
+      if (Math.abs(this.returnTargetX - this.posX) <= maxStep) {
+        this.posX = this.returnTargetX;
+        this._finishReturn(track);
+      } else {
+        this.posX += this.facing * maxStep;
+        this._emitPosition(true, track);
       }
       return;
     }
-
-    const track = this._getTrack();
     const span = track.maxWinX - track.minWinX;
     if (span < 10) {
       this._emitVisual(false);
       return;
     }
-
-    const { speedPxPerSec } = computeWalkKinematics(this.scale, this.walkCfg.speedMultiplier);
-    const maxStep = speedPxPerSec * clamp(dtSec, 0.001, 0.2);
 
     // Working patrol mode: walk back and forth across patrol bounds
     if (this.isWorking) {
@@ -374,13 +481,18 @@ class WalkController {
     if (this.walkCfg.snapToGround) {
       this.snapToTrack(false);
     }
+    this._schedule(this.tickMs);
+  }
+
+  _schedule(interval) {
+    this.stop();
     this.lastTickAt = Date.now();
     this.timer = setInterval(() => {
       const now = Date.now();
       const dtSec = (now - this.lastTickAt) / 1000;
       this.lastTickAt = now;
       this.step(dtSec);
-    }, this.tickMs);
+    }, interval);
   }
 
   stop() {

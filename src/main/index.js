@@ -158,6 +158,7 @@ const PET_WIN_H = 420;
 let petBandWorkArea = null;
 let petActorScreenX = 0;
 let petBandY = 0;
+let dragPosition = null;
 
 function getPetBandWorkArea() {
   return petBandWorkArea || screen.getPrimaryDisplay().workArea;
@@ -190,7 +191,7 @@ function syncPetBandWindow(workArea, bandY) {
   }
 }
 
-function buildActorPosPayload({ x, vx = 0, minX, maxX, moving = false, immediate = false } = {}) {
+function buildActorPosPayload({ x, vx = 0, minX, maxX, glideMinX, glideMaxX, moving = false, immediate = false } = {}) {
   const workArea = getPetBandWorkArea();
   const cfg = configStore ? configStore.getAll() : null;
   const track = (Number.isFinite(minX) && Number.isFinite(maxX))
@@ -202,6 +203,8 @@ function buildActorPosPayload({ x, vx = 0, minX, maxX, moving = false, immediate
     vx: Number.isFinite(vx) ? vx : 0,
     minActorX: track.minWinX - workArea.x,
     maxActorX: track.maxWinX - workArea.x,
+    glideMinActorX: (Number.isFinite(glideMinX) ? glideMinX : Math.min(track.minWinX, screenX)) - workArea.x,
+    glideMaxActorX: (Number.isFinite(glideMaxX) ? glideMaxX : Math.max(track.maxWinX, screenX)) - workArea.x,
     moving: Boolean(moving),
     immediate: Boolean(immediate),
   };
@@ -642,27 +645,37 @@ function registerIpc() {
 
   ipcMain.on('pet:move-by', (_e, dx, dy) => {
     if (!petWindow || petWindow.isDestroyed()) return;
-    const nextScreenX = petActorScreenX + (Number(dx) || 0);
-    const nextY = petBandY + (Number(dy) || 0);
-    const targetWorkArea = screen.getDisplayNearestPoint({
-      x: Math.round(nextScreenX + PET_WIN_W / 2),
-      y: Math.round(nextY + PET_WIN_H / 2),
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+    // Accumulate unclamped deltas so small movements can cross a monitor seam.
+    dragPosition ??= { x: petActorScreenX, y: petBandY };
+    dragPosition.x += dx;
+    dragPosition.y += dy;
+    // Use a point on the visible body, keeping it free to reach either side of a seam.
+    const anchorX = PET_WIN_W / 2;
+    const anchorY = Math.round(PET_WIN_H * 0.8);
+    const area = screen.getDisplayNearestPoint({
+      x: Math.round(dragPosition.x + anchorX),
+      y: Math.round(dragPosition.y + anchorY),
     }).workArea;
-    petActorScreenX = nextScreenX;
-    syncPetBandWindow(targetWorkArea, nextY);
+    petActorScreenX = Math.max(area.x - anchorX, Math.min(area.x + area.width - anchorX, dragPosition.x));
+    const minY = area.y - anchorY;
+    const maxY = area.y + area.height - anchorY;
+    syncPetBandWindow(area, Math.max(minY, Math.min(maxY, dragPosition.y)));
     sendPetActorPos({ x: petActorScreenX, vx: 0, immediate: true });
   });
 
   ipcMain.on('pet:save-pos', () => {
     if (!petWindow || petWindow.isDestroyed()) return;
-    if (walkController && configStore.getAll().walk?.snapToGround !== false) {
-      walkController.snapToTrack(true);
+    dragPosition = null;
+    if (walkController) {
+      walkController.releaseFromDrag(true);
       return;
     }
     configStore.update({ windowX: Math.round(petActorScreenX), windowY: Math.round(petBandY) });
   });
 
   ipcMain.on('pet:walk-pause', (_e, reason, active) => {
+    if (reason === 'drag') dragPosition = null;
     if (walkController && reason) {
       walkController.setPauseReason(String(reason), Boolean(active));
     }
@@ -844,6 +857,9 @@ app.whenReady().then(() => {
         syncPetBandWindow(getPetBandWorkArea(), pos.y);
       }
       sendPetActorPos(pos);
+    },
+    onLanded: (info) => {
+      if (petWindow && !petWindow.isDestroyed()) petWindow.webContents.send('pet:landed', info);
     },
     onVisualState: (state) => {
       if (petWindow && !petWindow.isDestroyed()) {

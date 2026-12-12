@@ -71,6 +71,16 @@ body {
   z-index: 1;
 }
 
+#stage-wrap.pet-land {
+  transform-origin: center bottom;
+  animation: petLandSquash 150ms var(--ease-out);
+}
+
+@keyframes petLandSquash {
+  from { transform: scale(1.04, 0.93); }
+  to { transform: scale(1, 1); }
+}
+
 #stage-wrap canvas {
   display: block;
   width: 100%;
@@ -530,6 +540,7 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  #stage-wrap.pet-land,
   .pulse-dot,
   #alert-bubble,
   #chat-panel {

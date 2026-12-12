@@ -131,8 +131,11 @@
     if (!pos || !Number.isFinite(pos.actorX)) return;
     targetActorX = pos.actorX;
     targetActorVx = Number.isFinite(pos.vx) ? pos.vx : 0;
-    if (Number.isFinite(pos.minActorX)) targetMinActorX = pos.minActorX;
-    if (Number.isFinite(pos.maxActorX)) targetMaxActorX = pos.maxActorX;
+    const minX = Number.isFinite(pos.glideMinActorX) ? pos.glideMinActorX : pos.minActorX;
+    const maxX = Number.isFinite(pos.glideMaxActorX) ? pos.glideMaxActorX : pos.maxActorX;
+    // Include the last rendered frame when IPC advances faster than display refresh.
+    targetMinActorX = Math.min(renderActorX, pos.actorX, Number.isFinite(minX) ? minX : targetMinActorX);
+    targetMaxActorX = Math.max(renderActorX, pos.actorX, Number.isFinite(maxX) ? maxX : targetMaxActorX);
     targetReceivedAt = performance.now();
 
     if (pos.immediate || isDragging) {
@@ -501,6 +504,7 @@
 
   stageWrap.addEventListener('mousedown', (e) => {
     if (e.button === 0 && isPointOverPet(e.clientX, e.clientY)) {
+      stageWrap.classList.remove('pet-land');
       isDragging = true;
       dragMoved = false;
       dragLastScreenX = e.screenX;
@@ -514,10 +518,13 @@
   window.addEventListener('mouseup', (e) => {
     if (!isDragging) return;
     isDragging = false;
-    window.arkPet.setWalkPause('drag', false);
     if (dragMoved) {
+      // Release the drag pause and start recovery atomically in the main process.
       window.arkPet.saveWindowPos();
-    } else if (e.button === 0) {
+      return;
+    }
+    window.arkPet.setWalkPause('drag', false);
+    if (e.button === 0) {
       // Single click headpat interaction: pause walking briefly while playing interact animation
       window.arkPet.setWalkPause('interact', true);
       if (interactPauseTimer) clearTimeout(interactPauseTimer);
@@ -609,6 +616,14 @@
 
   // Subscribe to main-process events
   window.arkPet.onActorPos(syncActorPos);
+  window.arkPet.onPetLanded(({ impactSpeed }) => {
+    if (!isDragging && impactSpeed >= 180 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      stageWrap.classList.add('pet-land');
+    }
+  });
+  stageWrap.addEventListener('animationend', (event) => {
+    if (event.animationName === 'petLandSquash') stageWrap.classList.remove('pet-land');
+  });
 
   window.arkPet.onConfigChanged(async (nextCfg) => {
     const opChanged = !config || nextCfg.operatorId !== config.operatorId || nextCfg.arkPetsRoot !== config.arkPetsRoot;

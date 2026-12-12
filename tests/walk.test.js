@@ -127,3 +127,233 @@ test('WalkController emits sub-pixel position updates and zero velocity on pause
   assert.equal(updates.at(-1).moving, false);
   assert.equal(updates.at(-1).vx, 0);
 });
+function dragFixture(walk = {}) {
+  const area = { x: -1920, y: 0, width: 1920, height: 1032 };
+  const walkCfg = { minXRatio: 0.25, maxXRatio: 0.75, ...walk };
+  const track = computeTrackBounds(area, walkCfg);
+  const win = { x: -1100, y: track.groundWinY };
+  const bounds = [], updates = [], visuals = [], saved = [], landed = [];
+  const ctrl = new WalkController({
+    walkCfg,
+    getWorkArea: () => area,
+    getWindowPos: () => win,
+    setWindowBounds: (x, y) => {
+      bounds.push({ x, y });
+      Object.assign(win, { x, y });
+    },
+    onPositionUpdate: (p) => {
+      updates.push(p);
+      win.x = p.x;
+    },
+    onVisualState: (s) => visuals.push(s),
+    onPositionPersist: (x, y) => saved.push({ x, y }),
+    onLanded: (info) => landed.push(info),
+  });
+  function drag(x, y) {
+    ctrl.setPauseReason('drag', true);
+    Object.assign(win, { x, y });
+    ctrl.releaseFromDrag();
+    assert.equal(ctrl.pauseReasons.has('drag'), false);
+  }
+  function advance(mode, dt = 0.016) {
+    let frames = 0;
+    while (ctrl.mode === mode && frames < 500) {
+      ctrl.step(dt);
+      frames++;
+    }
+    assert.notEqual(ctrl.mode, mode);
+    assert.ok(frames > 1);
+  }
+  return { ctrl, track, win, bounds, updates, visuals, saved, landed, drag, advance };
+}
+
+test('high drop accelerates over multiple frames, caps impact and persists only on landing', () => {
+  const { ctrl, track, win, saved, landed, drag, advance } = dragFixture();
+  const start = track.groundWinY - 800;
+  drag(win.x, start);
+  assert.equal(ctrl.mode, 'falling');
+  assert.equal(ctrl.velY, 80);
+  assert.equal(ctrl.posY, start);
+  ctrl.step(0.016);
+  const firstY = ctrl.posY;
+  assert.ok(firstY > start && firstY < start + 3);
+  ctrl.step(0.016);
+  assert.ok(ctrl.posY - firstY > firstY - start);
+  assert.deepEqual(saved, []);
+  assert.deepEqual(landed, []);
+  advance('falling');
+  assert.equal(win.y, track.groundWinY);
+  assert.equal(ctrl.velY, 0);
+  assert.equal(ctrl.mode, 'idle');
+  assert.deepEqual(landed, [{ impactSpeed: 1450 }]);
+  assert.deepEqual(saved, [win]);
+});
+
+test('below-ground drop rises with damping and lands without impact even with walking disabled', () => {
+  const { ctrl, win, track, landed, saved, drag, advance } = dragFixture({ enabled: false });
+  drag(track.minWinX - 90, track.groundWinY + 60);
+  ctrl.step(0.016);
+  assert.ok(Math.abs(ctrl.posY - track.groundWinY - 60 * Math.exp(-14 * 0.016)) < 1e-8);
+  advance('falling');
+  assert.equal(win.y, track.groundWinY);
+  assert.equal(ctrl.mode, 'idle');
+  assert.deepEqual(landed, [{ impactSpeed: 0 }]);
+  assert.deepEqual(saved, [win]);
+});
+
+for (const facing of [1, -1]) {
+  test('horizontal return from ' + (facing === 1 ? 'left' : 'right') + ' keeps glide bounds and stride in sync', () => {
+    const { ctrl, win, track, updates, visuals, bounds, saved, drag, advance } = dragFixture();
+    const edge = facing === 1 ? track.minWinX : track.maxWinX;
+    const x = edge - facing * 120;
+    drag(x, win.y);
+    assert.equal(ctrl.mode, 'returning');
+    assert.equal(ctrl.posX, x);
+    assert.equal(ctrl.facing, facing);
+    assert.equal(ctrl.returnTargetX, edge + facing * 24);
+    const first = updates.at(-1);
+    assert.equal(first.immediate, false);
+    assert.equal(first.vx, facing * 63 * 1.35);
+    assert.equal(first.animTimeScale, 1.35);
+    assert.deepEqual(visuals.at(-1), { moving: true, facing, animTimeScale: 1.35 });
+    ctrl.step(0.033);
+    assert.equal(ctrl.posX, x + first.vx * 0.033);
+    assert.deepEqual(saved, []);
+    advance('returning', 0.033);
+    for (const p of updates) {
+      assert.equal(p.minX, track.minWinX);
+      assert.equal(p.maxX, track.maxWinX);
+      assert.equal(p.glideMinX, Math.min(p.minX, p.x));
+      assert.equal(p.glideMaxX, Math.max(p.maxX, p.x));
+    }
+    assert.deepEqual(bounds, []);
+    assert.equal(ctrl.mode, 'idle');
+    assert.equal(win.x, edge + facing * 24);
+    assert.deepEqual(saved, [win]);
+  });
+}
+
+test('combined drop lands before running back, then continues working patrol', () => {
+  const { ctrl, track, win, bounds, updates, saved, landed, drag, advance } = dragFixture();
+  ctrl.setWorking(true);
+  drag(track.maxWinX + 80, track.groundWinY - 250);
+  advance('falling');
+  assert.equal(landed.length, 1);
+  assert.equal(win.x, track.maxWinX + 80);
+  assert.equal(win.y, track.groundWinY);
+  assert.equal(ctrl.mode, 'returning');
+  assert.deepEqual(saved, []);
+  const calls = bounds.length;
+  advance('returning');
+  assert.equal(bounds.length, calls);
+  assert.equal(ctrl.mode, 'patrol');
+  assert.equal(updates.at(-1).vx, -63);
+  assert.deepEqual(saved, [win]);
+});
+
+for (const mode of ['falling', 'returning']) {
+  test('re-grabbing immediately interrupts ' + mode + ' and replaces the old destination', () => {
+    const { ctrl, win, track, saved, landed, drag, updates } = dragFixture();
+    drag(track.minWinX - 80, track.groundWinY - (mode === 'falling' ? 200 : 0));
+    ctrl.step(0.016);
+    assert.equal(ctrl.mode, mode);
+    const frozen = { ...win };
+    ctrl.setPauseReason('drag', true);
+    assert.equal(ctrl.mode, 'idle');
+    assert.equal(ctrl.velY, 0);
+    assert.equal(ctrl.returnTargetX, null);
+    assert.equal(updates.at(-1).vx, 0);
+    ctrl.step(0.2);
+    assert.deepEqual(win, frozen);
+    assert.deepEqual(saved, []);
+    assert.deepEqual(landed, []);
+    drag(track.maxWinX - 40, track.groundWinY);
+    assert.deepEqual(saved, [win]);
+  });
+}
+
+test('snap disabled retains dragged height throughout horizontal return', () => {
+  const { ctrl, win, track, landed, drag, advance, bounds, saved } = dragFixture({ snapToGround: false });
+  drag(track.maxWinX + 100, 122);
+  assert.equal(ctrl.mode, 'returning');
+  advance('returning');
+  assert.equal(win.y, 122);
+  assert.deepEqual(saved, [win]);
+  assert.deepEqual(landed, []);
+  assert.deepEqual(bounds, []);
+});
+
+test('shrinking the range starts a smooth return and explicit snap still overrides it', () => {
+  const { ctrl, win, updates, saved } = dragFixture();
+  ctrl.snapToTrack();
+  const x = win.x;
+  ctrl.updateConfig({ walk: { minXRatio: 0.6 } });
+  assert.equal(ctrl.mode, 'returning');
+  assert.equal(ctrl.posX, x);
+  assert.equal(updates.at(-1).immediate, false);
+  ctrl.snapToTrack(true);
+  assert.equal(ctrl.mode, 'idle');
+  assert.equal(updates.at(-1).immediate, true);
+  assert.equal(win.x, updates.at(-1).minX);
+  assert.deepEqual(saved, [win]);
+});
+
+test('timer runs at 16ms only while falling and restores normal ticks on grab and landing', (t) => {
+  const { ctrl, win, track, drag, advance } = dragFixture();
+  const intervals = new Set();
+  t.mock.method(global, 'setInterval', (_, ms) => {
+    intervals.add(ms);
+    return ms;
+  });
+  t.mock.method(global, 'clearInterval', (ms) => intervals.delete(ms));
+  ctrl.start();
+  assert.deepEqual([...intervals], [33]);
+  drag(win.x, 30);
+  assert.deepEqual([...intervals], [16]);
+  ctrl.setPauseReason('drag', true);
+  assert.deepEqual([...intervals], [33]);
+  ctrl.releaseFromDrag();
+  advance('falling');
+  assert.deepEqual([...intervals], [33]);
+  ctrl.stop();
+  assert.equal(intervals.size, 0);
+});
+
+test('a paused drop waits for chat to close and saves once after recovery', () => {
+  const { ctrl, win, saved, drag, advance, track } = dragFixture();
+  ctrl.setPauseReason('chat', true);
+  drag(track.maxWinX + 70, 100);
+  ctrl.step(0.1);
+  assert.equal(ctrl.posY, 100);
+  assert.deepEqual(saved, []);
+  ctrl.setPauseReason('chat', false);
+  advance('falling');
+  advance('returning');
+  assert.deepEqual(saved, [win]);
+});
+
+test('release limits only the screen edge and a click alone never snaps or saves', () => {
+  const { ctrl, win, track, saved, bounds, drag } = dragFixture();
+  ctrl.setPauseReason('drag', true);
+  ctrl.setPauseReason('drag', false);
+  assert.deepEqual(bounds, []);
+  assert.deepEqual(saved, []);
+  drag(-4000, win.y);
+  assert.equal(ctrl.posX, -1920 - 126);
+  assert.ok(ctrl.posX < track.minWinX);
+  assert.equal(ctrl.mode, 'returning');
+  assert.deepEqual(bounds, []);
+});
+
+test('locked range changes wait until unlock and return without saving config-only motion', () => {
+  const { ctrl, win, saved, advance } = dragFixture();
+  ctrl.snapToTrack();
+  const x = win.x;
+  ctrl.updateConfig({ lockPosition: true, walk: { minXRatio: 0.6 } });
+  ctrl.step(0.2);
+  assert.equal(ctrl.posX, x);
+  ctrl.updateConfig({ lockPosition: false });
+  assert.equal(ctrl.mode, 'returning');
+  advance('returning');
+  assert.deepEqual(saved, []);
+});
