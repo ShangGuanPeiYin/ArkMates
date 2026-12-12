@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { ConfigStore } = require('./configStore');
-const { AssetCatalog } = require('./assetCatalog');
+const { AssetCatalog, rewriteAtlasTextureUrls } = require('./assetCatalog');
 const { downloadCatalogIndex, downloadOperatorAssets, downloadOperatorBatch } = require('./assetDownloader');
 const { WalkController, computeTrackBounds, computeGroundOffsetFromWindowY } = require('./walkController');
 const { MonitorManager } = require('./monitors/monitorManager');
@@ -120,6 +120,14 @@ function registerAssetProtocol() {
       }
       if (!fs.existsSync(targetPath)) {
         return new Response('File not found', { status: 404 });
+      }
+      if (/\.atlas$/i.test(targetPath)) {
+        const rawAtlas = fs.readFileSync(targetPath, 'utf8');
+        const safeAtlas = rewriteAtlasTextureUrls(rawAtlas);
+        return new Response(safeAtlas, {
+          status: 200,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        });
       }
       return net.fetch(pathToFileURL(targetPath).toString());
     } catch {

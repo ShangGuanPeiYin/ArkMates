@@ -5,7 +5,7 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 
-const { AssetCatalog } = require('../src/main/assetCatalog');
+const { AssetCatalog, rewriteAtlasTextureUrls } = require('../src/main/assetCatalog');
 const {
   resolveBaseUrl,
   assertSafeRelativeFile,
@@ -53,6 +53,14 @@ const MOCK_INDEX = {
     },
   },
 };
+
+test('rewriteAtlasTextureUrls encodes # and ? on Spine atlas image lines without touching region data', () => {
+  const raw = '\nbuild_char_4064_mlynar_epoque#28.png\nsize: 892,892\nformat: RGBA8888\nB_L_Fins\n  rotate: false\n';
+  const out = rewriteAtlasTextureUrls(raw);
+  assert.ok(out.includes('\nbuild_char_4064_mlynar_epoque%2328.png\n'));
+  assert.ok(out.includes('size: 892,892'));
+  assert.ok(out.includes('B_L_Fins'));
+});
 
 test('resolveBaseUrl defaults to jsDelivr and supports github and custom', () => {
   assert.match(resolveBaseUrl(), /cdn\.jsdelivr\.net/);

@@ -223,4 +223,21 @@ class AssetCatalog {
   }
 }
 
-module.exports = { AssetCatalog };
+/**
+ * URL-encodes special characters (#, ?, spaces) on texture page lines inside a Spine .atlas file
+ * so PIXI/pixi-spine does not truncate skin filenames like "char_4064_mlynar_epoque#28.png" at "#".
+ */
+function rewriteAtlasTextureUrls(atlasText) {
+  return String(atlasText || '').replace(
+    /^([^\r\n:]+\.(?:png|webp|jpe?g))(\r?)$/gim,
+    (_m, fileName, cr) => {
+      const encoded = fileName
+        .split('/')
+        .map((seg) => encodeURIComponent(seg))
+        .join('/');
+      return `${encoded}${cr}`;
+    },
+  );
+}
+
+module.exports = { AssetCatalog, rewriteAtlasTextureUrls };
