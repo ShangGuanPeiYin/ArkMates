@@ -106,8 +106,12 @@ function createPetWindow() {
     height: winH,
     x,
     y,
+    title: '',
     transparent: true,
+    backgroundColor: '#00000000',
     frame: false,
+    thickFrame: false,
+    roundedCorners: false,
     alwaysOnTop: true,
     skipTaskbar: true,
     resizable: false,
@@ -120,6 +124,7 @@ function createPetWindow() {
     },
   });
 
+  petWindow.removeMenu();
   petWindow.setAlwaysOnTop(true, 'screen-saver');
   petWindow.setIgnoreMouseEvents(true, { forward: true });
   petWindow.loadFile(path.join(__dirname, '..', 'renderer', 'pet.html'));
