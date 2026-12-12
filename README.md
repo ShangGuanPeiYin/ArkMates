@@ -1,9 +1,9 @@
 <div align="center">
-  <img src="./assets/icon.png" alt="ArkMates Icon" width="96" height="96" />
+  <img src="./assets/icon.png" alt="ArkMates Logo" width="104" height="104" />
   <h1>ArkMates</h1>
-  <p><strong>把明日方舟干员带到 Windows 桌面的 AI 编程伴侣</strong></p>
+  <p><strong>把《明日方舟》干员带到 Windows 桌面的 AI 编程伴侣与桌面助手</strong></p>
   <p>
-    本地 Spine 骨骼动画渲染 · Antigravity / OpenAI Codex / DSH 任务完成提醒 · 番茄钟 · 快捷 AI 对话
+    AI 编程工具实时监测与完成提醒 · 桌面快捷 AI 对话 · 番茄钟与休息提醒 · 本地 Spine 干员渲染 · 内置在线素材下载
   </p>
 </div>
 
@@ -11,56 +11,81 @@
 
 ## ArkMates 是什么？
 
-**ArkMates** 是一款面向 Windows 用户的轻量级开源桌面伴侣软件（基于 Electron + PixiJS）。它把《明日方舟》中的干员 Q 版小人常驻在你的桌面上，并结合了开发者的日常 AI 编程工作流：
+**ArkMates** 是一款专为 **AI 辅助编程与日常办公** 打造的 Windows 轻量级开源桌面宠物软件（基于 Electron + PixiJS + Spine）。
 
-- **写代码时不再反复切窗口**：当你让 Antigravity、OpenAI Codex 或 DSH 在后台跑长任务时，干员会切换为移动动作并在头顶提示运行状态；一旦 AI 回复完成，干员立刻做出互动动作、弹出气泡并响起提示音，点一下气泡就能切回对应窗口。
-- **真正跑在桌面上的明日方舟干员**：直接读取本地 [ArkPets](https://github.com/isHarryh/Ark-Pets) 的 Spine 骨骼素材库，支持全量干员、时装皮肤与敌方单位，内置明日方舟浅色工业风 PRTS 设置终端。
-- **专注与陪伴二合一**：自带番茄钟倒计时、定时喝水休息提醒，以及可自由接入 DeepSeek / 通义千问 / OpenAI / 本地 Ollama 的桌面快捷对话气泡。
+与传统只能看、只能拖来拖去的纯桌宠不同，**ArkMates 的核心定位是你的「桌面 AI 工作流助手」**：
 
----
-
-## 核心特性
-
-### 1. 桌面干员与 Spine 动画
-- 透明无边框置顶窗口，空白区域完全鼠标穿透，不遮挡日常操作。
-- 支持拖拽定位、单击摸头互动、双击或 `Alt + Space` 呼出快捷对话。
-- 支持实时调节缩放比例、透明度、水平翻转朝向、锁定位置与待机随机小动作。
-
-### 2. AI 编程工具完成提醒（纯本地只读）
-不联网、不注入、不修改任何被监听软件，仅只读监测本地日志与会话状态：
-
-| AI 工具 | 本地监听来源 |
-| :--- | :--- |
-| **Antigravity** | `~/.gemini/antigravity` 本地对话与工具调用结束状态 |
-| **OpenAI Codex** | `~/.codex/sessions` 的 `task_started` / `task_complete` 事件 |
-| **DSH 客户端** | `~/.dsh` 日志活动流与任务静默完成状态 |
-
-- **前台免打扰**：当你正盯着该 AI 软件窗口时，自动静默不弹窗、不响铃。
-- **一键跳转**：任务完成后点击桌面气泡，自动切回对应的工具窗口。
-
-### 3. PRTS 浅色设置终端
-- 参考《明日方舟》罗德岛浅色工业风格设计，内置干员实时 Spine 预览台（可切换待机 / 移动 / 互动动作）。
-- 支持按干员中文名、英文代号、时装名、稀有度（六星 / 五星）与敌方单位快速检索并实时切换。
-- 所有配置修改即时生效，无需手动重启。
-
-### 4. 番茄钟、喝水提醒与快捷 AI 对话
-- **专注提醒**：自定义番茄钟时长（干员头顶实时倒计时）与周期性喝水休息提醒。
-- **桌面快捷对话（可选）**：兼容标准 OpenAI API 格式，内置 DeepSeek、通义千问、OpenAI、本地 Ollama 一键预设，支持切换「罗德岛干员口吻」或「简洁专业助手」风格。
+1. **帮你盯着后台运行的 AI 编程工具**：当你同时开着 **Antigravity**、**OpenAI Codex** 或 **DSH NEXT** 让 AI 跑长任务、写代码、查资料时，不用反复切窗口确认「写完没有」。干员会在桌面实时展示每个正在运行的 AI 工具状态；一旦任务完成，干员立刻做出互动动作、弹出气泡并播放提示音，**点一下气泡直接切回对应窗口**。
+2. **随时呼出的桌面 AI 快捷对话**：双击干员或按下全局快捷键 `Alt + Space`，就能在干员头顶呼出轻量对话窗口，自由接入 **DeepSeek、通义千问、OpenAI 或本地 Ollama**，还支持切换「罗德岛干员口吻」或「简洁专业助手」风格。
+3. **专注番茄钟与健康提醒**：干员头顶自带实时番茄钟倒计时与定时喝水/休息提醒，陪你保持开发节奏。
+4. **真正的明日方舟干员与 PRTS 浅色工业风界面**：基于 Spine 骨骼动画渲染 3000+ 干员、时装皮肤与敌方单位，支持软件内一键在线下载（jsDelivr CDN / GitHub Raw / 自定义镜像，按需秒下或全部下载）以及直接复用本地 ArkPets 素材目录。
 
 ---
 
-## 环境要求
+## 界面预览
+
+### 桌面干员与 AI 多工具实时状态浮层
+多个 AI 工具同时运行时，会在干员头顶**独立上下堆叠显示**各自状态胶囊（不同工具配独立颜色标识，点击任意一条可直接切到对应软件窗口），并同步显示番茄钟倒计时：
+
+<div align="center">
+  <img src="./assets/screenshots/pet-hud.png" alt="ArkMates 桌面干员与 AI 状态浮层" width="360" />
+</div>
+
+### PRTS 终端 — 干员部署与素材管理
+采用《明日方舟》罗德岛浅色工业风设计，左侧提供实时 Spine 干员预览台（支持切换待机 / 移动 / 互动动作），右侧支持 3000+ 干员与时装实时检索、双模式素材管理与外观参数实时调节：
+
+<div align="center">
+  <img src="./assets/screenshots/settings-operators.png" alt="ArkMates PRTS 干员部署与素材管理界面" width="820" />
+</div>
+
+### PRTS 终端 — AI 编程工具监测与完成提醒
+纯本地只读监听各 AI 工具的会话与日志状态，支持独立开关、一键「测试提醒」、提示音音量调节以及「前台窗口自动免打扰」策略：
+
+<div align="center">
+  <img src="./assets/screenshots/settings-monitors.png" alt="ArkMates AI 工具监测设置界面" width="820" />
+</div>
+
+### PRTS 终端 — 番茄钟与桌面快捷 AI 对话
+内置番茄钟、喝水提醒以及 OpenAI 兼容接口配置，一键填入 DeepSeek / 通义千问 / OpenAI / 本地 Ollama 常用参数：
+
+<div align="center">
+  <img src="./assets/screenshots/settings-assistant.png" alt="ArkMates 番茄钟与 AI 快捷对话界面" width="820" />
+</div>
+
+---
+
+## 核心 AI 辅助功能详解
+
+### 1. 多 AI 编程工具并行监测（纯本地只读，零侵入）
+ArkMates 不注入目标进程、不联网上传任何日志，仅在本地只读监听以下工作状态：
+
+| AI 工具 | 本地监听机制 | 提醒体验 |
+| :--- | :--- | :--- |
+| **Antigravity** | 监测 `~/.gemini/antigravity` 本地对话与工具调用结束状态 | 运行中在干员头顶显示独立蓝色胶囊；完成后触发干员互动 + 气泡 + 提示音 |
+| **OpenAI Codex** | 监测 `~/.codex/sessions` 中的 `task_started` 与 `task_complete` 事件 | 运行中显示独立青绿胶囊；多工具并行时与 Antigravity 上下分条展示 |
+| **DSH 客户端 (DSH NEXT)** | 监测 `~/.dsh` 日志活动流与任务静默完成状态 | 运行中显示独立琥珀胶囊；任务静默结束后自动弹窗提醒 |
+
+- **点击即切换**：无论是「运行中」胶囊还是「已完成」气泡，点击即可直接把对应的 AI 软件窗口切到前台。
+- **前台窗口免打扰**：如果你当时正盯着正在回复的 AI 窗口看，ArkMates 会自动静默，不弹窗也不响铃。
+
+### 2. 桌面快捷 AI 对话（`Alt + Space` 随时呼出）
+- 在任何界面按下 `Alt + Space` 或双击桌面干员，即可弹出紧凑的战术对话面板。
+- 兼容所有 **OpenAI Chat Completions** 格式接口：
+  - 内置 **DeepSeek**、**通义千问**、**OpenAI**、**本地 Ollama** 一键预设，填入 API Key 即可使用（本地 Ollama 填 `ollama` 即可离线对话）。
+  - 支持两种回复风格：**罗德岛干员口吻**（带当前部署干员的角色代入感）与 **简洁高效专业助手**。
+- 按 `Esc` 即可快速收起对话面板。
+
+### 3. 专注节奏与桌面陪伴
+- **番茄钟**：可自定义专注分钟数，启动后在干员头顶实时显示等宽数字倒计时，时间到自动播放干员互动与休息提醒。
+- **定时喝水 / 休息提醒**：自定义间隔周期，久坐写代码时由干员定时弹出提醒。
+- **无打扰透明桌宠**：透明无边框置顶窗口，空白区域鼠标完全穿透；支持拖拽定位、缩放、透明度、水平翻转、锁定位置与系统托盘常驻。
+
+---
+
+## 环境要求与快速开始
 
 - **操作系统**：Windows 10 / 11
 - **运行时**：[Node.js](https://nodejs.org/) 18 及以上
-- **干员素材库**：无需手动配置——首次启动可直接在软件内在线下载（支持按需单个下载、下载热门或全部下载），也支持一键选择电脑上已有的 [ArkPets](https://github.com/isHarryh/Ark-Pets) 素材目录。
-
-> [!NOTE]
-> 出于版权与仓库体积考虑，本仓库**不包含**任何干员模型素材，使用前需自行准备 ArkPets 素材库。
-
----
-
-## 快速开始
 
 ```bash
 git clone https://github.com/ShangGuanPeiYin/ArkMates.git
@@ -69,30 +94,32 @@ npm install
 npm start
 ```
 
-首次安装依赖后，也可以直接双击项目根目录下的 `启动方舟桌宠.vbs` 静默启动（不弹出黑色命令行窗口）。
+安装依赖后，也可以直接双击根目录下的 `启动方舟桌宠.vbs` 无黑框静默启动。
 
 ### 首次配置干员素材（两种方式任选其一）
 
-首次打开 ArkMates 时，如果尚未配置素材，PRTS 设置终端会自动弹出引导卡片，任选以下一种方式即可：
+> [!NOTE]
+> 出于版权与仓库体积考虑，本仓库**不包含**任何干员模型素材，启动软件后可按需一键获取或直接复用本地目录。
 
-1. **软件内在线下载（推荐新用户）**
-   - 点击 **「在线获取干员目录」**（默认使用 **jsDelivr CDN**，国内直连较快，也可在界面中切换为 **GitHub Raw** 或 **自定义镜像**）。
-   - 目录拉取完成后即可搜索全部干员与时装：
-     - **按需/部分下载**：直接点击任意带「云端」标签的干员，约 1~2 秒自动下载并部署；或点 **「下载热门(5)」** 一次性拉取 5 位热门干员。
-     - **全部下载**：点击 **「全部下载」** 批量拉取全量模型，支持实时进度条、随时停止，以及自动跳过已下载文件。
-2. **复用已有本地目录（推荐已有 ArkPets 用户）**
+1. **软件内在线下载（推荐新用户，开箱即用）**
+   - 首次打开 ArkMates，在 PRTS 设置终端点击 **「在线获取干员目录」**（默认使用 **jsDelivr CDN**，国内直连较稳，也可随时切换 **GitHub Raw** 或 **自定义镜像**）。
+   - 拉取 ~2 MB 索引后即可浏览和搜索全部 3000+ 干员与时装：
+     - **按需 / 部分下载**：点击任意带「云端」标签的干员，约 1~2 秒自动下载并部署到桌面；或点 **「下载热门(5)」** 一键下载 5 位热门干员。
+     - **全部下载**：点击 **「全部下载」** 批量缓存全量素材，支持实时进度条、自动跳过已下载文件以及随时点击「停止下载」。
+2. **指定已有本地文件夹（推荐已有 ArkPets 用户）**
    - 点击 **「选择目录」**，选中本机已有的 ArkPets 或 Ark-Models 根目录（包含 `models_data.json`），零拷贝直接只读复用。
 
 ---
 
-## 交互说明
+## 快捷操作一览
 
-| 操作 | 功能 |
+| 操作 | 效果 |
 | :--- | :--- |
-| 左键拖动干员 | 移动桌宠位置（开启「锁定桌面位置」后禁用） |
-| 左键单击干员 | 触发干员互动动作 |
-| 左键双击干员 / `Alt + Space` | 打开或收起快捷对话面板 |
-| 右键干员 / 系统托盘图标 | 呼出快捷菜单（对话、番茄钟、锁定、提示音、设置、退出） |
+| 左键拖动干员 | 移动桌面位置（开启「锁定桌面位置」后防误触） |
+| 左键单击干员 | 触发干员摸头 / 互动动作 |
+| 左键双击干员 / `Alt + Space` | 打开或收起桌面 AI 快捷对话 |
+| 点击运行中胶囊 / 完成气泡 | 直接切回对应的 AI 工具窗口 |
+| 右键干员 / 右键托盘图标 | 呼出菜单（对话、番茄钟、锁定、提示音、设置、退出） |
 | 双击系统托盘图标 | 打开 PRTS 设置终端 |
 | `Esc` | 收起快捷对话面板 |
 
@@ -101,23 +128,25 @@ npm start
 ## 项目结构
 
 ```text
-├── assets/                  # ArkMates 矢量与应用图标（SVG / PNG / 多分辨率 ICO）
+├── assets/
+│   ├── icon.svg / icon.png / icon.ico   # ArkMates 矢量与多分辨率应用/托盘图标
+│   └── screenshots/                     # README 展示截图
 ├── src/
-│   ├── main/                # Electron 主进程
-│   │   ├── index.js         # 窗口管理、系统托盘、全局快捷键、IPC 与番茄钟
-│   │   ├── assetCatalog.js  # 本地 + 云端双态素材索引
-│   │   ├── assetDownloader.js # 在线目录同步、按需与批量下载器（jsDelivr / GitHub / 自定义镜像）
-│   │   ├── configStore.js   # JSON 用户配置持久化
-│   │   ├── llmClient.js     # OpenAI 兼容接口对话客户端
-│   │   ├── windowHelper.js  # 前台窗口检测与一键切回
-│   │   ├── preload.js       # 渲染进程安全桥接
-│   │   └── monitors/        # Antigravity / Codex / DSH 本地监听器
-│   └── renderer/            # 界面渲染层
-│       ├── pet.*            # 透明桌宠窗口与浮层 HUD（状态、番茄钟、气泡、对话）
-│       └── settings.*       # PRTS 设置终端与实时 Spine 预览台
-├── tests/                   # 单元测试（ConfigStore / AssetCatalog / Monitors）
-├── .interface-design/       # 界面设计规范（system.md）
-└── 启动方舟桌宠.vbs          # Windows 无黑框静默启动脚本
+│   ├── main/                            # Electron 主进程
+│   │   ├── index.js                     # 窗口管理、系统托盘、全局快捷键、IPC 与番茄钟
+│   │   ├── assetCatalog.js              # 本地 + 云端双态素材索引
+│   │   ├── assetDownloader.js           # 在线目录同步、按需与批量下载器（jsDelivr / GitHub / 自定义镜像）
+│   │   ├── configStore.js               # JSON 用户配置持久化
+│   │   ├── llmClient.js                 # OpenAI 兼容接口对话客户端
+│   │   ├── windowHelper.js              # Windows 前台窗口检测与一键切回
+│   │   ├── preload.js                   # 渲染进程安全桥接
+│   │   └── monitors/                    # Antigravity / Codex / DSH 本地只读监听器
+│   └── renderer/                        # 界面渲染层
+│       ├── pet.*                        # 透明桌宠窗口与浮层 HUD（独立状态胶囊、番茄钟、气泡、对话）
+│       └── settings.*                   # PRTS 浅色设置终端与实时 Spine 预览台
+├── tests/                               # 单元测试（ConfigStore / AssetCatalog / Downloader / Monitors）
+├── .interface-design/                   # 界面设计规范（system.md）
+└── 启动方舟桌宠.vbs                      # Windows 无黑框静默启动脚本
 ```
 
 ---
@@ -125,22 +154,22 @@ npm start
 ## 开发与测试
 
 ```bash
-npm test    # 运行单元测试
+npm test    # 运行全部单元测试
 npm start   # 启动 ArkMates
 ```
 
-**技术栈**：Electron · PixiJS 7 · pixi-spine 4
+**技术栈**：Electron 35 · PixiJS 7 · pixi-spine 4
 
 ---
 
 ## 隐私与安全
 
-- AI 工具监听器仅读取本地会话与日志文件，不会向任何第三方上传你的代码或对话记录。
-- 快捷对话的 API Key 仅保存在本机 `%APPDATA%\ark-ai-pet\config.json` 中，仅在你主动发送对话时请求你自己配置的接口地址。
+- AI 工具监听器仅只读扫描本地会话与日志文件，不上传任何代码、对话或隐私数据。
+- 快捷对话的 API Key 仅保存在本机 `%APPDATA%\ArkMates\config.json` 中，仅在你主动发送对话时请求你自己配置的接口地址。
 
 ---
 
 ## 致谢与版权声明
 
-- 干员 Spine 模型数据结构兼容并致谢开源项目 [ArkPets](https://github.com/isHarryh/Ark-Pets)。
+- 干员 Spine 模型数据结构与在线素材源致谢开源项目 [ArkPets](https://github.com/isHarryh/Ark-Pets) 与 [Ark-Models](https://github.com/isHarryh/Ark-Models)。
 - 《明日方舟》相关角色与美术素材版权归 **上海鹰角网络科技有限公司（Hypergryph）** 所有。ArkMates 为非官方开源粉丝工具，仅供学习与个人使用，请勿用于商业用途。
