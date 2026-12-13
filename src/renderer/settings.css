@@ -436,7 +436,7 @@ kbd {
 .nav {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .nav-btn {
@@ -444,7 +444,7 @@ kbd {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 11px;
+  padding: 7px 11px;
   border-radius: 4px;
   border: 1px solid transparent;
   background: transparent;
@@ -1302,6 +1302,8 @@ select.field-input option {
   gap: 10px;
 }
 
+#tab-software .toggle-grid { grid-template-columns: 1fr; }
+
 .section-gap-top {
   margin-top: 14px;
 }
@@ -2052,8 +2054,16 @@ select.field-input option {
 #chat-guide-status.ready::before { background: var(--signal-live); }
 
 /* Deployment queue */
-.sidebar { overflow-y: auto; scrollbar-width: thin; gap: 8px; }
-.sidebar > * { flex-shrink: 0; }
+.sidebar { gap: 8px; }
+.sidebar > :not(.sidebar-content), .sidebar-content > * { flex-shrink: 0; }
+.sidebar-content {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
 .squad { background: var(--rhodes-surface); border: 1px solid var(--rhodes-line); border-radius: 6px; }
 .squad-head, .slot-head, .pet-options, .squad-row { display: flex; align-items: center; gap: 4px; }
 .squad-head { justify-content: space-between; padding: 6px 8px; font-size: 12px; }

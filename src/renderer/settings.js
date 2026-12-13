@@ -369,6 +369,7 @@
   });
 
   function selectTab(tab) {
+    if (tab === 'software') syncStartup();
     if (tab !== 'behavior') {
       finishTrack();
       window.arkPet.setGuide('off');

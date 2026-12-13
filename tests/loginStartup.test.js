@@ -5,6 +5,22 @@ const path = require('node:path');
 const os = require('node:os');
 const { createLoginStartup } = require('../src/main/loginStartup');
 
+test('both startup controls belong only to the fifth software settings tab', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../src/renderer/settings.html'), 'utf8');
+  const tabs = [...html.matchAll(/<button [^>]*role="tab"[^>]*>([\s\S]*?)<\/button>/g)];
+  assert.equal(tabs.length, 5);
+  assert.match(tabs[4][0], /aria-controls="tab-software"/);
+  assert.match(tabs[4][0], /data-tab="software"/);
+  assert.match(tabs[4][1], />05<[\s\S]*>软件设置</);
+  const panel = html.match(/<section id="tab-software"[^>]*>([\s\S]*?)<\/section>/)[1];
+  for (const id of ['cfg-login-startup', 'cfg-open-settings']) {
+    const selector = 'id="' + id + '"';
+    assert.equal(html.split(selector).length, 2);
+    assert.ok(panel.includes(selector));
+  }
+  assert.doesNotMatch(panel, /全局共享|pet-scope|cfg-flipx/);
+});
+
 function directory(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ArkMates test-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

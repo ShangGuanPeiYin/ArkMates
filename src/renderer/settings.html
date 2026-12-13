@@ -23,47 +23,49 @@
         </div>
       </div>
 
-      <!-- Live Operator Dossier Preview Stage -->
-      <section class="squad" aria-label="已部署队列">
-        <div class="squad-head"><strong><small>SQUAD</small> 已部署 <span id="pet-count"></span></strong>
-          <button id="pet-add" class="btn-primary btn-sm" disabled>+ 添加桌宠</button>
-        </div>
-        <div id="pet-list"></div>
-      </section>
-
-      <section class="preview-card" aria-label="当前部署干员预览">
-        <div class="slot-head"><span id="pet-slot"></span>
-          <input id="pet-name" maxlength="32" aria-label="桌宠备注名" placeholder="添加备注名" />
-        </div>
-        <div class="preview-top">
-          <span class="preview-badge" id="preview-rarity">★★★★★★</span>
-          <span class="preview-skin" id="preview-skin">默认服装</span>
-        </div>
-        <div id="preview-stage" class="preview-stage">
-          <span class="stage-reticle tl" aria-hidden="true"></span>
-          <span class="stage-reticle tr" aria-hidden="true"></span>
-          <span class="stage-reticle bl" aria-hidden="true"></span>
-          <span class="stage-reticle br" aria-hidden="true"></span>
-        </div>
-        <div class="preview-info">
-          <div class="preview-name" id="preview-name">阿米娅</div>
-          <div class="preview-code" id="preview-code" translate="no">Amiya</div>
-        </div>
-        <div id="skin-picker" hidden>
-          <div class="skin-head">
-            <strong>服装切换</strong>
-            <span id="skin-position" aria-live="polite"></span>
-            <button type="button" id="skin-prev" aria-label="上一套服装">‹</button>
-            <button type="button" id="skin-next" aria-label="下一套服装">›</button>
+      <div class="sidebar-content">
+        <!-- Live Operator Dossier Preview Stage -->
+        <section class="squad" aria-label="已部署队列">
+          <div class="squad-head"><strong><small>SQUAD</small> 已部署 <span id="pet-count"></span></strong>
+            <button id="pet-add" class="btn-primary btn-sm" disabled>+ 添加桌宠</button>
           </div>
-          <div id="skin-list" role="group" aria-label="可选服装"></div>
-        </div>
-        <div class="preview-actions" role="group" aria-label="干员动作预览">
-          <button type="button" class="chip-btn active" data-anim="idle" aria-pressed="true">待机</button>
-          <button type="button" class="chip-btn" data-anim="move" aria-pressed="false">移动</button>
-          <button type="button" class="chip-btn" data-anim="interact" aria-pressed="false">互动</button>
-        </div>
-      </section>
+          <div id="pet-list"></div>
+        </section>
+
+        <section class="preview-card" aria-label="当前部署干员预览">
+          <div class="slot-head"><span id="pet-slot"></span>
+            <input id="pet-name" maxlength="32" aria-label="桌宠备注名" placeholder="添加备注名" />
+          </div>
+          <div class="preview-top">
+            <span class="preview-badge" id="preview-rarity">★★★★★★</span>
+            <span class="preview-skin" id="preview-skin">默认服装</span>
+          </div>
+          <div id="preview-stage" class="preview-stage">
+            <span class="stage-reticle tl" aria-hidden="true"></span>
+            <span class="stage-reticle tr" aria-hidden="true"></span>
+            <span class="stage-reticle bl" aria-hidden="true"></span>
+            <span class="stage-reticle br" aria-hidden="true"></span>
+          </div>
+          <div class="preview-info">
+            <div class="preview-name" id="preview-name">阿米娅</div>
+            <div class="preview-code" id="preview-code" translate="no">Amiya</div>
+          </div>
+          <div id="skin-picker" hidden>
+            <div class="skin-head">
+              <strong>服装切换</strong>
+              <span id="skin-position" aria-live="polite"></span>
+              <button type="button" id="skin-prev" aria-label="上一套服装">‹</button>
+              <button type="button" id="skin-next" aria-label="下一套服装">›</button>
+            </div>
+            <div id="skin-list" role="group" aria-label="可选服装"></div>
+          </div>
+          <div class="preview-actions" role="group" aria-label="干员动作预览">
+            <button type="button" class="chip-btn active" data-anim="idle" aria-pressed="true">待机</button>
+            <button type="button" class="chip-btn" data-anim="move" aria-pressed="false">移动</button>
+            <button type="button" class="chip-btn" data-anim="interact" aria-pressed="false">互动</button>
+          </div>
+        </section>
+      </div>
 
       <nav class="nav" role="tablist" aria-label="功能分区">
         <button type="button" class="nav-btn active" role="tab" aria-selected="true" aria-controls="tab-operators" data-tab="operators">
@@ -81,6 +83,10 @@
         <button type="button" class="nav-btn" role="tab" aria-selected="false" aria-controls="tab-assistant" data-tab="assistant">
           <span class="nav-index" translate="no">04</span>
           <span class="nav-label">番茄钟与对话</span>
+        </button>
+        <button type="button" class="nav-btn" role="tab" aria-selected="false" aria-controls="tab-software" data-tab="software">
+          <span class="nav-index" translate="no">05</span>
+          <span class="nav-label">软件设置</span>
         </button>
       </nav>
 
@@ -379,40 +385,16 @@
             </div>
           </div>
 
-          <div class="toggle-grid">
-            <label class="toggle-row">
-              <div class="toggle-copy">
-                <div class="toggle-title">水平翻转朝向</div>
-                <div class="toggle-sub">切换干员默认面向左侧或右侧</div>
-              </div>
-              <span class="switch">
-                <input id="cfg-flipx" name="flipX" type="checkbox" />
-                <span class="slider" aria-hidden="true"></span>
-              </span>
-            </label>
-
-            <label class="toggle-row">
-              <div class="toggle-copy">
-                <div class="toggle-title">启动时自动打开设置中心 <span class="scope shared">全局共享</span></div>
-                <div class="toggle-sub">关闭后启动仅在桌面显示干员和托盘</div>
-              </div>
-              <span class="switch">
-                <input id="cfg-open-settings" name="openSettingsOnStart" type="checkbox" />
-                <span class="slider" aria-hidden="true"></span>
-              </span>
-            </label>
-
-            <label class="toggle-row hidden" id="login-startup-row">
-              <div class="toggle-copy">
-                <div class="toggle-title">开机自动启动 <span class="scope shared">全局共享</span></div>
-                <div class="toggle-sub" id="login-startup-status" role="status">登录系统后自动启动 ArkMates</div>
-              </div>
-              <span class="switch">
-                <input id="cfg-login-startup" type="checkbox" disabled />
-                <span class="slider" aria-hidden="true"></span>
-              </span>
-            </label>
-          </div>
+          <label class="toggle-row">
+            <div class="toggle-copy">
+              <div class="toggle-title">水平翻转朝向</div>
+              <div class="toggle-sub">切换干员默认面向左侧或右侧</div>
+            </div>
+            <span class="switch">
+              <input id="cfg-flipx" name="flipX" type="checkbox" />
+              <span class="slider" aria-hidden="true"></span>
+            </span>
+          </label>
         </div>
       </section>
 
@@ -746,6 +728,42 @@
             <div class="muted" id="memory-file-hint">记录保存在本机。清空聊天会保留摘要与记忆，重置会清除当前会话和干员记忆。</div>
             <div id="memory-toast" role="status" aria-live="polite"></div>
           </details>
+        </div>
+      </section>
+
+      <section id="tab-software" class="tab-panel" role="tabpanel" aria-label="软件设置">
+        <header class="page-head">
+          <div class="page-head-text">
+            <div class="section-code" translate="no">// 05 SOFTWARE SETTINGS</div>
+            <h1>软件设置</h1>
+          </div>
+        </header>
+
+        <div class="panel">
+          <h2 class="panel-title">启动设置</h2>
+          <div class="toggle-grid">
+            <label class="toggle-row hidden" id="login-startup-row">
+              <div class="toggle-copy">
+                <div class="toggle-title">开机自动启动</div>
+                <div class="toggle-sub" id="login-startup-status" role="status">登录系统后自动启动 ArkMates</div>
+              </div>
+              <span class="switch">
+                <input id="cfg-login-startup" type="checkbox" disabled />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+
+            <label class="toggle-row">
+              <div class="toggle-copy">
+                <div class="toggle-title">启动时自动打开设置中心</div>
+                <div class="toggle-sub">关闭后启动仅在桌面显示干员和托盘</div>
+              </div>
+              <span class="switch">
+                <input id="cfg-open-settings" name="openSettingsOnStart" type="checkbox" />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+          </div>
         </div>
       </section>
     </main>

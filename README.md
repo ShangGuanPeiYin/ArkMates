@@ -3,16 +3,16 @@
   <h1>ArkMates</h1>
   <p><strong>AI 任务完成时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.6.2 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.6.3 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.2/ArkMates-Setup-1.6.2.exe">Windows 安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.2/ArkMates-1.6.2-win-x64.zip">Windows 便携版</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.2/ArkMates-1.6.2-linux-amd64.deb">Ubuntu DEB</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.2/ArkMates-1.6.2-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.2/ArkMates-1.6.2-mac-arm64.dmg">macOS arm64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.2/ArkMates-1.6.2-mac-arm64.zip">arm64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.2/ArkMates-1.6.2-mac-x64.dmg">macOS x64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.2/ArkMates-1.6.2-mac-x64.zip">x64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.3/ArkMates-Setup-1.6.3.exe">Windows 安装版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.3/ArkMates-1.6.3-win-x64.zip">Windows 便携版</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.3/ArkMates-1.6.3-linux-amd64.deb">Ubuntu DEB</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.3/ArkMates-1.6.3-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.3/ArkMates-1.6.3-mac-arm64.dmg">macOS arm64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.3/ArkMates-1.6.3-mac-arm64.zip">arm64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.3/ArkMates-1.6.3-mac-x64.dmg">macOS x64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.3/ArkMates-1.6.3-mac-x64.zip">x64 ZIP</a> ·
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
   </p>
 </div>
@@ -39,9 +39,14 @@
 
 在左侧 SQUAD 队列点选桌宠，再编辑 SLOT 旁的备注。青色徽章表示仅修改当前桌宠，炭黑徽章表示全局共享。监测器、计时器和模型接口共用，每只桌宠可分别设置接收通知、称呼、人设备注与记忆范围。隐藏保留设置，移除会删除该槽位的配置，队列至少保留一只。
 
+**v1.6.3 更新**
+
+- **新增** 「05 软件设置」集中管理「开机自动启动」和「启动时自动打开设置中心」。两个开关都保留原有状态，切换干员不会改变设置。
+- **优化** 小窗口中，左侧的桌宠列表和干员预览可以独立于导航滚动，五个设置入口始终可见。
+
 **v1.6.2 更新**
 
-- **新增** 在「02 行为与巡逻」开启「开机自动启动」，登录系统后自动加载上次部署的桌宠、服装、显示状态和各自的设置。
+- **新增** 开启「开机自动启动」后，登录系统时自动加载上次部署的桌宠、服装、显示状态和各自的设置。
 - **优化** 退出前保存所有桌宠的位置。巡逻中也会定期保存，Windows 注销时再保存一次。
 - **修复** 关闭自主行走或锁定位置后，重启和显示器变化不再强制将桌宠移回巡逻区。
 
@@ -83,6 +88,7 @@
 | 调整大小、透明度、巡逻范围或锁定位置 | [02 行为与巡逻](#02-行为与巡逻) |
 | 为各工具设置不同通知音，开启前台免打扰 | [03 AI 工具监测](#03-ai-工具监测) |
 | 设置提醒、关闭双击聊天、连接模型、管理记忆 | [04 番茄钟与对话](#04-番茄钟与对话) |
+| 设置开机启动或启动时是否打开设置中心 | [05 软件设置](#05-软件设置) |
 
 ## 01 干员与素材
 
@@ -110,11 +116,7 @@
 
 ## 02 行为与巡逻
 
-在「桌面显示与行为参数」中调整缩放、透明度、水平翻转和启动时是否打开设置。想让干员固定在一处，先拖到目标位置，再打开「锁定桌面位置」。
-
-开启「开机自动启动」后，当前用户登录系统时会启动 ArkMates。若只想看到桌宠和托盘，关闭旁边的「启动时自动打开设置中心」。开机启动使用 Windows 登录项、macOS 应用登录项或 Linux 桌面自动启动文件。移动便携版或 AppImage 后，请在新位置重新开启。
-
-重新启动会沿用队列顺序、选中项、干员服装、备注、缩放、翻转、透明度、隐藏状态和巡逻设置。位置发生变化时每 30 秒保存一次，正常退出时再保存。开启自主行走的干员会继续按巡逻范围活动，屏幕布局变化时会将桌宠移回可见区域。
+在「桌面显示与行为参数」中调整缩放、透明度和水平翻转。想让干员固定在一处，先拖到目标位置，再打开「锁定桌面位置」。
 
 ![巡逻轨道、行走与位置策略、桌面显示参数](./assets/screenshots/settings-behavior.png)
 
@@ -213,6 +215,17 @@
 默认续聊时会使用最近至多 16 条消息、摘要和相关记忆。开启「自动提炼长期记忆」后，更早的未整理消息累计到 10 条时会调用所选模型整理，每次最多 100 条。关闭自动提炼后仍会保存聊天，也可以点击「立即整理记忆」。
 
 「清空聊天记录」会保留摘要和长期记忆。「重置当前记忆」会清除当前会话及对应的长期记忆，其他会话仍保留。
+
+## 05 软件设置
+
+「启动设置」中的两个开关对整个软件生效，可分别开关。
+
+- **开机自动启动** 开启后，当前用户登录系统时会启动 ArkMates。开机启动使用 Windows 登录项、macOS 应用登录项或 Linux 桌面自动启动文件。移动便携版或 AppImage 后，请在新位置重新开启。
+- **启动时自动打开设置中心** 关闭后，启动时只显示桌宠和托盘。需要调整设置时，右键干员或托盘图标即可打开设置中心。
+
+![软件设置中的两个启动开关](./assets/screenshots/settings-software.png)
+
+重新启动会沿用队列顺序、选中项、干员服装、备注、缩放、翻转、透明度、隐藏状态和巡逻设置。位置发生变化时每 30 秒保存一次，正常退出时再保存。开启自主行走的干员会继续按巡逻范围活动，屏幕布局变化时会将桌宠移回可见区域。
 
 ## 快捷操作
 
@@ -314,7 +327,7 @@ ArkMates/
 │       ├── skinSelection.js        # 服装选择优先级、翻页与按需下载部署
 │       ├── petSettings.js          # 队列编号、部署与互动音频接口选择
 │       ├── chatGuide.js            # 04 页 AI 对话指南、收起动画与焦点返回
-│       └── settings.*              # PRTS 设置终端、AI 对话指南、单行服装栏与双端巡逻滑轨
+│       └── settings.*              # PRTS 设置终端、软件启动设置、AI 对话指南、单行服装栏与双端巡逻滑轨
 ├── tests/                          # Node.js 单元测试，覆盖范围见下方表格
 ├── package.json                    # 依赖、运行脚本与跨平台打包配置
 └── 启动方舟桌宠.vbs                 # 从源码静默启动
@@ -341,7 +354,7 @@ ArkMates/
 | [companionPrompt.test.js](./tests/companionPrompt.test.js) | 角色与助手隔离、三档篇幅、历史说话人、桌面情境开关与过期 |
 | [streaming.test.js](./tests/streaming.test.js) | UTF-8 拆包、SSE 事件、接口回退、禁用时阻止请求、停止、重生成与迟到回复隔离 |
 | [memory.test.js](./tests/memory.test.js) | 旧版备份与无损迁移、换装延续、分层记忆、多会话管理和摘要整理 |
-| [loginStartup.test.js](./tests/loginStartup.test.js) | Windows 启动器和安装版路径、禁用状态、macOS 登录项、Linux 自启动文件 |
+| [loginStartup.test.js](./tests/loginStartup.test.js) | 软件设置页的两个启动开关、Windows 启动器和安装版路径、禁用状态、macOS 登录项、Linux 自启动文件 |
 | [multiPet.test.js](./tests/multiPet.test.js) | 队列迁移、连续添加与复制、窗口路由、注销与重启时的服装和位置恢复、隐藏与锁定、退出时的延迟鼠标消息、标尺和实例隔离 |
 | [petSettings.test.js](./tests/petSettings.test.js) | 队列编号与预览同步、隐藏和移除后的编号、旧主进程兼容、换装、声音设置与添加上限 |
 | [petWindow.test.js](./tests/petWindow.test.js) | 透明窗口生命周期、首次绘制、托盘与重复启动、对话焦点 |
