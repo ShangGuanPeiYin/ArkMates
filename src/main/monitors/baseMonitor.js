@@ -1,5 +1,6 @@
 const EventEmitter = require('events');
 const fs = require('fs');
+const path = require('path');
 
 /**
  * Base class for read-only local AI tool status monitors.
@@ -103,7 +104,7 @@ class BaseMonitor extends EventEmitter {
         return;
       }
       for (const entry of entries) {
-        const full = `${dir}\\${entry.name}`;
+        const full = path.join(dir, entry.name);
         if (entry.isDirectory()) {
           walk(full, depth + 1);
         } else if (entry.isFile() && predicate(entry.name, full)) {
