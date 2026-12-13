@@ -60,6 +60,7 @@ let pomodoroTimer = null;
 let pomodoroEndAt = 0;
 let waterTimer = null;
 let activeDownloadController = null;
+let downloadProgress = null;
 
 function getDefaultCacheRoot() {
   return path.join(app.getPath('userData'), 'ark-models');
@@ -80,6 +81,7 @@ function resolveInitialAssetsRoot(configuredRoot) {
 }
 
 function broadcastDownloadProgress(payload) {
+  downloadProgress = payload.phase === 'downloading' ? payload : null;
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.webContents.send('catalog:download-progress', payload);
   }
@@ -632,6 +634,7 @@ function registerIpc() {
     ...catalog.getCatalogMeta(),
     defaultCacheRoot: getDefaultCacheRoot(),
     isDownloading: Boolean(activeDownloadController),
+    downloadProgress,
   }));
 
   ipcMain.handle('catalog:pick-folder', async () => {
@@ -675,23 +678,38 @@ function registerIpc() {
   });
 
   ipcMain.handle('catalog:download-operator', async (_e, id) => {
+    if (activeDownloadController) return { ok: false, error: '当前已有下载任务正在进行中' };
     const entry = catalog.getEntry(id);
     if (!entry) {
       return { ok: false, error: '干员不存在于当前目录索引中' };
     }
     const cfg = configStore.getAll();
     const targetRoot = catalog.arkPetsRoot || cfg.arkPetsRoot || getDefaultCacheRoot();
+    const controller = new AbortController();
+    activeDownloadController = controller;
+    let progress;
     try {
       await downloadOperatorAssets(entry, targetRoot, {
+        signal: controller.signal,
+        onProgress: p => {
+          progress = { ...p, mode: 'single' };
+          broadcastDownloadProgress({ ...progress, phase: 'downloading' });
+        },
         mirror: cfg.assetSource?.mirror || 'jsdelivr',
         customBaseUrl: cfg.assetSource?.customBaseUrl || '',
       });
+      controller.signal.throwIfAborted();
       if (catalog.getEntry(id) !== entry || !catalog.refreshEntryStatus(id)) {
-        return { ok: false, error: '素材目录已变更或文件不完整，请重新选择服装。' };
+        throw new Error('素材目录已变更或文件不完整，请重新选择服装。');
       }
+      broadcastDownloadProgress({ ...progress, phase: 'done', completed: progress.total });
       return { ok: true, meta: catalog.getCatalogMeta() };
     } catch (err) {
-      return { ok: false, error: String(err.message || err) };
+      const cancelled = controller.signal.aborted;
+      broadcastDownloadProgress({ ...progress, phase: cancelled ? 'cancelled' : 'failed' });
+      return { ok: false, error: cancelled ? '已停止下载' : String(err.message || err) };
+    } finally {
+      activeDownloadController = null;
     }
   });
 
@@ -731,6 +749,7 @@ function registerIpc() {
       }
       return { ok: true, result, meta: catalog.getCatalogMeta() };
     } catch (err) {
+      broadcastDownloadProgress({ ...downloadProgress, phase: 'failed', mode });
       return { ok: false, error: String(err.message || err) };
     } finally {
       activeDownloadController = null;

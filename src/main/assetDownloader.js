@@ -115,7 +115,9 @@ async function downloadOperatorAssets(entry, targetRoot, options = {}) {
 
   fs.mkdirSync(modelDir, { recursive: true });
 
-  for (const rawFile of entry.allFiles) {
+  for (const [completed, rawFile] of entry.allFiles.entries()) {
+    options.signal?.throwIfAborted();
+    options.onProgress?.({ completed, total: entry.allFiles.length, currentName: entry.name });
     const fileName = assertSafeRelativeFile(rawFile);
     const destPath = path.join(modelDir, fileName);
     if (!options.force && fs.existsSync(destPath) && fs.statSync(destPath).size > 0) {

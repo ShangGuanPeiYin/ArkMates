@@ -2,7 +2,7 @@
   <img src="./assets/icon.png" alt="ArkMates Logo" width="104" height="104" />
   <h1>ArkMates</h1>
   <p><strong>让《明日方舟》干员在桌面上帮你看着 AI 任务</strong></p>
-  <p>v1.4.1 · Windows x64 · Electron + PixiJS + Spine</p>
+  <p>v1.4.2 · Windows x64 · Electron + PixiJS + Spine</p>
   <p><a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">下载 Windows 版</a></p>
 </div>
 
@@ -12,7 +12,12 @@
 
 双击干员可以和你配置的模型聊天，也可以从对话窗启动番茄钟。干员平时沿任务栏散步，你可以把它拖到另一块屏幕，或只让它在桌面一角活动。**工具监测、巡逻和专注提醒都无需配置模型或 API Key。**
 
-## v1.4.1 更新亮点
+## v1.4.2 更新亮点
+
+- **素材库管理默认收起**。在「01 干员与素材」右上角点击「素材库管理」，即可选择或同步目录、切换下载源、下载热门干员或全部素材。首次使用时仍会显示配置引导。
+- **下载进度独立显示**。点击云端干员卡片时按文件显示进度，批量下载时按模型显示进度。收起管理区后仍可在搜索框上方查看进度或点击「停止下载」。再次下载会跳过已完成的文件。
+
+### 音量与桌面设置
 
 - **分别调整点击音效和互动语音音量**。在「01 干员与素材」拖动两个音量滑块，范围为 0%～100%，初始值均为 65%。选「当前干员」时，只修改其中一路，另一路仍会沿用原设置。点击「试听点击效果」可听到两路组合。设为 0% 可单独静音，点击「恢复跟随默认」可撤销该干员的全部独立设置。
 - **桌面显示与行为参数已移至「02 行为与巡逻」**。缩放、透明度、水平翻转和启动时打开设置的选项集中在这里。
@@ -43,7 +48,7 @@
 
 ## 界面预览
 
-素材管理和工具监测截图保留了旧版侧栏。v1.4.1 中对应的入口是「01 干员与素材」和「03 AI 工具监测」。
+素材管理和工具监测截图保留了旧版侧栏。v1.4.2 中对应的入口是「01 干员与素材」和「03 AI 工具监测」。
 
 ### 桌面干员与 AI 多工具实时状态浮层
 
@@ -170,10 +175,10 @@ ArkMates 在本机只读检查会话和日志，按工具汇总运行状态。
 
 ### 方式一：直接下载安装包（推荐普通用户，无需安装 Node.js）
 
-前往 [GitHub Releases](https://github.com/ShangGuanPeiYin/ArkMates/releases/latest) 选择 Windows x64 构建。以 v1.4.1 为例：
+前往 [GitHub Releases](https://github.com/ShangGuanPeiYin/ArkMates/releases/latest) 选择 Windows x64 构建。以 v1.4.2 为例：
 
-- **安装版** `ArkMates-Setup-1.4.1.exe` 可选择安装目录，并创建桌面和开始菜单快捷方式。
-- **便携版** `ArkMates-1.4.1-win-x64.zip` 解压后直接运行 `ArkMates.exe`。
+- **安装版** `ArkMates-Setup-1.4.2.exe` 可选择安装目录，并创建桌面和开始菜单快捷方式。
+- **便携版** `ArkMates-1.4.2-win-x64.zip` 解压后直接运行 `ArkMates.exe`。
 
 ### 方式二：从源码运行（开发者）
 
@@ -194,7 +199,7 @@ npm start
 仓库和安装包不附带干员模型或游戏音频。首次启动时，在 PRTS 设置终端的「干员与素材」中任选一种方式。
 
 1. **在线获取**。点击「在线获取干员目录（推荐）」。默认使用 jsDelivr，也可切换 GitHub Raw 或自定义镜像。获取索引后，点带「云端」标记的卡片即可下载并部署该模型。也可选「下载热门(5)」或「全部下载」。批量下载会跳过已缓存文件，可查看进度或随时停止。
-2. **复用本地素材**。点击「选择目录」，选择包含 `models_data.json` 的 ArkPets 或 Ark-Models 根目录，无需复制已有模型。后续同步目录或下载模型会写入所选目录。未指定目录时，在线素材默认缓存到 `%APPDATA%\ArkMates\ark-models`。
+2. **复用本地素材**。打开「素材库管理」并点击「选择目录」，选择包含 `models_data.json` 的 ArkPets 或 Ark-Models 根目录，无需复制已有模型。后续同步目录或下载模型会写入所选目录。未指定目录时，在线素材默认缓存到 `%APPDATA%\ArkMates\ark-models`。
 
 支持全量 Ark-Models 素材库。加载时会自动处理图集贴图路径中的 `#`、`?` 等特殊字符，并识别没有扩展名的 Spine JSON 骨骼文件。使用缄默德克萨斯、死芒等干员的相关时装时，无需手动改名。
 
@@ -236,7 +241,7 @@ ArkMates/
 │   │   ├── chatWindow.js           # 独立对话窗、停靠避让、尺寸与置顶
 │   │   ├── chatShortcut.js         # 全局对话热键注册、注销与菜单文案同步
 │   │   ├── assetCatalog.js         # 本地与云端索引、骨骼格式识别与贴图路径处理
-│   │   ├── assetDownloader.js      # 目录同步、按需下载与批量缓存
+│   │   ├── assetDownloader.js      # 目录同步、单个模型的文件进度、取消与批量缓存
 │   │   ├── audioCache.js           # 音频按需缓存、语种回退、通知音解析和路径校验
 │   │   ├── configStore.js          # 默认配置、持久化与旧配置迁移
 │   │   ├── llmClient.js            # OpenAI 兼容 SSE、连接测试与记忆整理
@@ -287,7 +292,7 @@ npm start   # 启动 ArkMates
 | 测试文件 | 覆盖范围 |
 | :--- | :--- |
 | [audioCache.test.js](./tests/audioCache.test.js) | 双源下载与去重、中日配回退、独立音量默认值与裁剪、换装继承、零音量跳过、工具覆盖、本地文件安全、连点取消和合成音降级 |
-| [assets.test.js](./tests/assets.test.js) | 素材索引、特殊字符与无后缀骨骼、镜像选择、单个与批量下载、缓存跳过 |
+| [assets.test.js](./tests/assets.test.js) | 素材索引、特殊字符与无后缀骨骼、镜像选择、单个与批量下载、文件进度、取消重试与缓存跳过 |
 | [monitors.test.js](./tests/monitors.test.js) | 配置持久化、默认值合并及三种 AI 工具的状态识别 |
 | [walk.test.js](./tests/walk.test.js) | 步幅与动画同步、亚像素位置、巡逻边界、拖拽落地、阻尼回升、越界归位与中断 |
 | [walkGuide.test.js](./tests/walkGuide.test.js) | [巡逻标尺](./src/main/walkGuide.js) 的跨屏坐标、四种拖拽、键盘微调、穿透与退出清理 |

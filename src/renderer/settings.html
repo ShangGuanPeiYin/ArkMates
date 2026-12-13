@@ -88,9 +88,13 @@
           <div class="page-head-text">
             <div class="section-code" translate="no">// 01 OPERATOR DEPLOYMENT</div>
             <h1>干员部署与素材管理</h1>
-            <p class="page-desc">右侧选择干员，左侧切换服装。云端素材按需下载。</p>
+            <p class="page-desc">右侧选干员，左侧换装。云端素材按需下载。</p>
           </div>
-          <div class="stat-pill" id="op-count-pill">已加载本地模型</div>
+          <div class="page-head-actions">
+            <div class="stat-pill" id="op-count-pill">已加载本地模型</div>
+            <button type="button" id="btn-toggle-asset-bar" class="btn-ghost btn-sm"
+              aria-expanded="false" aria-controls="asset-bar-drawer">素材库管理</button>
+          </div>
         </header>
 
         <div id="asset-onboarding" class="onboarding-card hidden" role="region" aria-label="首次素材配置引导">
@@ -105,7 +109,7 @@
         </div>
 
         <div class="panel">
-          <div class="asset-bar" aria-label="素材库与下载管理">
+          <div id="asset-bar-drawer" class="asset-bar hidden" role="region" aria-labelledby="btn-toggle-asset-bar">
             <div class="asset-bar-top">
               <div class="asset-path-wrap">
                 <span class="asset-path-label">素材目录</span>
@@ -127,14 +131,15 @@
               </select>
               <input id="cfg-custom-mirror" name="customBaseUrl" class="field-input mirror-custom-input hidden" type="url" autocomplete="off" spellcheck="false" placeholder="https://your-mirror/isHarryh/Ark-Models/main…" />
             </div>
-            <div id="dl-progress-wrap" class="dl-progress-wrap hidden" role="status" aria-live="polite">
-              <div class="dl-progress-head">
-                <span id="dl-progress-text" class="dl-progress-text">正在准备下载…</span>
-                <button type="button" id="btn-dl-cancel" class="btn-ghost btn-sm btn-danger-ghost">停止下载</button>
-              </div>
-              <div class="progress-track">
-                <div id="dl-progress-fill" class="progress-fill"></div>
-              </div>
+          </div>
+
+          <div id="dl-progress-wrap" class="dl-progress-wrap hidden" role="status" aria-live="polite">
+            <div class="dl-progress-head">
+              <span id="dl-progress-text" class="dl-progress-text">正在准备下载…</span>
+              <button type="button" id="btn-dl-cancel" class="btn-ghost btn-sm btn-danger-ghost">停止下载</button>
+            </div>
+            <div class="progress-track">
+              <div id="dl-progress-fill" class="progress-fill"></div>
             </div>
           </div>
 

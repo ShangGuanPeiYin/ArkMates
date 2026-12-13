@@ -15,6 +15,8 @@
   const filterPills = document.querySelectorAll('.filter-pill');
   const opList = document.getElementById('op-list');
 
+  const assetDrawer = document.getElementById('asset-bar-drawer');
+  const btnToggleAssets = document.getElementById('btn-toggle-asset-bar');
   const assetOnboarding = document.getElementById('asset-onboarding');
   const btnOnboardSync = document.getElementById('btn-onboard-sync');
   const btnOnboardFolder = document.getElementById('btn-onboard-folder');
@@ -377,6 +379,12 @@
     });
   });
 
+  btnToggleAssets.addEventListener('click', () => {
+    const expanded = !assetDrawer.classList.toggle('hidden');
+    btnToggleAssets.setAttribute('aria-expanded', String(expanded));
+    btnToggleAssets.classList.toggle('active', expanded);
+  });
+
   async function refreshCatalogMeta() {
     const meta = await window.arkPet.getCatalogMeta();
     const hasIndex = Boolean(meta && meta.hasIndex);
@@ -392,6 +400,7 @@
     }
     btnDlStarter.disabled = !hasIndex || Boolean(meta?.isDownloading);
     btnDlAll.disabled = !hasIndex || Boolean(meta?.isDownloading);
+    if (meta?.downloadProgress) renderDownloadProgress(meta.downloadProgress);
     await loadPreviewOperator(currentCfg.operatorId).catch(err => flashSaved(err.message));
     return meta;
   }
@@ -438,10 +447,6 @@
   async function handleBatchDownload(mode) {
     btnDlStarter.disabled = true;
     btnDlAll.disabled = true;
-    dlProgressWrap.classList.remove('hidden');
-    dlProgressFill.style.width = '0%';
-    dlProgressText.textContent = mode === 'all' ? '正在启动全部干员下载…' : '正在下载热门干员…';
-
     const res = await window.arkPet.downloadBatch(mode);
     if (!res?.ok) {
       flashSaved(`下载失败：${res?.error || '请检查网络或切换下载源'}`);
@@ -462,8 +467,8 @@
   btnDlStarter.addEventListener('click', () => handleBatchDownload('starter'));
   btnDlAll.addEventListener('click', () => handleBatchDownload('all'));
   btnDlCancel.addEventListener('click', async () => {
-    await window.arkPet.cancelDownload();
     dlProgressText.textContent = '正在停止下载…';
+    await window.arkPet.cancelDownload();
   });
 
   cfgMirror.addEventListener('change', async () => {
@@ -488,26 +493,34 @@
     flashSaved('已保存自定义镜像地址');
   });
 
-  window.arkPet.onDownloadProgress((p) => {
+  let progressHideTimer;
+
+  function renderDownloadProgress(p) {
     if (!p) return;
-    if (p.phase === 'downloading') {
-      dlProgressWrap.classList.remove('hidden');
-      const pct = p.total > 0 ? Math.round((p.completed / p.total) * 100) : 0;
-      dlProgressFill.style.width = `${pct}%`;
+    clearTimeout(progressHideTimer);
+    const downloading = p.phase === 'downloading';
+    const pct = p.total ? Math.round(p.completed * 100 / p.total) : 0;
+    dlProgressWrap.classList.remove('hidden');
+    dlProgressFill.style.width = `${pct}%`;
+    btnDlCancel.classList.toggle('hidden', !downloading);
+    btnDlStarter.disabled = btnDlAll.disabled = downloading;
+    if (downloading) {
       const cur = p.currentName ? ` · ${p.currentName}` : '';
-      dlProgressText.textContent = `已处理 ${p.completed} / ${p.total} (${pct}%)${cur}`;
-    } else if (p.phase === 'done' || p.phase === 'cancelled') {
-      const pct = p.total > 0 ? Math.round((p.completed / p.total) * 100) : 100;
-      dlProgressFill.style.width = `${pct}%`;
-      dlProgressText.textContent =
-        p.phase === 'cancelled'
-          ? `已停止（已完成 ${p.completed} / ${p.total}）`
-          : `下载完成：${p.completed} / ${p.total}${p.failed ? `（失败 ${p.failed}）` : ''}`;
-      setTimeout(() => {
-        dlProgressWrap.classList.add('hidden');
-      }, 2800);
+      const unit = p.mode === 'single' ? ' 个文件' : '';
+      dlProgressText.textContent = `已处理 ${p.completed} / ${p.total}${unit} (${pct}%)${cur}`;
+      return;
     }
-  });
+    if (p.phase === 'cancelled') {
+      dlProgressText.textContent = `已停止（已完成 ${p.completed} / ${p.total}）`;
+    } else if (p.phase === 'failed') {
+      dlProgressText.textContent = '下载失败，请检查网络或切换下载源';
+    } else {
+      dlProgressText.textContent = `下载完成：${p.completed} / ${p.total}${p.failed ? `（失败 ${p.failed}）` : ''}`;
+    }
+    progressHideTimer = setTimeout(() => dlProgressWrap.classList.add('hidden'), 2800);
+  }
+
+  window.arkPet.onDownloadProgress(renderDownloadProgress);
 
   let searchVersion = 0;
   const pageSize = 90;

@@ -195,3 +195,30 @@ test('AssetDownloader syncs index, downloads single & batch operators, and skips
     server.close();
   }
 });
+
+test('single downloads report file progress and support cancellation and resume', async t => {
+  const dir = makeTempDir('arkmates-single-');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'models_data.json'), JSON.stringify(MOCK_INDEX));
+  const catalog = new AssetCatalog(dir);
+  const entry = catalog.getEntry('002_amiya');
+  const controller = new AbortController();
+  const events = [];
+  const fetch = t.mock.method(global, 'fetch', async () => new Response('fixture'));
+
+  await assert.rejects(downloadOperatorAssets(entry, dir, {
+    signal: controller.signal,
+    onProgress: p => {
+      events.push(p);
+      if (p.completed === 1) controller.abort();
+    },
+  }), /cancelled|abort/i);
+  assert.deepEqual(events.map(p => p.completed), [0, 1]);
+  assert.ok(events.every(p => p.total === 3 && p.currentName === entry.name));
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(catalog.refreshEntryStatus(entry.id), false);
+
+  await downloadOperatorAssets(entry, dir);
+  assert.equal(fetch.mock.callCount(), 3);
+  assert.equal(catalog.refreshEntryStatus(entry.id), true);
+});
