@@ -2,16 +2,16 @@
   <img src="./assets/icon.png" alt="ArkMates" width="96" height="96" />
   <h1>ArkMates</h1>
   <p><strong>AI 任务完成时，让《明日方舟》干员提醒你。</strong></p>
-  <p>v1.5.0 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.5.1 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.0/ArkMates-Setup-1.5.0.exe">Windows 安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.0/ArkMates-1.5.0-win-x64.zip">Windows 便携版</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.0/ArkMates-1.5.0-linux-amd64.deb">Ubuntu DEB</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.0/ArkMates-1.5.0-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.0/ArkMates-1.5.0-mac-arm64.dmg">macOS arm64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.0/ArkMates-1.5.0-mac-arm64.zip">arm64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.0/ArkMates-1.5.0-mac-x64.dmg">macOS x64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.0/ArkMates-1.5.0-mac-x64.zip">x64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.1/ArkMates-Setup-1.5.1.exe">Windows 安装版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.1/ArkMates-1.5.1-win-x64.zip">Windows 便携版</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.1/ArkMates-1.5.1-linux-amd64.deb">Ubuntu DEB</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.1/ArkMates-1.5.1-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.1/ArkMates-1.5.1-mac-arm64.dmg">macOS arm64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.1/ArkMates-1.5.1-mac-arm64.zip">arm64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.1/ArkMates-1.5.1-mac-x64.dmg">macOS x64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.1/ArkMates-1.5.1-mac-x64.zip">x64 ZIP</a> ·
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
   </p>
 </div>
@@ -30,11 +30,13 @@
    - **Windows x64** 运行 Setup 安装程序，或完整解压便携 ZIP 后启动 `ArkMates.exe`。
    - **Ubuntu x64** 在下载目录执行 `sudo apt install ./ArkMates-*-linux-amd64.deb`，或给 .AppImage 添加执行权限后双击运行。X11 下可用 `sudo apt install xdotool wmctrl` 启用窗口检测与切换，Wayland 下自动停用这两项功能。
    - **macOS** Apple 芯片选 arm64，Intel 选 x64。打开 DMG 或解压 ZIP，将 ArkMates 拖入「应用程序」。应用未签名，首次打开若被拦截，请确认来源可信后在「系统设置 → 隐私与安全性」选择「仍要打开」。窗口检测和切换需要按提示允许辅助功能及自动化权限。
-2. **跟随首次启动新手引导。** 首次打开 PRTS 设置终端会自动弹出 4 步交互式新手引导，可直接在引导内在线同步干员目录（或选择已有本地目录）、了解桌面互动方式、一键试听测试提醒，并按需直达 AI 对话模型配置或一键关闭 AI 对话入口。以后随时可点击左侧边栏底部的「新手引导」重新查看。
+2. **获取干员目录。** 在「01 干员与素材」点击「在线获取干员目录」，或选择已有的本地素材文件夹。
 3. **选择干员。** 在「01 干员与素材」搜索干员，点击带「云端」标记的卡片即可下载并部署。已有 ArkPets 或 Ark-Models 素材时，点击「选择已有本地文件夹」，选中包含 `models_data.json` 的根目录。
 4. **按需配置 AI 对话。** 工具监测、桌面巡逻、点击互动和番茄钟都不需要 API Key。如果想和干员聊天，需在「04 番茄钟与对话」点击「配置模型」，填写你自己的模型 API Key（或连接本地 Ollama）。
 
 关掉设置窗口后，桌宠会继续运行。双击系统托盘图标即可重新打开设置，右键干员或托盘图标可退出应用。
+
+**v1.5.1 更新**　已移除启动时的四步引导和侧边栏入口。第一次点击「04 番茄钟与对话」时会显示 AI 对话指南。关闭时，指南缩向「专注提醒与快捷对话」标题右侧的问号，点击问号即可重看。聊天窗直达模型配置、记忆或档案时不会触发指南。
 
 **v1.5.0 更新**　每次启动时检查 GitHub 最新正式版。发现新版本才弹窗。选择「下次启动提醒」会保留提示，选择「忽略此版本」后，直到有更新的版本才会再次提醒。右键干员或托盘图标选择「检查更新」，随时可以查看已忽略的版本。
 
@@ -42,8 +44,6 @@
 - **Windows 便携版、Ubuntu、macOS 和源码启动** 选择「前往发布页」自行更新。v1.4.6 及更早的安装版需先手动升级一次。
 
 **v1.4.6 更新**　在线素材下载使用系统代理设置，内置下载源支持自动重试和换源。重新下载时会检查缓存，补下空文件、错误页和文件头无效的 PNG。批量下载显示成功、跳过、失败数量及首个错误原因。
-
-**v1.4.5 更新**　新增首次启动 4 步交互式新手引导（含素材库配置、桌面互动速览、提醒实测与 AI 对话模型配置说明），左侧边栏支持随时重看，聊天窗未配置模型时支持一键直达模型配置弹窗。
 
 **v1.4.4 更新**　新增 Ubuntu 与 macOS 安装包，支持 macOS 和 Linux X11 前台窗口检测与切换。
 
@@ -272,8 +272,8 @@ ArkMates/
 │       ├── audioPlayer.js          # 桌宠和试听共用的分通道音量、播放与取消逻辑
 │       ├── renderQuality.js        # 高清超采样、Spine 纹理过滤与显示缩放监听
 │       ├── skinSelection.js        # 服装选择优先级、翻页与按需下载部署
-│       ├── onboarding.js           # 首次启动 4 步交互式新手引导状态与步骤控制
-│       └── settings.*              # PRTS 设置终端、新手引导弹窗、单行服装栏与双端巡逻滑轨
+│       ├── chatGuide.js            # 04 页 AI 对话指南、收起动画与焦点返回
+│       └── settings.*              # PRTS 设置终端、AI 对话指南、单行服装栏与双端巡逻滑轨
 ├── tests/                          # Node.js 单元测试，覆盖范围见下方表格
 ├── package.json                    # 依赖、运行脚本与跨平台打包配置
 └── 启动方舟桌宠.vbs                 # 从源码静默启动
@@ -305,7 +305,7 @@ ArkMates/
 | [llmConnection.test.js](./tests/llmConnection.test.js) | 模拟接口验证模型解析、连接耗时、DeepSeek 禁用思考、缺失密钥、HTTP 错误与超时 |
 | [chatWindow.test.js](./tests/chatWindow.test.js) | 顶部与侧面避让、多屏与窄屏、禁用时阻止打开、尺寸记忆、置顶和巡逻暂停恢复 |
 | [chatShortcut.test.js](./tests/chatShortcut.test.js) | 对话与双击开关持久化、热键注册与注销、快捷键冲突和异常处理 |
-| [onboarding.test.js](./tests/onboarding.test.js) | 首次启动引导默认值、旧配置免打扰迁移、深链避让、实时状态计算与步骤切换 |
+| [chatGuide.test.js](./tests/chatGuide.test.js) | 首次进入、配置持久化、问号重看、收起动画、键盘焦点与减少动态效果 |
 
 </details>
 

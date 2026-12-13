@@ -1167,8 +1167,7 @@ app.whenReady().then(() => {
   monitorManager.startAll();
 
   const needsAssetSetup = !catalog.hasIndex || catalog.getCatalogMeta().downloadedCount === 0;
-  const needsOnboarding = cfg.onboarding?.completed === false;
-  if (!isSmokeTest && (cfg.openSettingsOnStart !== false || needsAssetSetup || needsOnboarding)) {
+  if (!isSmokeTest && (cfg.openSettingsOnStart !== false || needsAssetSetup)) {
     openSettingsWindow();
   }
 

@@ -74,11 +74,6 @@
         </button>
       </nav>
 
-      <button type="button" id="btn-open-onboarding" class="sidebar-guide-btn" aria-haspopup="dialog" aria-controls="onboarding-dialog">
-        <span class="guide-badge" translate="no">GUIDE</span>
-        <span>新手引导</span>
-      </button>
-
       <div class="sidebar-footer" role="status" aria-live="polite">
         <span class="status-led" aria-hidden="true"></span>
         <span id="save-status">设置自动实时生效</span>
@@ -528,7 +523,11 @@
         <header class="page-head">
           <div class="page-head-text">
             <div class="section-code" translate="no">// 04 FOCUS &amp; COMMS</div>
-            <h1>专注提醒与快捷对话</h1>
+            <div class="chat-heading">
+              <h1>专注提醒与快捷对话</h1>
+              <button type="button" id="chat-help" aria-label="查看 AI 对话指南" title="查看 AI 对话指南"
+                aria-haspopup="dialog" aria-controls="chat-guide" aria-expanded="false">?</button>
+            </div>
           </div>
         </header>
 
@@ -828,131 +827,28 @@
     </form>
   </dialog>
 
-  <dialog id="onboarding-dialog" class="onboarding-dialog" aria-labelledby="onboard-title">
-    <div class="onboard-sheet">
-      <header class="onboard-head">
-        <div class="onboard-head-meta">
-          <span class="section-code" translate="no">// PRTS ONBOARDING</span>
-          <span class="onboard-counter" id="onboard-counter" translate="no">01 / 04</span>
+  <dialog id="chat-guide" aria-labelledby="chat-guide-title" aria-describedby="chat-guide-intro">
+    <div class="guide-sheet">
+      <header class="dialog-head">
+        <div>
+          <span class="section-code" translate="no">// 04 AI CHAT</span>
+          <h2 id="chat-guide-title">如何与干员对话？</h2>
         </div>
-        <button type="button" class="icon-control" id="onboard-close" aria-label="跳过并关闭新手引导">
+        <button type="button" id="chat-guide-close" class="icon-control" aria-label="关闭 AI 对话指南" autofocus>
           <svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 3L13 13M3 13L13 3"/></svg>
         </button>
       </header>
-
-      <div class="onboard-stepper" id="onboard-stepper" role="tablist" aria-label="新手引导步骤">
-        <button type="button" class="onboard-step-pill active" role="tab" aria-selected="true" data-onboard-step="0">
-          <span class="step-num" translate="no">01</span><span>干员素材</span>
-        </button>
-        <button type="button" class="onboard-step-pill" role="tab" aria-selected="false" data-onboard-step="1">
-          <span class="step-num" translate="no">02</span><span>桌面互动</span>
-        </button>
-        <button type="button" class="onboard-step-pill" role="tab" aria-selected="false" data-onboard-step="2">
-          <span class="step-num" translate="no">03</span><span>工具提醒</span>
-        </button>
-        <button type="button" class="onboard-step-pill" role="tab" aria-selected="false" data-onboard-step="3">
-          <span class="step-num" translate="no">04</span><span>AI 对话</span>
-        </button>
-      </div>
-
-      <div class="onboard-intro">
-        <h2 id="onboard-title">欢迎登舰：准备干员素材库</h2>
-        <p id="onboard-subtitle" class="onboard-subtitle"></p>
-      </div>
-
-      <div class="onboard-body">
-        <!-- Step 1: Assets -->
-        <section class="onboard-pane active" data-onboard-pane="0">
-          <div class="onboard-status-bar" id="onboard-assets-status" data-state="missing" role="status" aria-live="polite">
-            <span class="onboard-dot" aria-hidden="true"></span>
-            <span id="onboard-assets-text">正在检查本地素材状态…</span>
-          </div>
-          <div class="onboard-callout">
-            <p>ArkMates 本体不包含干员模型文件，你可以直接从云端同步干员目录，再按需一键下载喜欢的干员；如果你电脑里已有 ArkPets / Ark-Models 文件夹，也可以直接导入。</p>
-          </div>
-          <div class="onboard-action-row">
-            <button type="button" id="onboard-act-sync" class="btn-primary">在线获取干员目录（推荐）</button>
-            <button type="button" id="onboard-act-folder" class="btn-ghost">选择已有本地文件夹</button>
-          </div>
-          <div class="onboard-feedback" id="onboard-assets-feedback" role="status" aria-live="polite"></div>
-          <p class="onboard-tip">提示：关闭 PRTS 设置窗口后，干员仍会留在桌面运行。双击系统托盘图标可随时回到设置终端。</p>
-        </section>
-
-        <!-- Step 2: Desktop Interaction -->
-        <section class="onboard-pane" data-onboard-pane="1" hidden>
-          <div class="onboard-grid">
-            <div class="onboard-card">
-              <div class="onboard-card-tag" translate="no">CLICK</div>
-              <strong>单击干员</strong>
-              <p>触发互动动作，并按设置播放基建点击音效与干员专属语音。</p>
-            </div>
-            <div class="onboard-card">
-              <div class="onboard-card-tag" translate="no">DRAG</div>
-              <strong>拖动与巡逻</strong>
-              <p>按住可跨屏拖动；在「02 行为与巡逻」可划定巡逻轨道或锁定桌面位置。</p>
-            </div>
-            <div class="onboard-card">
-              <div class="onboard-card-tag" translate="no">CHAT</div>
-              <strong>双击 / 快捷键对话</strong>
-              <p>双击干员或按 <kbd>Alt + Shift + Space</kbd> 呼出聊天窗，两个入口均可独立关闭。</p>
-            </div>
-            <div class="onboard-card">
-              <div class="onboard-card-tag" translate="no">TRAY</div>
-              <strong>右键与托盘菜单</strong>
-              <p>右键干员或托盘图标可快速启停番茄钟、锁定位置、静音或退出程序。</p>
-            </div>
-          </div>
-          <div class="onboard-action-row">
-            <button type="button" id="onboard-act-behavior" class="btn-ghost">稍后去「02 行为与巡逻」调整 →</button>
-          </div>
-        </section>
-
-        <!-- Step 3: AI Tool Monitors -->
-        <section class="onboard-pane" data-onboard-pane="2" hidden>
-          <div class="onboard-status-bar" data-state="ready">
-            <span class="onboard-dot" aria-hidden="true"></span>
-            <span>工具监测、桌面巡逻、点击互动和番茄钟均无需 API Key，开箱即用。</span>
-          </div>
-          <div class="onboard-callout">
-            <p>当你切到其他窗口工作时，干员头顶会自动显示 <strong>Antigravity</strong>、<strong>OpenAI Codex</strong> 和 <strong>DSH NEXT</strong> 的运行状态。任务完成后会弹出气泡并响铃，<strong>点击气泡即可切回对应工具窗口</strong>。</p>
-          </div>
-          <div class="onboard-action-row">
-            <button type="button" id="onboard-act-test-alert" class="btn-primary">试一试：触发一次提醒效果</button>
-            <button type="button" id="onboard-act-monitors" class="btn-ghost">前往「03 AI 工具监测」调提示音 →</button>
-          </div>
-          <div class="onboard-feedback" id="onboard-monitor-feedback" role="status" aria-live="polite"></div>
-          <p class="onboard-tip">说明：「测试提醒」只验证气泡和声音效果，实际监测会自动读取本机工具日志并在工具位于前台时自动免打扰。</p>
-        </section>
-
-        <!-- Step 4: AI Chat Configuration (Key Highlight) -->
-        <section class="onboard-pane" data-onboard-pane="3" hidden>
-          <div class="onboard-status-bar" id="onboard-ai-status" data-state="needs-setup" role="status" aria-live="polite">
-            <span class="onboard-dot" aria-hidden="true"></span>
-            <span id="onboard-ai-text">尚未配置对话模型（聊天前需填写 API Key 或连接本地 Ollama）</span>
-          </div>
-          <div class="onboard-callout onboard-callout-accent">
-            <strong>为什么 AI 对话需要单独配置？</strong>
-            <p>ArkMates <strong>不内置收费账号</strong>，也不会把你的 Key 上传到作者服务器。想让干员陪你聊天、记住日常或扮演角色，需要填入你自己的模型 API Key（或连接本机免费运行的 Ollama）。</p>
-            <ol class="onboard-steps-list">
-              <li>点击下方 <strong>「立即配置模型」</strong>，选择服务商预设（DeepSeek、通义千问、Gemini、OpenAI 或本地 Ollama）；</li>
-              <li>粘贴你的 API Key（本地 Ollama 可直接填 <code>ollama</code>）；</li>
-              <li>点击 <strong>「测试连接」</strong> 通过后保存，双击干员或按 <kbd>Alt + Shift + Space</kbd> 即可开聊。</li>
-            </ol>
-          </div>
-          <div class="onboard-action-row">
-            <button type="button" id="onboard-act-config-ai" class="btn-primary">立即配置模型 →</button>
-            <button type="button" id="onboard-act-disable-ai" class="btn-ghost">暂不需要，关闭 AI 对话入口</button>
-          </div>
-          <p class="onboard-tip">提示：如果只把 ArkMates 当桌宠和工具提醒，直接关闭或跳过即可；以后随时可在「04 番茄钟与对话」重新开启并配置。</p>
-        </section>
-      </div>
-
-      <footer class="onboard-foot">
-        <button type="button" id="onboard-skip" class="btn-ghost btn-sm">跳过引导</button>
-        <div class="onboard-nav-btns">
-          <button type="button" id="onboard-prev" class="btn-ghost">上一步</button>
-          <button type="button" id="onboard-next" class="btn-primary">下一步</button>
-        </div>
+      <p id="chat-guide-intro">和干员聊天需要连接自己的模型。只用桌宠、番茄钟或工具提醒，可以直接关闭指南。</p>
+      <ol class="chat-steps">
+        <li><strong>选择模型</strong><p>点击右下角的配置按钮，选择 DeepSeek 等云端服务或本机的 Ollama。</p></li>
+        <li><strong>连接并保存</strong><p>填入服务商的 API Key，本地 Ollama 可填 <code>ollama</code>。<br>点击「测试连接」，成功后点「保存配置」。</p></li>
+        <li><strong>打开对话</strong><p>双击干员、按 <kbd>Alt + Shift + Space</kbd> 或从干员右键菜单打开对话窗。</p></li>
+      </ol>
+      <p class="guide-note">云端模型可能按用量收费。API Key 以明文保存在本机，请勿分享配置文件。</p>
+      <footer class="guide-actions">
+        <span id="chat-guide-status" role="status"></span>
+        <button type="button" id="chat-guide-disable" class="btn-ghost">关闭 AI 对话入口</button>
+        <button type="button" id="chat-guide-config" class="btn-primary">立即配置模型</button>
       </footer>
     </div>
   </dialog>
@@ -962,7 +858,7 @@
   <script src="./skinSelection.js"></script>
   <script src="./renderQuality.js"></script>
   <script src="./audioPlayer.js"></script>
-  <script src="./onboarding.js"></script>
+  <script src="./chatGuide.js"></script>
   <script src="./settings.js"></script>
 </body>
 </html>

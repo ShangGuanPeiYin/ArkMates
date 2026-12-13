@@ -45,10 +45,7 @@ const DEFAULT_CONFIG = {
   },
   openSettingsOnStart: true,
   ignoredUpdateVersion: '',
-  onboarding: {
-    completed: false,
-    version: 1,
-  },
+  chatGuideSeen: false,
   monitors: {
     antigravity: true,
     codex: true,
@@ -174,12 +171,8 @@ function normalizeConfig(config) {
     height: size(chat.height, 300, DEFAULT_CONFIG.chatWindow.height),
     alwaysOnTop: chat.alwaysOnTop !== false,
   };
-  const onboarding = {
-    completed: config.onboarding?.completed === true,
-    version: Number.isInteger(config.onboarding?.version) && config.onboarding.version > 0
-      ? config.onboarding.version : DEFAULT_CONFIG.onboarding.version,
-  };
-  return { ...config, ai, chatWindow, onboarding, audio: normalizeAudio(config.audio) };
+  delete config.onboarding;
+  return { ...config, ai, chatWindow, chatGuideSeen: config.chatGuideSeen === true, audio: normalizeAudio(config.audio) };
 }
 
 class ConfigStore {
@@ -198,9 +191,6 @@ class ConfigStore {
         const raw = fs.readFileSync(this.configPath, 'utf8');
         const saved = JSON.parse(raw);
         if (saved.ai?.memoryScope === 'global' && !saved.ai.policyVersion) saved.ai.memoryScope = 'hybrid';
-        if (saved.onboarding === undefined && (saved.arkPetsRoot || saved.ai?.apiKey || saved.ai?.enabled)) {
-          saved.onboarding = { completed: true, version: DEFAULT_CONFIG.onboarding.version };
-        }
         return normalizeConfig(deepMerge(DEFAULT_CONFIG, saved));
       }
     } catch {
