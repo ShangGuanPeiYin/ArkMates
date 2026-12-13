@@ -366,3 +366,24 @@ test('invalid consolidation output fails safely', async () => {
     assert.match(result.error, /JSON/);
   }
 });
+
+test('skin and promotion history migrates chronologically without losing notes or duplicating on reload', t => {
+  const { file, store, append } = fixture(t);
+  const key = id => resolveThreadKey('per-operator', id);
+  assert.equal(key('010_chen_epoque#3'), 'op:010_chen');
+  assert.equal(key('1001_amiya2_casc#1'), 'op:002_amiya');
+  assert.equal(key('1037_amiya3'), 'op:002_amiya');
+  const legacy = 'op:010_chen_epoque#3';
+  append(2, legacy);
+  append(1, 'op:010_chen');
+  append(3, 'op:1001_amiya2_casc#1');
+  store.addFact(legacy, '旧记忆');
+  const migrated = new MemoryStore(file);
+  const chen = migrated.getThread(key('010_chen'));
+  assert.deepEqual(chen.messages.map(m => m.content), ['1', '2']);
+  assert.equal(chen.facts[0].text, '旧记忆');
+  assert.equal(migrated.getThread(key('002_amiya')).messages[0].content, '3');
+  migrated.addFact('op:010_chen', '新记忆');
+  assert.equal(new MemoryStore(file).getThread('op:010_chen').messages.length, 2);
+  assert.ok(!JSON.parse(fs.readFileSync(file)).threads[legacy]);
+});

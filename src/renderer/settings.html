@@ -531,6 +531,25 @@
               <input id="ai-companion-note" name="companionNote" autocomplete="off" class="field-input" maxlength="500" placeholder="工作累了多鼓励我，语气轻松自然…" />
             </div>
           </div>
+          <label class="toggle-row section-gap-top">
+            <span class="toggle-copy">
+              <span class="toggle-title">启用泰拉世界观与干员官方档案</span>
+              <span class="toggle-sub">仅用于干员口吻。首次对话自动同步，当前档案与专属补充会随对话发送给所选模型。</span>
+            </span>
+            <span class="switch">
+              <input id="ai-lore-enabled" type="checkbox" />
+              <span class="slider" aria-hidden="true"></span>
+            </span>
+          </label>
+          <div class="connection-row" id="lore-status-row">
+            <div class="connection-info" role="status">
+              <strong id="lore-summary">正在读取档案…</strong>
+              <span id="lore-detail"></span>
+            </div>
+            <button type="button" class="btn-ghost" id="lore-open" aria-haspopup="dialog" aria-expanded="false" aria-controls="lore-dialog" disabled>查看档案</button>
+            <button type="button" class="btn-primary" id="lore-sync" disabled>同步档案库</button>
+          </div>
+          <div class="connection-feedback" data-state="error" id="lore-error" role="alert"></div>
         </div>
 
         <div class="panel" id="panel-memory">
@@ -541,6 +560,7 @@
               <option value="global">全局跨干员共享</option>
               <option value="per-operator">按干员独立线程</option>
             </select>
+            <span class="toggle-sub">选择按干员独立线程时，同一干员切换服装仍共享记忆。</span>
           </div>
           <label class="toggle-row section-gap-top">
             <span class="toggle-copy">
@@ -588,6 +608,29 @@
       </section>
     </main>
   </div>
+
+  <dialog id="lore-dialog" aria-labelledby="lore-title">
+    <div class="lore-sheet">
+      <header class="dialog-head">
+        <h2 class="panel-title" id="lore-title">干员档案</h2>
+        <button id="lore-close" type="button" class="btn-ghost">关闭</button>
+      </header>
+      <div class="lore-record" role="region" aria-label="档案与台词" tabindex="0" autofocus>
+        <h3>基础信息</h3><p id="lore-basic"></p>
+        <h3>客观履历</h3><p id="lore-resume"></p>
+        <h3>背景故事要点</h3><p id="lore-story"></p>
+        <h3>原版台词参考</h3><div id="lore-lines"></div>
+      </div>
+      <div class="form-field section-gap-top">
+        <label for="lore-note">该干员专属设定补充（可选）</label>
+        <textarea id="lore-note" class="field-input" rows="2" maxlength="500" placeholder="例如，约定每天收工后一起喝杯茶。"></textarea>
+      </div>
+      <div class="connection-row">
+        <span id="lore-feedback" role="alert" class="connection-feedback" data-state="error"></span>
+        <button type="button" class="btn-primary" id="lore-save">保存补充</button>
+      </div>
+    </div>
+  </dialog>
 
   <dialog id="ai-dialog" aria-labelledby="ai-title">
     <form id="ai-form" autocomplete="off" novalidate>

@@ -2,7 +2,7 @@
   <img src="./assets/icon.png" alt="ArkMates Logo" width="104" height="104" />
   <h1>ArkMates</h1>
   <p><strong>让《明日方舟》干员在桌面上帮你看着 AI 任务</strong></p>
-  <p>v1.2.7 · Windows x64 · Electron + PixiJS + Spine</p>
+  <p>v1.2.8 · Windows x64 · Electron + PixiJS + Spine</p>
   <p><a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">下载 Windows 版</a></p>
 </div>
 
@@ -12,18 +12,21 @@
 
 双击干员可以和你配置的模型聊天，也可以从对话窗启动番茄钟。干员平时沿任务栏散步，你可以把它拖到另一块屏幕，或只让它在桌面一角活动。**工具监测、巡逻和专注提醒都无需配置模型或 API Key。**
 
-## v1.2.7 更新亮点
+## v1.2.8 更新亮点
 
-- **服装栏改为单行横排**。服装较多时，将鼠标移到服装栏上滚动滚轮即可横向浏览。点击左右箭头切换时，选中的服装会自动滚入视野。
+- **干员档案与台词**。使用干员口吻时，当前干员会结合泰拉背景、个人经历、原版台词和所穿时装回应。可在「04 番茄钟与对话」查看档案，为每位干员单独补充相处设定。
+- **换装延续记忆**。按干员独立记录时，同一干员的服装和阿米娅的升变形态共享各自的本体线程。异格干员和不同敌方单位仍各自独立。
 
 ## 巡逻与干员选择
+
+- **服装栏改为单行横排**。服装较多时，将鼠标移到服装栏上滚动滚轮即可横向浏览。点击左右箭头切换时，选中的服装会自动滚入视野。
 
 - **桌面实时巡逻标尺**。在「02 行为与巡逻」调节左右边界、高度滑块或选择预设，干员脚下会出现 PRTS 青色标尺。预览时鼠标可穿透，停止操作约 1.6 秒后标尺自动淡出。点击「在桌面调整范围」，可直接拖动左右标桩、平移整段轨道或拉动高度手柄。设置页的双端滑轨会同步更新。
 - **右侧选干员，左侧换服装**。本次验证的素材库中，977 个干员模型合并为 441 张干员卡片。异格干员和各个敌方单位独立显示。左侧预览台可用箭头翻页或直接点选服装，同名款式会标明区别，例如阿米娅的「默认服装」和「默认服装 · 升变」。选择云端服装时只下载该套素材。
 
 ## 界面预览
 
-素材管理和工具监测截图保留了旧版侧栏。v1.2.7 中对应的入口是「01 干员与素材」和「03 AI 工具监测」。
+素材管理和工具监测截图保留了旧版侧栏。v1.2.8 中对应的入口是「01 干员与素材」和「03 AI 工具监测」。
 
 ### 桌面干员与 AI 多工具实时状态浮层
 
@@ -87,7 +90,15 @@ ArkMates 在本机只读检查会话和日志，按工具汇总运行状态。
 - **本地 Ollama** 需先启动本地服务并下载模型。预设使用 `qwen2.5:7b`，可改为已安装的模型名，API Key 可填 `ollama`。
 - **回复风格**可选「明日方舟干员口吻」（默认）或「简洁专业助手」，支持自定义称呼和补充对话设定。
 
+#### 干员人设与档案
+
+「启用泰拉世界观与干员官方档案」默认开启，仅用于「明日方舟干员口吻」。第一次对话自动下载档案与语音文本两张表，最多等 6 秒，超时后继续后台同步。离线时可使用已缓存档案，没有档案时用内置世界观。模型接口本身仍须可用。
+
+在「查看档案」中可阅读履历、故事节选与面向博士的默认台词。保存专属补充后，换装和更新档案都会保留它，清空后保存即可删除。点击「更新档案」可手动刷新。默认使用 jsDelivr，失败时回退 GitHub Raw，选择 GitHub 源时直接使用 Raw。
+
 #### 持久化连续对话与长期记忆
+
+旧服装线程在读取时按消息时间合并，下一次保存时写回本体线程。多个旧线程合并后会重新计算待整理范围，原始消息仍保留。
 
 干员会结合本地时间、上次聊天时间、近期摘要和长期记忆接续对话。
 
@@ -122,10 +133,10 @@ ArkMates 在本机只读检查会话和日志，按工具汇总运行状态。
 
 ### 方式一：直接下载安装包（推荐普通用户，无需安装 Node.js）
 
-前往 [GitHub Releases](https://github.com/ShangGuanPeiYin/ArkMates/releases/latest) 选择 Windows x64 构建。以 v1.2.7 为例：
+前往 [GitHub Releases](https://github.com/ShangGuanPeiYin/ArkMates/releases/latest) 选择 Windows x64 构建。以 v1.2.8 为例：
 
-- **安装版** `ArkMates-Setup-1.2.7.exe` 可选择安装目录，并创建桌面和开始菜单快捷方式。
-- **便携版** `ArkMates-1.2.7-win-x64.zip` 解压后直接运行 `ArkMates.exe`。
+- **安装版** `ArkMates-Setup-1.2.8.exe` 可选择安装目录，并创建桌面和开始菜单快捷方式。
+- **便携版** `ArkMates-1.2.8-win-x64.zip` 解压后直接运行 `ArkMates.exe`。
 
 ### 方式二：从源码运行（开发者）
 
@@ -188,6 +199,7 @@ ArkMates/
 │   │   ├── assetDownloader.js      # 目录同步、按需下载与批量缓存
 │   │   ├── configStore.js          # 默认配置、持久化与旧配置迁移
 │   │   ├── llmClient.js            # OpenAI 兼容对话、连接测试与记忆整理
+│   │   ├── loreStore.js            # 泰拉背景、档案同步、干员映射与专属设定
 │   │   ├── memoryStore.js          # 对话历史、滚动摘要和长期记忆
 │   │   ├── monitors/               # Antigravity、Codex、DSH 监听器及状态管理
 │   │   ├── windowHelper.js         # Windows 前台窗口检测与切换
@@ -198,6 +210,7 @@ ArkMates/
 │       └── settings.*              # PRTS 设置终端、单行服装栏与双端巡逻滑轨
 ├── tests/                          # Node.js 单元测试，覆盖范围见下节
 │   ├── petMouse.test.js            # 指针命中与穿透切换
+│   ├── lore.test.js                # 档案提炼、同步恢复与角色上下文
 │   ├── walkGuide.test.js           # 标尺几何、编辑与拖拽联动
 │   ├── operatorGroups.test.js      # 干员分组、服装检索与切换
 │   └── llmConnection.test.js       # 模型接口连接测试
@@ -223,7 +236,8 @@ npm start   # 启动 ArkMates
 | [walk.test.js](./tests/walk.test.js) | 步幅与动画同步、亚像素位置、巡逻边界、拖拽落地、阻尼回升、越界归位与中断 |
 | [walkGuide.test.js](./tests/walkGuide.test.js) | [巡逻标尺](./src/main/walkGuide.js) 的跨屏坐标、四种拖拽、键盘微调、穿透与退出清理 |
 | [operatorGroups.test.js](./tests/operatorGroups.test.js) | 干员聚合、异格与敌方区分、同名服装消歧、检索及[服装切换](./src/renderer/skinSelection.js)与下载失败保护 |
-| [memory.test.js](./tests/memory.test.js) | 配置迁移、持久化记忆与恢复、按干员隔离历史、摘要整理、DeepSeek 及兼容 LLM 客户端 |
+| [lore.test.js](./tests/lore.test.js) | 干员映射、默认台词过滤、长度预算、下载回退与超时、缓存恢复、专属补充和口吻开关 |
+| [memory.test.js](./tests/memory.test.js) | 配置迁移、持久化记忆与恢复、按干员隔离历史、跨服装线程迁移、摘要整理、DeepSeek 及兼容 LLM 客户端 |
 | [petWindow.test.js](./tests/petWindow.test.js) | 透明窗口生命周期、首次绘制、托盘与重复启动、对话焦点 |
 | [petMouse.test.js](./tests/petMouse.test.js) | [petMouse.js](./src/main/petMouse.js) 的跨屏坐标、缩放、静止指针命中、浮层间隙、拖拽锁定与释放 |
 | [llmConnection.test.js](./tests/llmConnection.test.js) | 模拟接口验证模型解析、连接耗时、DeepSeek 禁用思考、缺失密钥、HTTP 错误与超时 |
@@ -238,12 +252,16 @@ Windows 上的透明无框窗口依赖 [Electron 的失焦重绘修复](https://
 
 ## 隐私与安全
 
+- 精简档案与专属补充以明文存放在 `%APPDATA%\ArkMates\operator-lore.json` 及其 `.bak` 备份中。启用干员档案时，当前干员的档案、台词和专属补充会发送给所选对话模型。简洁专业助手和记忆整理不附加档案。
+
 - AI 工具监听器仅只读扫描本地会话与日志文件，不上传任何代码、对话或隐私数据。
 - 快捷对话的 API Key 和记忆分别以明文保存在本机 `%APPDATA%\ArkMates\` 下的 `config.json` 和 `companion-memory.json`。「测试连接」仅发送简短探活请求，不读取或写入聊天记忆，可能产生少量调用费用。对话和整理记忆会向你配置的模型接口发送相关消息、摘要和记忆，自动整理可能产生额外调用费用。关闭自动整理后仍会保存聊天并在回复中使用已有记忆。
 
 ---
 
 ## 致谢与版权声明
+
+- 感谢 [Kengxxiao/ArknightsGameData](https://github.com/Kengxxiao/ArknightsGameData) 整理游戏数据。安装包不含官方档案或台词原文，应用按需同步到本机。相关文本版权归原权利人所有。
 
 - **特别致谢 [@isHarryh](https://github.com/isHarryh)**：感谢这位同样热爱《明日方舟》的开源社区开发者持续维护 [Ark-Models](https://github.com/isHarryh/Ark-Models) 项目，为社区整理了清晰的 Spine 干员模型索引（`models_data.json`）与素材仓库，让 ArkMates 得以支持在线按需获取与本地目录兼容读取。
 - **版权声明**：《明日方舟》相关角色、世界观与美术素材的版权归 **上海鹰角网络科技有限公司（Hypergryph）** 所有。ArkMates 为非官方开源粉丝工具，仅供学习与个人使用，请勿用于任何商业用途。

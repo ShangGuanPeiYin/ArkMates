@@ -1639,7 +1639,7 @@ select.field-input option {
   line-height: 1.6;
   font-size: 13px;
 }
-#ai-summary::before {
+:is(#ai-summary, #lore-summary)::before {
   content: "";
   position: absolute;
   left: 2px;
@@ -1649,8 +1649,8 @@ select.field-input option {
   border-radius: 50%;
   background: var(--prts-ink-3);
 }
-#ai-summary.configured::before { background: var(--signal-live); }
-#ai-detail {
+:is(#ai-summary, #lore-summary).configured::before { background: var(--signal-live); }
+#ai-detail, #lore-detail {
   display: block;
   color: var(--prts-ink-2);
   font-size: 12px;
@@ -1664,7 +1664,7 @@ select.field-input option {
 #ai-saved-feedback:not(:empty) { margin: 8px 0 0 18px; }
 .connection-feedback[data-state="error"] { color: var(--signal-danger); }
 .connection-feedback[data-state="success"] { color: color-mix(in srgb, var(--signal-live), black 25%); }
-#ai-dialog {
+#ai-dialog, #lore-dialog {
   width: min(620px, 94vw);
   max-height: 92vh;
   margin: auto;
@@ -1676,7 +1676,31 @@ select.field-input option {
   box-shadow: 0 16px 56px rgb(15 23 42 / 18%);
   overscroll-behavior: contain;
 }
-#ai-dialog::backdrop { background: rgb(24 28 34 / 32%); }
+#ai-dialog::backdrop, #lore-dialog::backdrop { background: rgb(24 28 34 / 32%); }
+.lore-sheet {
+  display: flex;
+  flex-direction: column;
+  max-height: 91vh;
+  padding: 18px 22px;
+}
+.lore-record {
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.7;
+  padding: 2px 12px 2px 2px;
+  color: var(--prts-ink-2);
+}
+.lore-record h3 { margin: 0 0 5px; font-size: 13px; color: var(--prts-ink); }
+.lore-record p { margin: 0 0 14px; }
+.lore-record blockquote {
+  padding: 6px 10px;
+  margin: 5px 0;
+  border-left: 2px solid var(--rhodes-cyan);
+  background: var(--rhodes-sidebar);
+}
+#lore-note { height: 58px; resize: none; }
+#lore-feedback { flex: 1; }
 #ai-form { padding: 18px 22px 20px; }
 .dialog-head {
   padding-bottom: 12px;

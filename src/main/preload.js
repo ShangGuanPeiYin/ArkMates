@@ -62,6 +62,14 @@ contextBridge.exposeInMainWorld('arkPet', {
     ipcRenderer.on('settings:memory', handler);
     return () => ipcRenderer.removeListener('settings:memory', handler);
   },
+  getLoreStatus: () => ipcRenderer.invoke('lore:get-status'),
+  syncLore: () => ipcRenderer.invoke('lore:sync'),
+  setLoreNote: (charId, note) => ipcRenderer.invoke('lore:set-custom-note', charId, note),
+  onLoreUpdated: cb => {
+    const handler = (_event, status) => cb(status);
+    ipcRenderer.on('lore:updated', handler);
+    return () => ipcRenderer.removeListener('lore:updated', handler);
+  },
   getMemory: () => ipcRenderer.invoke('memory:get'),
   addMemoryFact: (text, category) => ipcRenderer.invoke('memory:add-fact', { text, category }),
   deleteMemoryFact: (factId) => ipcRenderer.invoke('memory:delete-fact', factId),

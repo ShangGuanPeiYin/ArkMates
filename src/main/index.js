@@ -39,6 +39,8 @@ let petMouse = null;
 let settingsWindow = null;
 let tray = null;
 let configStore = null;
+const { LoreStore } = require('./loreStore');
+let loreStore = null;
 let memoryStore = null;
 const consolidatingThreads = new Set();
 let catalog = null;
@@ -387,6 +389,7 @@ function applyConfigPatch(patch) {
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.webContents.send('config:changed', next);
   }
+  if (prev.operatorId !== next.operatorId || patch.arkPetsRoot) broadcastLore();
   if (prev.operatorId !== next.operatorId || prev.ai.memoryScope !== next.ai.memoryScope) {
     broadcastMemoryUpdate();
   }
@@ -394,7 +397,29 @@ function applyConfigPatch(patch) {
 }
 
 function getActiveThreadKey(cfg = configStore.getAll()) {
-  return resolveThreadKey(cfg.ai.memoryScope, cfg.operatorId);
+  return resolveThreadKey(cfg.ai.memoryScope, cfg.operatorId, catalog.getEntry(cfg.operatorId)?.type);
+}
+
+function loreStatus() {
+  const { operatorId } = configStore.getAll();
+  const entry = catalog.getEntry(operatorId);
+  const { index, updatedAt } = loreStore.data;
+  return {
+    synced: !!updatedAt, operatorCount: Object.keys(index).length, updatedAt,
+    syncing: !!loreStore.syncPromise,
+    currentOperator: { name: entry?.name || operatorId, ...loreStore.getOperatorLore(operatorId, entry?.type) },
+  };
+}
+
+function broadcastLore() {
+  if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.webContents.send('lore:updated', loreStatus());
+}
+
+function syncLore() {
+  if (loreStore.syncPromise) return loreStore.syncPromise;
+  const task = loreStore.sync(configStore.getAll().assetSource?.mirror);
+  broadcastLore();
+  return task.finally(broadcastLore);
 }
 
 function getActiveMemory() {
@@ -804,6 +829,21 @@ function registerIpc() {
     }
   });
 
+  ipcMain.handle('lore:get-status', loreStatus);
+  ipcMain.handle('lore:sync', async () => {
+    try {
+      await syncLore();
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  });
+  ipcMain.handle('lore:set-custom-note', (_event, charId, note) => {
+    if (charId !== loreStatus().currentOperator.charId) throw new Error('当前干员已变更。');
+    loreStore.setCustomNote(charId, note);
+    broadcastLore();
+  });
+
   ipcMain.handle('ai:ask', async (_e, payload) => {
     const cfg = configStore.getAll();
     const prompt = payload?.message?.trim();
@@ -817,8 +857,13 @@ function registerIpc() {
     const operatorName = catalog.getEntry(operatorId)?.name || '阿米娅';
     const user = memoryStore.appendMessage(key, { role: 'user', content: prompt, operatorId, operatorName });
     broadcastMemoryUpdate();
+    const entry = catalog.getEntry(operatorId);
+    const operatorLore = cfg.ai.persona === 'arknights' && cfg.ai.loreEnabled !== false
+      ? await loreStore.prepareLore(operatorId, entry?.type, syncLore) : null;
+    if (!memoryStore.hasMessage(key, user.id)) return;
     const reply = await chatWithPet({
       ...cfg.ai, operatorName, rollingSummary, facts, history: messages,
+      operatorLore, skinLabel: entry?.isDefault ? '' : entry?.skinLabel,
       prompt, lastMessageTimestamp: messages.at(-1)?.timestamp,
     });
     // A reset during the request must not resurrect cleared messages.
@@ -847,6 +892,7 @@ if (!isSmokeTest) {
 
 app.whenReady().then(() => {
   const userDataDir = app.getPath('userData');
+  loreStore = new LoreStore(path.join(userDataDir, 'operator-lore.json'), (url, opts) => net.fetch(url, opts));
   memoryStore = new MemoryStore(path.join(userDataDir, 'companion-memory.json'));
   const cfgPath = path.join(userDataDir, 'config.json');
   const legacyCfgPath = path.join(app.getPath('appData'), 'ark-ai-pet', 'config.json');

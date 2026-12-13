@@ -81,6 +81,7 @@
   const aiNickname = document.getElementById('ai-nickname');
   const aiCompanionNote = document.getElementById('ai-companion-note');
   const aiMemoryScope = document.getElementById('ai-memory-scope');
+  const loreEnabled = document.getElementById('ai-lore-enabled');
   const aiAutoMemory = document.getElementById('ai-auto-memory');
   const btnSaveAi = document.getElementById('btn-save-ai');
 
@@ -1001,6 +1002,7 @@
     if (document.activeElement !== aiNickname) aiNickname.value = ai.userNickname || '博士';
     if (document.activeElement !== aiCompanionNote) aiCompanionNote.value = ai.companionNote || '';
     aiMemoryScope.value = ai.memoryScope || 'global';
+    loreEnabled.checked = ai.loreEnabled !== false;
     aiAutoMemory.checked = ai.autoMemory !== false;
     syncConnection(ai);
   }
@@ -1024,6 +1026,100 @@
   savePreference(aiCompanionNote, 'companionNote', () => aiCompanionNote.value.trim());
   savePreference(aiMemoryScope, 'memoryScope', () => aiMemoryScope.value);
   savePreference(aiAutoMemory, 'autoMemory', () => aiAutoMemory.checked);
+
+  savePreference(loreEnabled, 'loreEnabled', () => loreEnabled.checked);
+
+  const loreDialog = document.getElementById('lore-dialog');
+  const loreOpen = document.getElementById('lore-open');
+  const loreSync = document.getElementById('lore-sync');
+  const loreSave = document.getElementById('lore-save');
+  const loreNote = document.getElementById('lore-note');
+  const loreError = document.getElementById('lore-error');
+  const loreFeedback = document.getElementById('lore-feedback');
+  let currentLore;
+
+  function renderRecord() {
+    document.getElementById('lore-title').textContent = currentLore.name + ' · 干员档案';
+    document.getElementById('lore-basic').textContent = currentLore.basicInfo || '暂无基础信息';
+    document.getElementById('lore-resume').textContent = currentLore.resume || '暂无履历';
+    document.getElementById('lore-story').textContent = currentLore.storySummary || '暂无故事';
+    const lines = document.getElementById('lore-lines');
+    lines.replaceChildren();
+    for (const text of currentLore.voiceLines) {
+      const quote = document.createElement('blockquote');
+      quote.textContent = text;
+      lines.append(quote);
+    }
+    if (!lines.childElementCount) lines.textContent = '暂无台词';
+  }
+
+  function updateLore({ synced, syncing, operatorCount, currentOperator }) {
+    if (loreDialog.open && currentLore.charId !== currentOperator.charId) loreDialog.close();
+    currentLore = currentOperator;
+    const summary = document.getElementById('lore-summary');
+    summary.classList.toggle('configured', synced);
+    summary.textContent = syncing ? '正在同步档案…' : synced ? '已同步 ' + operatorCount + ' 份干员档案' : '尚未同步官方干员档案';
+    const detail = currentLore.hasLore ? '已载入档案与 ' + currentLore.voiceLines.length + ' 条原版台词'
+      : !currentLore.charId ? '该单位仅使用世界观' : synced ? '暂无对应档案' : '可先添加专属设定';
+    document.getElementById('lore-detail').textContent = currentLore.name + ' · ' + detail;
+    loreSync.textContent = syncing ? '同步中…' : synced ? '更新档案' : '同步档案库';
+    loreSync.disabled = syncing;
+    loreOpen.disabled = !currentLore.charId;
+    if (syncing || synced) loreError.textContent = '';
+    if (loreDialog.open) renderRecord();
+  }
+
+  window.arkPet.onLoreUpdated(updateLore);
+  window.arkPet.getLoreStatus().then(updateLore).catch(() => {
+    loreError.textContent = '无法读取档案，请重试同步。';
+    loreSync.disabled = false;
+  });
+  loreSync.addEventListener('click', async () => {
+    loreSync.disabled = true;
+    loreError.textContent = '';
+    try {
+      const result = await window.arkPet.syncLore();
+      if (!result.ok) loreError.textContent = result.error;
+    } catch {
+      loreError.textContent = '档案同步失败，请稍后重试。';
+    } finally {
+      loreSync.disabled = false;
+    }
+  });
+  loreOpen.addEventListener('click', () => {
+    renderRecord();
+    loreNote.value = currentLore.customNote;
+    loreFeedback.textContent = '';
+    loreDialog.showModal();
+    loreDialog.querySelector('.lore-record').scrollTop = 0;
+    loreOpen.setAttribute('aria-expanded', 'true');
+  });
+  document.getElementById('lore-close').addEventListener('click', () => loreDialog.close());
+  loreDialog.addEventListener('click', event => {
+    if (event.target === loreDialog) loreDialog.close();
+  });
+  loreDialog.addEventListener('close', () => {
+    loreOpen.setAttribute('aria-expanded', 'false');
+    if (pendingMemory) {
+      pendingMemory = false;
+      showMemory();
+    } else {
+      loreOpen.focus({ preventScroll: true });
+    }
+  });
+  loreSave.addEventListener('click', async () => {
+    const id = currentLore.charId;
+    loreSave.disabled = true;
+    try {
+      await window.arkPet.setLoreNote(id, loreNote.value);
+      if (currentLore.charId === id) loreDialog.close();
+      flashSaved();
+    } catch {
+      loreFeedback.textContent = '补充保存失败，请检查当前干员或磁盘空间。';
+    } finally {
+      loreSave.disabled = false;
+    }
+  });
 
   function updateDraft() {
     const draft = readDraft();
@@ -1278,7 +1374,7 @@
   }
   window.addEventListener('blur', cancelConfirmation);
   function showMemory() {
-    if (dialog.open) {
+    if (loreDialog.open || dialog.open) {
       // Preserve the modal draft if the pet requests a memory jump mid-edit.
       pendingMemory = true;
       return;

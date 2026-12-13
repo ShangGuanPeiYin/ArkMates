@@ -2,8 +2,10 @@ const fs = require('fs');
 const path = require('path');
 const { randomUUID } = require('crypto');
 
-function resolveThreadKey(memoryScope, operatorId) {
-  return memoryScope === 'per-operator' && operatorId ? 'op:' + operatorId : 'global';
+const { resolveOperatorBaseId } = require('./loreStore');
+
+function resolveThreadKey(memoryScope, operatorId, type) {
+  return memoryScope === 'per-operator' && operatorId ? 'op:' + resolveOperatorBaseId(operatorId, type) : 'global';
 }
 
 function emptyThread() {
@@ -60,7 +62,18 @@ class MemoryStore {
         if (!t.messages.every((m) => typeof m?.id === 'string' && typeof m.content === 'string'
           && ['user', 'assistant'].includes(m.role) && Number.isFinite(m.timestamp))) continue;
         if (!t.facts.every((f) => typeof f?.id === 'string' && typeof f.text === 'string')) continue;
-        this.threads[key] = { ...emptyThread(), ...t };
+        const target = key.startsWith('op:') ? resolveThreadKey('per-operator', key.slice(3)) : key;
+        const previous = this.threads[target];
+        if (!previous) {
+          this.threads[target] = { ...emptyThread(), ...t };
+          continue;
+        }
+        // Legacy skin threads can interleave. A single old cursor could skip pending messages.
+        previous.messages = previous.messages.concat(t.messages).sort((a, b) => a.timestamp - b.timestamp);
+        previous.facts = Array.from(new Map([...previous.facts, ...t.facts].map(f => [f.id, f])).values());
+        previous.rollingSummary = [previous.rollingSummary, t.rollingSummary].filter(Boolean).join('\n');
+        previous.updatedAt = Math.max(previous.updatedAt, t.updatedAt || 0);
+        previous.lastConsolidatedMessageId = previous.lastConsolidatedAt = null;
       }
     } catch (err) {
       if (err.code !== 'ENOENT' && !(err instanceof SyntaxError)) throw err;

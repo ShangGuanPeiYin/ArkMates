@@ -46,6 +46,7 @@ const DEFAULT_CONFIG = {
     apiKey: '',
     model: 'deepseek-flash',
     persona: 'arknights',
+    loreEnabled: true,
     userNickname: '博士',
     companionNote: '',
     memoryScope: 'global',
