@@ -183,6 +183,22 @@
   let previewVersion = 0;
   let deploying = false;
 
+  skinList.addEventListener('wheel', event => {
+    if (event.ctrlKey || !event.deltaY) return;
+    event.preventDefault();
+    const scale = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 26
+      : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? skinList.clientWidth : 1;
+    skinList.scrollLeft += event.deltaY * scale;
+  }, { passive: false });
+
+  function revealSkin(chip) {
+    chip?.scrollIntoView({
+      inline: 'nearest',
+      block: 'nearest',
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+    });
+  }
+
   function renderSkins(group, id) {
     previewGroup = group;
     const skins = group?.skins || [];
@@ -209,7 +225,7 @@
       skinList.append(chip);
     }
     const selected = skinList.querySelector('[aria-pressed="true"]');
-    selected?.scrollIntoView({ block: 'nearest' });
+    revealSkin(selected);
     if (focused) selected?.focus({ preventScroll: true });
   }
 
@@ -218,7 +234,7 @@
       if (deploying || !previewGroup) return;
       const skin = skinSelection.adjacent(previewGroup.skins, loadedPreviewId, delta);
       const chip = skinList.children[previewGroup.skins.indexOf(skin)];
-      chip.scrollIntoView({ block: 'nearest' });
+      revealSkin(chip);
       deploySkin(skin, chip);
     });
   }

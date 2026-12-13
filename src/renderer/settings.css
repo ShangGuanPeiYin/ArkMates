@@ -349,26 +349,28 @@ kbd {
 }
 .skin-head button { width: 28px; height: 24px; font: 19px/1 var(--font-sans); }
 #skin-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-inline: -7px;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
   gap: 4px;
-  max-height: 64px;
   padding: 2px;
-  overflow-y: auto;
+  overflow-x: auto;
+  overflow-y: hidden;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
+#skin-list::-webkit-scrollbar { height: 4px; }
 .skin-chip {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
-  justify-content: center;
-  min-width: 0;
-  height: 28px;
+  white-space: nowrap;
+  height: 26px;
   gap: 3px;
-  padding: 0 4px;
+  padding: 0 6px;
   font: 11px var(--font-sans);
 }
-.skin-chip span, #save-status {
+#save-status {
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;

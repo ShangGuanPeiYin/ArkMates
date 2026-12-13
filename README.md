@@ -2,7 +2,7 @@
   <img src="./assets/icon.png" alt="ArkMates Logo" width="104" height="104" />
   <h1>ArkMates</h1>
   <p><strong>让《明日方舟》干员在桌面上帮你看着 AI 任务</strong></p>
-  <p>v1.2.6 · Windows x64 · Electron + PixiJS + Spine</p>
+  <p>v1.2.7 · Windows x64 · Electron + PixiJS + Spine</p>
   <p><a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">下载 Windows 版</a></p>
 </div>
 
@@ -12,14 +12,18 @@
 
 双击干员可以和你配置的模型聊天，也可以从对话窗启动番茄钟。干员平时沿任务栏散步，你可以把它拖到另一块屏幕，或只让它在桌面一角活动。**工具监测、巡逻和专注提醒都无需配置模型或 API Key。**
 
-## v1.2.6 更新亮点
+## v1.2.7 更新亮点
+
+- **服装栏改为单行横排**。服装较多时，将鼠标移到服装栏上滚动滚轮即可横向浏览。点击左右箭头切换时，选中的服装会自动滚入视野。
+
+## 巡逻与干员选择
 
 - **桌面实时巡逻标尺**。在「02 行为与巡逻」调节左右边界、高度滑块或选择预设，干员脚下会出现 PRTS 青色标尺。预览时鼠标可穿透，停止操作约 1.6 秒后标尺自动淡出。点击「在桌面调整范围」，可直接拖动左右标桩、平移整段轨道或拉动高度手柄。设置页的双端滑轨会同步更新。
 - **右侧选干员，左侧换服装**。本次验证的素材库中，977 个干员模型合并为 441 张干员卡片。异格干员和各个敌方单位独立显示。左侧预览台可用箭头翻页或直接点选服装，同名款式会标明区别，例如阿米娅的「默认服装」和「默认服装 · 升变」。选择云端服装时只下载该套素材。
 
 ## 界面预览
 
-素材管理和工具监测截图保留了旧版侧栏。v1.2.6 中对应的入口是「01 干员与素材」和「03 AI 工具监测」。
+素材管理和工具监测截图保留了旧版侧栏。v1.2.7 中对应的入口是「01 干员与素材」和「03 AI 工具监测」。
 
 ### 桌面干员与 AI 多工具实时状态浮层
 
@@ -118,10 +122,10 @@ ArkMates 在本机只读检查会话和日志，按工具汇总运行状态。
 
 ### 方式一：直接下载安装包（推荐普通用户，无需安装 Node.js）
 
-前往 [GitHub Releases](https://github.com/ShangGuanPeiYin/ArkMates/releases/latest) 选择 Windows x64 构建。以 v1.2.6 为例：
+前往 [GitHub Releases](https://github.com/ShangGuanPeiYin/ArkMates/releases/latest) 选择 Windows x64 构建。以 v1.2.7 为例：
 
-- **安装版** `ArkMates-Setup-1.2.6.exe` 可选择安装目录，并创建桌面和开始菜单快捷方式。
-- **便携版** `ArkMates-1.2.6-win-x64.zip` 解压后直接运行 `ArkMates.exe`。
+- **安装版** `ArkMates-Setup-1.2.7.exe` 可选择安装目录，并创建桌面和开始菜单快捷方式。
+- **便携版** `ArkMates-1.2.7-win-x64.zip` 解压后直接运行 `ArkMates.exe`。
 
 ### 方式二：从源码运行（开发者）
 
@@ -191,7 +195,7 @@ ArkMates/
 │   └── renderer/
 │       ├── pet.*                   # Spine 画布、同层移动、状态胶囊、提醒与对话
 │       ├── skinSelection.js        # 服装选择优先级、翻页与按需下载部署
-│       └── settings.*              # PRTS 设置终端、服装预览与双端巡逻滑轨
+│       └── settings.*              # PRTS 设置终端、单行服装栏与双端巡逻滑轨
 ├── tests/                          # Node.js 单元测试，覆盖范围见下节
 │   ├── petMouse.test.js            # 指针命中与穿透切换
 │   ├── walkGuide.test.js           # 标尺几何、编辑与拖拽联动
