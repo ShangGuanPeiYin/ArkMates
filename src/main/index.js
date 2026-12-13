@@ -299,12 +299,14 @@ function createPetWindow() {
   });
 }
 
-function openSettingsWindow(showMemory = false) {
+function openSettingsWindow(target = false) {
+  const page = target === true ? 'memory' : (['memory', 'lore', 'ai-setup'].includes(target) ? target : '');
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.show();
     settingsWindow.focus();
-    if (showMemory === 'lore') settingsWindow.webContents.send('settings:lore');
-    else if (showMemory) settingsWindow.webContents.send('settings:memory');
+    if (page === 'lore') settingsWindow.webContents.send('settings:lore');
+    else if (page === 'ai-setup') settingsWindow.webContents.send('settings:ai-setup');
+    else if (page === 'memory') settingsWindow.webContents.send('settings:memory');
     return;
   }
 
@@ -327,7 +329,7 @@ function openSettingsWindow(showMemory = false) {
   settingsWindow.webContents.on('did-finish-load', () => walkGuide?.publish());
   settingsWindow.webContents.on('did-start-loading', () => walkGuide?.stop());
   settingsWindow.webContents.on('render-process-gone', () => walkGuide?.stop());
-  settingsWindow.loadFile(path.join(__dirname, '..', 'renderer', 'settings.html'), showMemory ? { hash: showMemory === 'lore' ? 'lore' : 'memory' } : {});
+  settingsWindow.loadFile(path.join(__dirname, '..', 'renderer', 'settings.html'), page ? { hash: page } : {});
   settingsWindow.on('closed', () => {
     settingsWindow = null;
     walkGuide?.stop();
@@ -886,7 +888,10 @@ function registerIpc() {
     }
   });
 
-  ipcMain.on('app:open-settings', (_e, page) => openSettingsWindow(page === 'lore' ? 'lore' : page === 'memory'));
+  ipcMain.on('app:open-settings', (_e, page) => {
+    const target = ['lore', 'memory', 'ai-setup'].includes(page) ? page : false;
+    openSettingsWindow(target);
+  });
 
   ipcMain.handle('tool:focus', (_e, toolId) => focusToolWindow(toolId));
 
@@ -1134,7 +1139,8 @@ app.whenReady().then(() => {
   monitorManager.startAll();
 
   const needsAssetSetup = !catalog.hasIndex || catalog.getCatalogMeta().downloadedCount === 0;
-  if (!isSmokeTest && (cfg.openSettingsOnStart !== false || needsAssetSetup)) {
+  const needsOnboarding = cfg.onboarding?.completed === false;
+  if (!isSmokeTest && (cfg.openSettingsOnStart !== false || needsAssetSetup || needsOnboarding)) {
     openSettingsWindow();
   }
 

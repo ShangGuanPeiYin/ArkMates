@@ -123,6 +123,7 @@ contextBridge.exposeInMainWorld('arkPet', {
 
   testAiConnection: (draft) => ipcRenderer.invoke('ai:test-connection', draft),
   onShowLore: cb => subscribe('settings:lore', cb),
+  onShowAiSetup: cb => subscribe('settings:ai-setup', cb),
   sendMessage: payload => ipcRenderer.invoke('chat:send', payload),
   regenerateLast: payload => ipcRenderer.invoke('chat:regenerate', payload),
   cancelRequest: id => ipcRenderer.invoke('chat:cancel', id),

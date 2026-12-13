@@ -60,7 +60,10 @@
     const op = lore?.currentOperator;
     const role = config?.ai?.persona !== 'concise';
     node(box, 'strong', role ? (op?.name || '干员') + ' · ' + (config?.ai?.userNickname || '博士') + '，想聊点什么？' : '今天需要什么帮助？');
-    if (!ready) button(box, '先去设置终端配置对话模型 →', () => api.openSettings());
+    if (!ready) {
+      node(box, 'small', 'AI 对话需要连接你自己的大模型 API（DeepSeek / 通义千问 / Gemini / OpenAI 或本地 Ollama），不会内置收费账号。');
+      button(box, '立即前往配置对话模型 →', () => api.openSettings('ai-setup'));
+    }
     const topics = role && config?.ai?.loreEnabled !== false && op?.starterPrompts?.length
       ? op.starterPrompts : ['一起规划今天的任务', '帮我整理一个想法', '陪我聊一会儿吧'];
     for (const topic of topics) button(box, topic, () => {

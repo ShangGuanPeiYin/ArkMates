@@ -94,8 +94,10 @@
   const btnSaveAi = document.getElementById('btn-save-ai');
 
   let currentCfg = null;
+  let lastCatalogMeta = null;
   let activeTag = 'ALL';
   let searchTimer = null;
+  let updateOnboardingStatus = () => {};
 
   // Live Spine preview PIXI app
   renderQuality.configurePixiClarity(PIXI);
@@ -393,6 +395,7 @@
 
   async function refreshCatalogMeta() {
     const meta = await window.arkPet.getCatalogMeta();
+    lastCatalogMeta = meta;
     const hasIndex = Boolean(meta && meta.hasIndex);
     assetOnboarding.classList.toggle('hidden', hasIndex);
     assetRootPath.textContent = meta?.root || '未配置（点击在线同步或选择本地目录）';
@@ -408,6 +411,7 @@
     btnDlAll.disabled = !hasIndex || Boolean(meta?.isDownloading);
     if (meta?.downloadProgress) renderDownloadProgress(meta.downloadProgress);
     await loadPreviewOperator(currentCfg.operatorId).catch(err => flashSaved(err.message));
+    updateOnboardingStatus();
     return meta;
   }
 
@@ -1685,7 +1689,181 @@
     if (!activeThread) renderMemory(snapshot);
   }).catch(memoryError);
 
-  window.arkPet.onConfigChanged((cfg) => syncForm(cfg));
+  // Interactive First-Run Onboarding
+  const onboardingDialog = document.getElementById('onboarding-dialog');
+  const btnOpenOnboarding = document.getElementById('btn-open-onboarding');
+  const onboardCounter = document.getElementById('onboard-counter');
+  const onboardTitle = document.getElementById('onboard-title');
+  const onboardSubtitle = document.getElementById('onboard-subtitle');
+  const onboardPills = document.querySelectorAll('.onboard-step-pill');
+  const onboardPanes = document.querySelectorAll('.onboard-pane');
+  const onboardPrev = document.getElementById('onboard-prev');
+  const onboardNext = document.getElementById('onboard-next');
+  const onboardSkip = document.getElementById('onboard-skip');
+  const onboardClose = document.getElementById('onboard-close');
+  const onboardAssetsStatus = document.getElementById('onboard-assets-status');
+  const onboardAssetsText = document.getElementById('onboard-assets-text');
+  const onboardAssetsFeedback = document.getElementById('onboard-assets-feedback');
+  const onboardMonitorFeedback = document.getElementById('onboard-monitor-feedback');
+  const onboardAiStatus = document.getElementById('onboard-ai-status');
+  const onboardAiText = document.getElementById('onboard-ai-text');
+  const onboardActSync = document.getElementById('onboard-act-sync');
+  const onboardActFolder = document.getElementById('onboard-act-folder');
+  const onboardActBehavior = document.getElementById('onboard-act-behavior');
+  const onboardActTestAlert = document.getElementById('onboard-act-test-alert');
+  const onboardActMonitors = document.getElementById('onboard-act-monitors');
+  const onboardActConfigAi = document.getElementById('onboard-act-config-ai');
+  const onboardActDisableAi = document.getElementById('onboard-act-disable-ai');
+
+  const onboardCtrl = window.arkOnboarding.createOnboardingController();
+  const onboardSteps = window.arkOnboarding.ONBOARDING_STEPS;
+  const onboardVersion = window.arkOnboarding.ONBOARDING_VERSION;
+
+  updateOnboardingStatus = function refreshOnboardingStatus() {
+    if (!currentCfg) return;
+    const status = window.arkOnboarding.getOnboardingStatus(currentCfg, lastCatalogMeta);
+    onboardAssetsStatus.dataset.state = status.assets.state;
+    onboardAssetsText.textContent = status.assets.label;
+    onboardAiStatus.dataset.state = status.ai.state;
+    onboardAiText.textContent = status.ai.label;
+  };
+
+  function renderOnboardingStep() {
+    const idx = onboardCtrl.step;
+    const step = onboardSteps[idx];
+    onboardCounter.textContent = `${step.code} / 0${onboardCtrl.total}`;
+    onboardTitle.textContent = step.title;
+    onboardSubtitle.textContent = step.subtitle;
+    onboardPills.forEach((pill, i) => {
+      pill.classList.toggle('active', i === idx);
+      pill.classList.toggle('visited', i < idx);
+      pill.setAttribute('aria-selected', String(i === idx));
+    });
+    onboardPanes.forEach((pane, i) => {
+      const active = i === idx;
+      pane.hidden = !active;
+      pane.classList.toggle('active', active);
+    });
+    onboardPrev.hidden = onboardCtrl.isFirst;
+    onboardNext.textContent = onboardCtrl.isLast ? '完成引导' : '下一步';
+    updateOnboardingStatus();
+  }
+
+  function markOnboardingDone() {
+    if (!currentCfg || currentCfg.onboarding?.completed === true) return Promise.resolve();
+    return window.arkPet.updateConfig({
+      onboarding: { completed: true, version: onboardVersion },
+    }).catch(() => {});
+  }
+
+  function openOnboarding(startStep = 0) {
+    if (advanced.open) advanced.close();
+    if (loreDialog.open) loreDialog.close();
+    if (dialog.open) dialog.close();
+    onboardAssetsFeedback.textContent = '';
+    onboardMonitorFeedback.textContent = '';
+    onboardCtrl.goTo(startStep);
+    renderOnboardingStep();
+    if (!onboardingDialog.open) onboardingDialog.showModal();
+  }
+
+  async function finishOnboarding() {
+    await markOnboardingDone();
+    if (onboardingDialog.open) onboardingDialog.close();
+  }
+
+  async function showAiSetup() {
+    if (onboardingDialog.open) await finishOnboarding();
+    if (advanced.open) advanced.close();
+    if (loreDialog.open) loreDialog.close();
+    document.querySelector('.nav-btn[data-tab="assistant"]').click();
+    if (currentCfg && currentCfg.ai?.chatEnabled === false) {
+      const updated = await window.arkPet.updateConfig({ ai: { chatEnabled: true } });
+      syncForm(updated);
+    }
+    if (!dialog.open && !openModel.disabled) {
+      openModel.click();
+    }
+  }
+
+  btnOpenOnboarding.addEventListener('click', () => openOnboarding(0));
+  onboardPills.forEach((pill) => {
+    pill.addEventListener('click', () => {
+      onboardCtrl.goTo(Number(pill.dataset.onboardStep));
+      renderOnboardingStep();
+    });
+  });
+  onboardPrev.addEventListener('click', () => {
+    onboardCtrl.prev();
+    renderOnboardingStep();
+  });
+  onboardNext.addEventListener('click', () => {
+    if (onboardCtrl.isLast) finishOnboarding();
+    else {
+      onboardCtrl.next();
+      renderOnboardingStep();
+    }
+  });
+  onboardSkip.addEventListener('click', () => finishOnboarding());
+  onboardClose.addEventListener('click', () => finishOnboarding());
+  onboardingDialog.addEventListener('cancel', () => { markOnboardingDone(); });
+  onboardingDialog.addEventListener('click', (event) => {
+    if (event.target === onboardingDialog) finishOnboarding();
+  });
+
+  onboardActSync.addEventListener('click', async () => {
+    onboardAssetsFeedback.textContent = '正在从云端同步干员目录…';
+    await handleSyncIndex(onboardActSync);
+    updateOnboardingStatus();
+    onboardAssetsFeedback.textContent = lastCatalogMeta?.hasIndex
+      ? `目录已同步（共 ${lastCatalogMeta.totalCount} 个模型），关闭引导后在列表中点干员即可部署。`
+      : '目录同步未完成，可稍后在「素材库管理」中切换下载源重试。';
+  });
+
+  onboardActFolder.addEventListener('click', async () => {
+    await handlePickFolder();
+    updateOnboardingStatus();
+    if (lastCatalogMeta?.hasIndex) {
+      onboardAssetsFeedback.textContent = `已加载本地目录（${lastCatalogMeta.downloadedCount} 个本地模型）。`;
+    }
+  });
+
+  onboardActBehavior.addEventListener('click', async () => {
+    await finishOnboarding();
+    document.querySelector('.nav-btn[data-tab="behavior"]').click();
+  });
+
+  onboardActTestAlert.addEventListener('click', async () => {
+    onboardActTestAlert.disabled = true;
+    try {
+      await window.arkPet.testAlert('antigravity');
+      onboardMonitorFeedback.textContent = '已触发测试提醒，请查看桌面干员头顶气泡与提示音效果。';
+    } finally {
+      onboardActTestAlert.disabled = false;
+    }
+  });
+
+  onboardActMonitors.addEventListener('click', async () => {
+    await finishOnboarding();
+    document.querySelector('.nav-btn[data-tab="monitors"]').click();
+  });
+
+  onboardActConfigAi.addEventListener('click', () => showAiSetup());
+
+  onboardActDisableAi.addEventListener('click', async () => {
+    await window.arkPet.updateConfig({
+      ai: { chatEnabled: false },
+      onboarding: { completed: true, version: onboardVersion },
+    });
+    if (onboardingDialog.open) onboardingDialog.close();
+    flashSaved('已关闭 AI 对话入口（随时可在「04 番茄钟与对话」重新开启）');
+  });
+
+  window.arkPet.onShowAiSetup(showAiSetup);
+  window.arkPet.onConfigChanged((cfg) => {
+    syncForm(cfg);
+    updateOnboardingStatus();
+  });
   window.arkPet.onPomodoroTick((st) => updatePomoUI(st));
 
   (async () => {
@@ -1696,5 +1874,10 @@
     await refreshCatalogMeta();
     await renderOperators('');
     updatePomoUI(await window.arkPet.getPomodoroState());
+    if (location.hash === '#ai-setup') {
+      await showAiSetup();
+    } else if (window.arkOnboarding.shouldAutoOpenOnboarding(cfg, location.hash)) {
+      openOnboarding(0);
+    }
   })();
 })();
