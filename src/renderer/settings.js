@@ -718,6 +718,8 @@
   const scope = document.getElementById('click-scope');
   const clickSfx = document.getElementById('click-sfx');
   const clickVoice = document.getElementById('click-voice');
+  const sfxVolume = document.getElementById('click-sfx-volume');
+  const voiceVolume = document.getElementById('click-voice-volume');
   const resetClick = document.getElementById('click-reset');
   const languages = [...document.querySelectorAll('input[name="voice-lang"]')];
   let audioOperator = null;
@@ -728,6 +730,12 @@
     audioPreview.cancelAlert();
     return window.arkPet.updateConfig({ audio }).then(() => flashSaved())
       .catch(err => flashSaved('保存失败：' + err.message));
+  }
+
+  function showClickVolume(input) {
+    const percent = input.value + '%';
+    input.closest('.slider-box').querySelector('output').value = percent;
+    input.setAttribute('aria-valuetext', percent);
   }
 
   function renderClick() {
@@ -743,6 +751,12 @@
     clickSfx.disabled = !global && !previewGroup;
     clickVoice.disabled = !global && (!previewGroup || enemy);
     clickVoice.checked = value.clickVoiceEnabled && !clickVoice.disabled;
+    sfxVolume.disabled = clickSfx.disabled;
+    voiceVolume.disabled = clickVoice.disabled;
+    for (const slider of [sfxVolume, voiceVolume]) {
+      slider.value = Math.round(value[slider.name] * 100);
+      showClickVolume(slider);
+    }
     for (const input of languages) {
       input.checked = input.value === value.voiceLang;
       input.disabled = clickVoice.disabled;
@@ -753,6 +767,7 @@
   function clickValues() {
     return {
       clickSfxEnabled: clickSfx.checked, clickVoiceEnabled: clickVoice.checked,
+      clickSfxVolume: sfxVolume.valueAsNumber / 100, clickVoiceVolume: voiceVolume.valueAsNumber / 100,
       voiceLang: languages.find(input => input.checked).value,
     };
   }
@@ -761,12 +776,20 @@
     audioPreview.cancelClick();
     renderClick();
   });
-  for (const input of [clickSfx, clickVoice, ...languages]) {
-    input.addEventListener('change', () => {
-      const values = clickValues();
-      if (scope.value === 'defaults') saveAudio({ defaults: values });
-      else if (previewGroup) saveAudio({ perOperator: { [previewGroup.baseId]: values } });
-    });
+  function saveClick(patch) {
+    if (scope.value === 'defaults') saveAudio({ defaults: patch });
+    else if (previewGroup) saveAudio({ perOperator: { [previewGroup.baseId]: patch } });
+  }
+
+  // Store only the edited field so the other channel can still inherit changes.
+  clickSfx.addEventListener('change', () => saveClick({ clickSfxEnabled: clickSfx.checked }));
+  clickVoice.addEventListener('change', () => saveClick({ clickVoiceEnabled: clickVoice.checked }));
+  for (const input of languages) {
+    input.addEventListener('change', () => saveClick({ voiceLang: input.value }));
+  }
+  for (const slider of [sfxVolume, voiceVolume]) {
+    slider.addEventListener('input', () => showClickVolume(slider));
+    slider.addEventListener('change', () => saveClick({ [slider.name]: slider.valueAsNumber / 100 }));
   }
   resetClick.addEventListener('click', () => saveAudio({ perOperator: { [previewGroup.baseId]: null } }));
   document.getElementById('click-preview').addEventListener('click', () => {
@@ -774,7 +797,9 @@
     if (previewGroup?.type === 'Enemy') values.clickVoiceEnabled = false;
     audioPreview.cancelAlert();
     audioPreview.click(values);
-    if (!values.clickSfxEnabled && !values.clickVoiceEnabled) flashSaved('当前点击已静音');
+    if ((!values.clickSfxEnabled || !values.clickSfxVolume) && (!values.clickVoiceEnabled || !values.clickVoiceVolume)) {
+      flashSaved('当前点击已静音');
+    }
   });
 
   function addAlertRow(container, tool) {

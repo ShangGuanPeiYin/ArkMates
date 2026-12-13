@@ -2,7 +2,7 @@
   <img src="./assets/icon.png" alt="ArkMates Logo" width="104" height="104" />
   <h1>ArkMates</h1>
   <p><strong>让《明日方舟》干员在桌面上帮你看着 AI 任务</strong></p>
-  <p>v1.4.0 · Windows x64 · Electron + PixiJS + Spine</p>
+  <p>v1.4.1 · Windows x64 · Electron + PixiJS + Spine</p>
   <p><a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">下载 Windows 版</a></p>
 </div>
 
@@ -12,11 +12,16 @@
 
 双击干员可以和你配置的模型聊天，也可以从对话窗启动番茄钟。干员平时沿任务栏散步，你可以把它拖到另一块屏幕，或只让它在桌面一角活动。**工具监测、巡逻和专注提醒都无需配置模型或 API Key。**
 
-## v1.4.0 更新亮点
+## v1.4.1 更新亮点
+
+- **分别调整点击音效和互动语音音量**。在「01 干员与素材」拖动两个音量滑块，范围为 0%～100%，初始值均为 65%。选「当前干员」时，只修改其中一路，另一路仍会沿用原设置。点击「试听点击效果」可听到两路组合。设为 0% 可单独静音，点击「恢复跟随默认」可撤销该干员的全部独立设置。
+- **桌面显示与行为参数已移至「02 行为与巡逻」**。缩放、透明度、水平翻转和启动时打开设置的选项集中在这里。
+
+### 点击互动与提醒
 
 - **为每位干员选择点击效果**。在「01 干员与素材」的「点击音效与互动语音」中，分别开关基建点击音和戳一下语音，选择中配或日配。切换服装会沿用设置，点击「恢复跟随默认」即可重新使用全局设置。缺少中配时自动尝试日配，敌方单位仅播放点击音效。连点会停止上一句，双击打开聊天会取消语音。
 - **区分不同工具的完成提醒**。在「03 AI 工具监测」设置默认通知音并试听。Antigravity、Codex 和 DSH NEXT 都可以跟随默认或单独选择双音节合成音、五种游戏音效、当前干员信赖触摸语音、本地文件或静音。用各卡片的「测试提醒」检查实际效果。番茄钟和喝水提醒使用默认通知音。
-- **本地音频**。支持 MP3、WAV、OGG、M4A 和 FLAC。若文件已移动或无法播放，通知会回退到合成音。关闭「启用通知音」仍可单击干员互动，音量滑块同时控制互动和通知。
+- **本地音频**。支持 MP3、WAV、OGG、M4A 和 FLAC。若文件已移动或无法播放，通知会回退到合成音。关闭「启用通知音」仍可单击干员互动，「03 AI 工具监测」中的通知音量只控制工具与定时提醒。
 
 ### 高清显示
 
@@ -38,7 +43,7 @@
 
 ## 界面预览
 
-素材管理和工具监测截图保留了旧版侧栏。v1.4.0 中对应的入口是「01 干员与素材」和「03 AI 工具监测」。
+素材管理和工具监测截图保留了旧版侧栏。v1.4.1 中对应的入口是「01 干员与素材」和「03 AI 工具监测」。
 
 ### 桌面干员与 AI 多工具实时状态浮层
 
@@ -165,10 +170,10 @@ ArkMates 在本机只读检查会话和日志，按工具汇总运行状态。
 
 ### 方式一：直接下载安装包（推荐普通用户，无需安装 Node.js）
 
-前往 [GitHub Releases](https://github.com/ShangGuanPeiYin/ArkMates/releases/latest) 选择 Windows x64 构建。以 v1.4.0 为例：
+前往 [GitHub Releases](https://github.com/ShangGuanPeiYin/ArkMates/releases/latest) 选择 Windows x64 构建。以 v1.4.1 为例：
 
-- **安装版** `ArkMates-Setup-1.4.0.exe` 可选择安装目录，并创建桌面和开始菜单快捷方式。
-- **便携版** `ArkMates-1.4.0-win-x64.zip` 解压后直接运行 `ArkMates.exe`。
+- **安装版** `ArkMates-Setup-1.4.1.exe` 可选择安装目录，并创建桌面和开始菜单快捷方式。
+- **便携版** `ArkMates-1.4.1-win-x64.zip` 解压后直接运行 `ArkMates.exe`。
 
 ### 方式二：从源码运行（开发者）
 
@@ -247,7 +252,7 @@ ArkMates/
 │   └── renderer/
 │       ├── pet.*                   # Spine 画布、同层移动、状态胶囊与提醒
 │       ├── chat.*                  # 对话消息、标题栏工具和多行输入
-│       ├── audioPlayer.js          # 桌宠和设置页共享的音频播放与取消逻辑
+│       ├── audioPlayer.js          # 桌宠和试听共用的分通道音量、播放与取消逻辑
 │       ├── renderQuality.js        # 高清超采样、Spine 纹理过滤与显示缩放监听
 │       ├── skinSelection.js        # 服装选择优先级、翻页与按需下载部署
 │       └── settings.*              # PRTS 设置终端、单行服装栏与双端巡逻滑轨
@@ -281,7 +286,7 @@ npm start   # 启动 ArkMates
 
 | 测试文件 | 覆盖范围 |
 | :--- | :--- |
-| [audioCache.test.js](./tests/audioCache.test.js) | 双源下载与去重、中日配回退、换装继承、工具覆盖、本地文件安全、连点取消和合成音降级 |
+| [audioCache.test.js](./tests/audioCache.test.js) | 双源下载与去重、中日配回退、独立音量默认值与裁剪、换装继承、零音量跳过、工具覆盖、本地文件安全、连点取消和合成音降级 |
 | [assets.test.js](./tests/assets.test.js) | 素材索引、特殊字符与无后缀骨骼、镜像选择、单个与批量下载、缓存跳过 |
 | [monitors.test.js](./tests/monitors.test.js) | 配置持久化、默认值合并及三种 AI 工具的状态识别 |
 | [walk.test.js](./tests/walk.test.js) | 步幅与动画同步、亚像素位置、巡逻边界、拖拽落地、阻尼回升、越界归位与中断 |

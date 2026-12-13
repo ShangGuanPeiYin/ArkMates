@@ -87,7 +87,7 @@
         <header class="page-head">
           <div class="page-head-text">
             <div class="section-code" translate="no">// 01 OPERATOR DEPLOYMENT</div>
-            <h1>干员部署与桌面外观</h1>
+            <h1>干员部署与素材管理</h1>
             <p class="page-desc">右侧选择干员，左侧切换服装。云端素材按需下载。</p>
           </div>
           <div class="stat-pill" id="op-count-pill">已加载本地模型</div>
@@ -182,6 +182,22 @@
               <span class="switch"><input id="click-voice" type="checkbox" /><span class="slider"></span></span>
             </label>
           </div>
+          <div class="sliders-grid click-volumes">
+            <div class="slider-box">
+              <div class="slider-head">
+                <label for="click-sfx-volume">点击音效音量</label>
+                <output class="value-chip" for="click-sfx-volume">65%</output>
+              </div>
+              <input id="click-sfx-volume" name="clickSfxVolume" class="range-input" type="range" min="0" max="100" value="65" />
+            </div>
+            <div class="slider-box">
+              <div class="slider-head">
+                <label for="click-voice-volume">互动语音音量</label>
+                <output class="value-chip" for="click-voice-volume">65%</output>
+              </div>
+              <input id="click-voice-volume" name="clickVoiceVolume" class="range-input" type="range" min="0" max="100" value="65" />
+            </div>
+          </div>
           <div class="audio-row">
             <span>配音语种</span>
             <div class="audio-lang" role="group" aria-label="配音语种">
@@ -192,50 +208,6 @@
             <button type="button" id="click-preview" class="btn-ghost btn-sm">试听点击效果</button>
           </div>
         </section>
-
-        <div class="panel">
-          <h2 class="panel-title">桌面显示与行为参数</h2>
-          <div class="sliders-grid">
-            <div class="slider-box">
-              <div class="slider-head">
-                <label for="cfg-scale">桌宠缩放比例</label>
-                <span class="value-chip" id="val-scale">75%</span>
-              </div>
-              <input id="cfg-scale" name="scale" class="range-input" type="range" min="40" max="160" value="75" />
-            </div>
-            <div class="slider-box">
-              <div class="slider-head">
-                <label for="cfg-opacity">整体透明度</label>
-                <span class="value-chip" id="val-opacity">100%</span>
-              </div>
-              <input id="cfg-opacity" name="opacity" class="range-input" type="range" min="35" max="100" value="100" />
-            </div>
-          </div>
-
-          <div class="toggle-grid">
-            <label class="toggle-row">
-              <div class="toggle-copy">
-                <div class="toggle-title">水平翻转朝向</div>
-                <div class="toggle-sub">切换干员默认面向左侧或右侧</div>
-              </div>
-              <span class="switch">
-                <input id="cfg-flipx" name="flipX" type="checkbox" />
-                <span class="slider" aria-hidden="true"></span>
-              </span>
-            </label>
-
-            <label class="toggle-row">
-              <div class="toggle-copy">
-                <div class="toggle-title">启动时自动打开设置中心</div>
-                <div class="toggle-sub">关闭后启动仅在桌面显示干员和托盘</div>
-              </div>
-              <span class="switch">
-                <input id="cfg-open-settings" name="openSettingsOnStart" type="checkbox" />
-                <span class="slider" aria-hidden="true"></span>
-              </span>
-            </label>
-          </div>
-        </div>
       </section>
 
       <!-- Tab 2: Behavior & Patrol Track -->
@@ -372,6 +344,50 @@
             </label>
           </div>
         </div>
+
+        <div class="panel">
+          <h2 class="panel-title">桌面显示与行为参数</h2>
+          <div class="sliders-grid">
+            <div class="slider-box">
+              <div class="slider-head">
+                <label for="cfg-scale">桌宠缩放比例</label>
+                <span class="value-chip" id="val-scale">75%</span>
+              </div>
+              <input id="cfg-scale" name="scale" class="range-input" type="range" min="40" max="160" value="75" />
+            </div>
+            <div class="slider-box">
+              <div class="slider-head">
+                <label for="cfg-opacity">整体透明度</label>
+                <span class="value-chip" id="val-opacity">100%</span>
+              </div>
+              <input id="cfg-opacity" name="opacity" class="range-input" type="range" min="35" max="100" value="100" />
+            </div>
+          </div>
+
+          <div class="toggle-grid">
+            <label class="toggle-row">
+              <div class="toggle-copy">
+                <div class="toggle-title">水平翻转朝向</div>
+                <div class="toggle-sub">切换干员默认面向左侧或右侧</div>
+              </div>
+              <span class="switch">
+                <input id="cfg-flipx" name="flipX" type="checkbox" />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+
+            <label class="toggle-row">
+              <div class="toggle-copy">
+                <div class="toggle-title">启动时自动打开设置中心</div>
+                <div class="toggle-sub">关闭后启动仅在桌面显示干员和托盘</div>
+              </div>
+              <span class="switch">
+                <input id="cfg-open-settings" name="openSettingsOnStart" type="checkbox" />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+          </div>
+        </div>
       </section>
 
       <!-- Tab 3: AI Tool Monitors -->
@@ -489,7 +505,7 @@
 
           <div class="slider-box volume-box">
             <div class="slider-head">
-              <label for="cfg-volume">通知与点击音量</label>
+              <label for="cfg-volume">通知音量</label>
               <span class="value-chip" id="val-volume">65%</span>
             </div>
             <input id="cfg-volume" name="soundVolume" class="range-input" type="range" min="10" max="100" value="65" />

@@ -1391,7 +1391,10 @@ select.field-input option {
   color: var(--prts-ink-2);
 }
 
-.click-audio .toggle-grid { margin: 12px 0; }
+.click-audio .toggle-grid { margin: 12px 0 8px; }
+.click-volumes { gap: 10px; }
+.click-volumes .slider-box:has(input:disabled) { opacity: 0.5; }
+.click-volumes input:disabled { cursor: not-allowed; }
 #click-preview, #alert-preview { margin-left: auto; }
 #alert-default { margin-bottom: 14px; }
 #click-scope { max-width: 65%; }

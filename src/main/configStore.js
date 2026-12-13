@@ -7,7 +7,10 @@ const { resolveOperatorBaseId } = require('./loreStore');
 const TOOL_IDS = ['antigravity', 'codex', 'dsh'];
 const DEFAULT_CONFIG = {
   audio: {
-    defaults: { clickSfxEnabled: true, clickVoiceEnabled: true, voiceLang: 'cn' },
+    defaults: {
+      clickSfxEnabled: true, clickVoiceEnabled: true, voiceLang: 'cn',
+      clickSfxVolume: 0.65, clickVoiceVolume: 0.65,
+    },
     perOperator: {},
     alerts: {
       defaultSound: 'default', defaultCustomPath: '',
@@ -108,6 +111,9 @@ function normalizeAudio(audio) {
     const result = { ...fallback };
     for (const key of ['clickSfxEnabled', 'clickVoiceEnabled']) {
       if (typeof value?.[key] === 'boolean') result[key] = value[key];
+    }
+    for (const key of ['clickSfxVolume', 'clickVoiceVolume']) {
+      if (Number.isFinite(value?.[key])) result[key] = Math.max(0, Math.min(1, value[key]));
     }
     if (['cn', 'jp'].includes(value?.voiceLang)) result.voiceLang = value.voiceLang;
     return result;

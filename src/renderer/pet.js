@@ -568,9 +568,9 @@
     if (config && nextCfg.flipX !== config.flipX) {
       walkFacing = null;
     }
-    const audioChanged = opChanged || rootChanged || JSON.stringify(nextCfg.audio) !== JSON.stringify(config?.audio);
-    if (audioChanged) player.cancelClick();
-    if (audioChanged || !nextCfg.soundEnabled) player.cancelAlert();
+    const changed = key => JSON.stringify(nextCfg.audio[key]) !== JSON.stringify(config?.audio?.[key]);
+    if (opChanged || rootChanged || changed('defaults') || changed('perOperator')) player.cancelClick();
+    if (opChanged || rootChanged || !nextCfg.soundEnabled || changed('alerts')) player.cancelAlert();
     config = nextCfg;
     if (opChanged || rootChanged) {
       await loadOperator(config.operatorId, rootChanged);

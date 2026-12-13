@@ -134,12 +134,13 @@ class AudioCache {
 
   async click(audio, { operatorId, previewOverride, channel }, type) {
     const settings = resolveClickSettings(audio, operatorId, type, previewOverride);
+    const { clickSfxVolume, clickVoiceVolume } = settings;
     const [sfx, voiceUrl] = await Promise.all([
-      channel !== 'voice' && settings.clickSfxEnabled ? this.get(CLICK) : null,
-      channel !== 'sfx' && settings.clickVoiceEnabled
+      channel !== 'voice' && settings.clickSfxEnabled && clickSfxVolume > 0 ? this.get(CLICK) : null,
+      channel !== 'sfx' && settings.clickVoiceEnabled && clickVoiceVolume > 0
         ? this.voice(resolveLoreCharId(operatorId, type), settings.voiceLang, 'cn_034') : null,
     ]);
-    return { sfxUrl: sfx === MISSING ? null : sfx, voiceUrl };
+    return { sfxUrl: sfx === MISSING ? null : sfx, voiceUrl, clickSfxVolume, clickVoiceVolume };
   }
 
   async alert(audio, options, type) {

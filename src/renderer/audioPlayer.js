@@ -7,7 +7,7 @@ function createAudioPlayer(api, getConfig, report = () => {}) {
   let context;
   let chimeGain;
 
-  function volume() {
+  function alertVolume() {
     const value = getConfig()?.soundVolume;
     return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0.65;
   }
@@ -32,20 +32,20 @@ function createAudioPlayer(api, getConfig, report = () => {}) {
     stop('alert');
   }
 
-  async function playAudioUrl(url, channel) {
+  async function playAudioUrl(url, channel, volume) {
     stop(channel);
     const audio = new Audio(url);
     playing.set(channel, audio);
-    audio.volume = volume();
+    audio.volume = volume;
     await audio.play();
   }
 
   async function playChime() {
-    if (!volume()) return;
+    if (!alertVolume()) return;
     context ??= new AudioContext();
     const output = context.createGain();
     chimeGain = output;
-    output.gain.value = volume() * 0.25;
+    output.gain.value = alertVolume() * 0.25;
     output.connect(context.destination);
     [659.25, 880].forEach((freq, index) => {
       const osc = context.createOscillator();
@@ -67,14 +67,16 @@ function createAudioPlayer(api, getConfig, report = () => {}) {
     cancelClick();
     const version = clickVersion;
     const operatorId = getConfig()?.operatorId;
-    if (!operatorId || !volume()) return;
+    if (!operatorId) return;
     async function play(channel) {
       try {
         const options = { operatorId, previewOverride, channel };
         const result = await api.resolveClickAudio(options);
         if (version !== clickVersion) return;
         const url = result[channel + 'Url'];
-        if (url) await playAudioUrl(url, channel);
+        const volume = channel === 'sfx' ? result.clickSfxVolume : result.clickVoiceVolume;
+        if (volume === 0) return;
+        if (url) await playAudioUrl(url, channel, volume);
         else if (previewOverride?.[channel === 'sfx' ? 'clickSfxEnabled' : 'clickVoiceEnabled']) {
           report(channel === 'sfx' ? '点击音效暂不可用' : '当前干员语音暂不可用');
         }
@@ -92,12 +94,12 @@ function createAudioPlayer(api, getConfig, report = () => {}) {
     cancelAlert();
     const version = alertVersion;
     const cfg = getConfig();
-    if (!cfg || (!preview && !cfg.soundEnabled) || !volume()) return;
+    if (!cfg || (!preview && !cfg.soundEnabled) || !alertVolume()) return;
     try {
       const result = await api.resolveAlertAudio({ operatorId: cfg.operatorId, toolId });
       if (version !== alertVersion || result.kind === 'none') return;
       if (result.kind === 'url') {
-        await playAudioUrl(result.url, 'alert');
+        await playAudioUrl(result.url, 'alert', alertVolume());
         return;
       }
       if (preview && cfg.audio.alerts.defaultSound !== 'default') report('通知音不可用，已改用合成音');

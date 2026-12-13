@@ -59,7 +59,10 @@ test('only two Chinese 404s trigger Japanese fallback, remembered for subsequent
   });
   const options = { operatorId, channel: 'voice' };
   const result = await cache.click(audio, options);
-  assert.deepEqual(result, { sfxUrl: null, voiceUrl: 'arkpet://audio/cache/voice/char_128_plosis/cn_034.mp3' });
+  assert.deepEqual(result, {
+    sfxUrl: null, voiceUrl: 'arkpet://audio/cache/voice/char_128_plosis/cn_034.mp3',
+    clickSfxVolume: 0.65, clickVoiceVolume: 0.65,
+  });
   assert.deepEqual(await cache.click(audio, options), result);
   assert.equal(calls.length, 3);
   assert.ok(calls.slice(0, 2).every(url => url.endsWith('voice_cn/char_128_plosis/cn_034.mp3')));
@@ -86,12 +89,74 @@ test('legacy sound settings, partial overrides, skin/alternate inheritance and r
   assert.deepEqual(cfg.audio.alerts, audio.alerts);
   assert.deepEqual(Object.keys(cfg.audio.perOperator).sort(), ['002_amiya', operatorId]);
   assert.deepEqual(resolveClickSettings(cfg.audio, '128_plosis_epoque#3'), {
-    clickVoiceEnabled: true, clickSfxEnabled: false, voiceLang: 'jp',
+    clickVoiceEnabled: true, clickSfxEnabled: false, voiceLang: 'jp', clickSfxVolume: 0.65, clickVoiceVolume: 0.65,
   });
   assert.equal(resolveClickSettings(cfg.audio, '1001_amiya2').voiceLang, 'cn');
   assert.equal(resolveClickSettings(cfg.audio, '277_sqrrel').clickSfxEnabled, true);
   store.update({ audio: { perOperator: { [operatorId]: null } } });
   assert.equal(new ConfigStore(file).getAll().audio.perOperator[operatorId], undefined);
+});
+
+test('old click preferences gain 65% defaults independently of notification volume', t => {
+  const file = path.join(fixture(t), 'config.json');
+  fs.writeFileSync(file, JSON.stringify({
+    soundVolume: 0.13, audio: { defaults: { voiceLang: 'jp' }, perOperator: { [operatorId]: { clickSfxEnabled: false } } },
+  }));
+  const cfg = new ConfigStore(file).getAll();
+  assert.equal(cfg.soundVolume, 0.13);
+  assert.deepEqual(resolveClickSettings(cfg.audio, operatorId), {
+    clickSfxEnabled: false, clickVoiceEnabled: true, voiceLang: 'jp',
+    clickSfxVolume: 0.65, clickVoiceVolume: 0.65,
+  });
+});
+
+test('clip finite volumes and reject invalid defaults and overrides', t => {
+  const store = new ConfigStore(path.join(fixture(t), 'config.json'));
+  const cfg = store.update({ audio: {
+    defaults: { clickSfxVolume: -1, clickVoiceVolume: 1.4 },
+    perOperator: { [operatorId]: { clickSfxVolume: 9, clickVoiceVolume: -0.2 } },
+  } });
+  assert.equal(cfg.audio.defaults.clickSfxVolume, 0);
+  assert.equal(cfg.audio.defaults.clickVoiceVolume, 1);
+  assert.deepEqual(cfg.audio.perOperator[operatorId], { clickSfxVolume: 1, clickVoiceVolume: 0 });
+  const invalid = store.update({ audio: {
+    defaults: { clickSfxVolume: '0.7', clickVoiceVolume: NaN },
+    perOperator: { [operatorId]: { clickSfxVolume: null, clickVoiceVolume: Infinity } },
+  } });
+  assert.deepEqual(invalid.audio, audio);
+});
+
+test('single-channel overrides follow a skin, inherit other changes and reset after reload', t => {
+  const file = path.join(fixture(t), 'config.json');
+  const store = new ConfigStore(file);
+  store.update({ soundVolume: 0.22, audio: { perOperator: { [operatorId]: { clickVoiceVolume: 0.87 } } } });
+  store.update({ audio: { defaults: { clickSfxVolume: 0.31, clickVoiceVolume: 0.41 } } });
+  const cfg = new ConfigStore(file).getAll();
+  const skin = resolveClickSettings(cfg.audio, '128_plosis_epoque#3');
+  assert.equal(skin.clickVoiceVolume, 0.87);
+  assert.equal(skin.clickSfxVolume, 0.31);
+  assert.equal(resolveClickSettings(cfg.audio, '277_sqrrel').clickVoiceVolume, 0.41);
+  assert.equal(cfg.soundVolume, 0.22);
+  store.update({ audio: { perOperator: { [operatorId]: null } } });
+  const reset = new ConfigStore(file).getAll();
+  assert.deepEqual(resolveClickSettings(reset.audio, operatorId), cfg.audio.defaults);
+});
+
+test('click resolution returns effective volumes and skips muted preview downloads', async t => {
+  const calls = [];
+  const cache = new AudioCache(fixture(t), async url => { calls.push(url); return mp3(); });
+  const settings = { ...audio, perOperator: { [operatorId]: { clickSfxVolume: 0.4, clickVoiceVolume: 0 } } };
+  const result = await cache.click(settings, { operatorId });
+  assert.equal(result.clickSfxVolume, 0.4);
+  assert.equal(result.clickVoiceVolume, 0);
+  assert.equal(result.voiceUrl, null);
+  assert.equal(calls.length, 1);
+  const previewOverride = { clickSfxVolume: 0, clickVoiceVolume: 0.91 };
+  const preview = await cache.click(settings, { operatorId, previewOverride });
+  assert.equal(preview.sfxUrl, null);
+  assert.ok(preview.voiceUrl);
+  assert.equal(preview.clickVoiceVolume, 0.91);
+  assert.equal(calls.length, 2);
 });
 
 test('preview overrides and enemy clicks never request disabled audio', async t => {
@@ -101,7 +166,9 @@ test('preview overrides and enemy clicks never request disabled audio', async t 
   assert.equal(enemy.voiceUrl, null);
   assert.ok(enemy.sfxUrl);
   const previewOverride = { clickSfxEnabled: false, clickVoiceEnabled: false };
-  assert.deepEqual(await cache.click(audio, { operatorId, previewOverride }), { sfxUrl: null, voiceUrl: null });
+  assert.deepEqual(await cache.click(audio, { operatorId, previewOverride }), {
+    sfxUrl: null, voiceUrl: null, clickSfxVolume: 0.65, clickVoiceVolume: 0.65,
+  });
   assert.equal(calls.length, 1);
 });
 
@@ -158,14 +225,14 @@ test('rapid taps stop previous playback and double-click invalidates a late voic
   let resolveVoice;
   const player = createAudioPlayer({
     resolveClickAudio: ({ channel }) => channel === 'voice'
-      ? new Promise(resolve => { resolveVoice = resolve; }) : { sfxUrl: 'sfx' },
-  }, () => DEFAULT_CONFIG);
+      ? new Promise(resolve => { resolveVoice = resolve; }) : { sfxUrl: 'sfx', clickSfxVolume: 0.12 },
+  }, () => ({ ...DEFAULT_CONFIG, soundVolume: 0 }));
   player.click();
   timers.shift()();
-  resolveVoice({ voiceUrl: 'first' });
+  resolveVoice({ voiceUrl: 'first', clickVoiceVolume: 0.83 });
   await Promise.resolve();
   assert.deepEqual(played.map(a => a.url), ['sfx', 'first']);
-  assert.equal(played[0].volume, 0.65);
+  assert.deepEqual(played.map(a => a.volume), [0.12, 0.83]);
   player.click();
   assert.ok(played.every(a => a.paused));
   timers.shift()();
