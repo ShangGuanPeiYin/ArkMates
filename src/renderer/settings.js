@@ -90,12 +90,14 @@
   let searchTimer = null;
 
   // Live Spine preview PIXI app
+  renderQuality.configurePixiClarity(PIXI);
   const previewApp = new PIXI.Application({
-    width: 204,
-    height: 140,
+    width: previewStage.clientWidth,
+    height: previewStage.clientHeight,
     backgroundAlpha: 0,
     antialias: true,
-    resolution: window.devicePixelRatio || 1,
+    powerPreference: 'high-performance',
+    resolution: renderQuality.computeRenderResolution(window.devicePixelRatio),
     autoDensity: true,
   });
   previewStage.appendChild(previewApp.view);
@@ -104,6 +106,33 @@
   let previewBounds = null;
   let previewAnimMap = { idle: null, move: null, interact: null };
   let loadedPreviewId = null;
+
+  // clientWidth rounds fractional CSS borders at 125%/150%. Measure the
+  // content box and align both edges before doubling the backing pixels.
+  let previewSize = previewApp.screen.clone();
+  function resizePreview() {
+    const dpr = window.devicePixelRatio;
+    const width = renderQuality.snapToPhysicalPixel(previewSize.width, dpr);
+    const height = renderQuality.snapToPhysicalPixel(previewSize.height, dpr);
+    const renderer = previewApp.renderer;
+    const resolution = renderQuality.computeRenderResolution(dpr);
+    if (!width || !height) return;
+    if (renderer.resolution === resolution && renderer.width === Math.round(width * resolution)
+        && renderer.height === Math.round(height * resolution)) return;
+    renderer.resolution = resolution;
+    renderer.resize(width, height);
+    applyPreviewStyle();
+  }
+  const previewObserver = new ResizeObserver(([entry]) => {
+    previewSize = entry.contentRect;
+    resizePreview();
+  });
+  previewObserver.observe(previewStage);
+  const stopWatchingDpr = renderQuality.watchDisplayDpr(resizePreview);
+  window.addEventListener('pagehide', () => {
+    previewObserver.disconnect();
+    stopWatchingDpr();
+  }, { once: true });
 
   const sidebarFooter = saveStatus.closest('.sidebar-footer');
   let saveTimer = null;
@@ -293,6 +322,7 @@
     loadedPreviewId = id;
     if (!assets) return;
     if (!resource?.spineData) throw new Error('无法读取服装预览，请检查本地素材');
+    renderQuality.applySpineTextureClarity(resource, PIXI);
     previewSpine = new PIXI.spine.Spine(resource.spineData);
     previewAnimMap = resolveAnimations(previewSpine);
     previewApp.stage.addChild(previewSpine);

@@ -2,7 +2,7 @@
   <img src="./assets/icon.png" alt="ArkMates Logo" width="104" height="104" />
   <h1>ArkMates</h1>
   <p><strong>让《明日方舟》干员在桌面上帮你看着 AI 任务</strong></p>
-  <p>v1.3.0 · Windows x64 · Electron + PixiJS + Spine</p>
+  <p>v1.3.1 · Windows x64 · Electron + PixiJS + Spine</p>
   <p><a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">下载 Windows 版</a></p>
 </div>
 
@@ -12,7 +12,12 @@
 
 双击干员可以和你配置的模型聊天，也可以从对话窗启动番茄钟。干员平时沿任务栏散步，你可以把它拖到另一块屏幕，或只让它在桌面一角活动。**工具监测、巡逻和专注提醒都无需配置模型或 API Key。**
 
-## v1.3.0 更新亮点
+## v1.3.1 更新亮点
+
+- **桌宠与预览台同步高清渲染**。在 100%～200% 显示缩放下，画布按屏幕物理像素的两倍宽高进行超采样，渲染分辨率上限为 CSS 尺寸的 4 倍。设置页画布随预览框调整大小。
+- **缩小后减少锯齿和细节闪烁**。WebGL 2 下为非 2 次幂贴图启用 Mipmap 与三线性过滤，支持时使用最高 4× 各向异性过滤。跨屏时自动适配显示缩放，停稳后对齐物理像素，行走时保留亚像素平移。
+
+### 干员智能陪伴对话
 
 - **干员有自己的经历和说话方式**。完整档案、分场景台词和动态泰拉世界书帮助干员回应你的话题。点击对话窗里的干员名即可查看档案。
 - **回复边生成边显示**。随时切换篇幅、停止生成、复制消息或重新生成上一条回复。
@@ -27,7 +32,7 @@
 
 ## 界面预览
 
-素材管理和工具监测截图保留了旧版侧栏。v1.3.0 中对应的入口是「01 干员与素材」和「03 AI 工具监测」。
+素材管理和工具监测截图保留了旧版侧栏。v1.3.1 中对应的入口是「01 干员与素材」和「03 AI 工具监测」。
 
 ### 桌面干员与 AI 多工具实时状态浮层
 
@@ -154,10 +159,10 @@ ArkMates 在本机只读检查会话和日志，按工具汇总运行状态。
 
 ### 方式一：直接下载安装包（推荐普通用户，无需安装 Node.js）
 
-前往 [GitHub Releases](https://github.com/ShangGuanPeiYin/ArkMates/releases/latest) 选择 Windows x64 构建。以 v1.3.0 为例：
+前往 [GitHub Releases](https://github.com/ShangGuanPeiYin/ArkMates/releases/latest) 选择 Windows x64 构建。以 v1.3.1 为例：
 
-- **安装版** `ArkMates-Setup-1.3.0.exe` 可选择安装目录，并创建桌面和开始菜单快捷方式。
-- **便携版** `ArkMates-1.3.0-win-x64.zip` 解压后直接运行 `ArkMates.exe`。
+- **安装版** `ArkMates-Setup-1.3.1.exe` 可选择安装目录，并创建桌面和开始菜单快捷方式。
+- **便携版** `ArkMates-1.3.1-win-x64.zip` 解压后直接运行 `ArkMates.exe`。
 
 ### 方式二：从源码运行（开发者）
 
@@ -235,6 +240,7 @@ ArkMates/
 │   └── renderer/
 │       ├── pet.*                   # Spine 画布、同层移动、状态胶囊与提醒
 │       ├── chat.*                  # 对话消息、标题栏工具和多行输入
+│       ├── renderQuality.js        # 高清超采样、Spine 纹理过滤与显示缩放监听
 │       ├── skinSelection.js        # 服装选择优先级、翻页与按需下载部署
 │       └── settings.*              # PRTS 设置终端、单行服装栏与双端巡逻滑轨
 ├── tests/                          # Node.js 单元测试，覆盖范围见下节
@@ -246,6 +252,7 @@ ArkMates/
 │   ├── streaming.test.js           # 流式协议、取消、重生成与会话隔离
 │   ├── memory.test.js              # 分层记忆与多会话迁移
 │   ├── walkGuide.test.js           # 标尺几何、编辑与拖拽联动
+│   ├── renderQuality.test.js       # 渲染分辨率、像素对齐与纹理质量
 │   ├── operatorGroups.test.js      # 干员分组、服装检索与切换
 │   └── llmConnection.test.js       # 模型接口连接测试
 ├── package.json                    # 依赖、运行脚本与 Windows 打包配置
@@ -269,6 +276,7 @@ npm start   # 启动 ArkMates
 | [monitors.test.js](./tests/monitors.test.js) | 配置持久化、默认值合并及三种 AI 工具的状态识别 |
 | [walk.test.js](./tests/walk.test.js) | 步幅与动画同步、亚像素位置、巡逻边界、拖拽落地、阻尼回升、越界归位与中断 |
 | [walkGuide.test.js](./tests/walkGuide.test.js) | [巡逻标尺](./src/main/walkGuide.js) 的跨屏坐标、四种拖拽、键盘微调、穿透与退出清理 |
+| [renderQuality.test.js](./tests/renderQuality.test.js) | [高清渲染](./src/renderer/renderQuality.js) 的分辨率边界、物理像素吸附、图集过滤及跨屏监听清理 |
 | [operatorGroups.test.js](./tests/operatorGroups.test.js) | 干员聚合、异格与敌方区分、同名服装消歧、检索及[服装切换](./src/renderer/skinSelection.js)与下载失败保护 |
 | [lore.test.js](./tests/lore.test.js) | 干员映射、完整档案、分类台词、旧版静默升级、超时与离线恢复 |
 | [worldbook.test.js](./tests/worldbook.test.js) | 词条匹配优先级、上限与泛词排除 |

@@ -13,12 +13,14 @@
   const alertDetail = document.getElementById('alert-detail');
   const alertClose = document.getElementById('alert-close');
 
+  renderQuality.configurePixiClarity(PIXI);
   const app = new PIXI.Application({
     width: ACTOR_W,
     height: ACTOR_H,
     backgroundAlpha: 0,
     antialias: true,
-    resolution: window.devicePixelRatio || 1,
+    powerPreference: 'high-performance',
+    resolution: renderQuality.computeRenderResolution(window.devicePixelRatio),
     autoDensity: true,
   });
   stageWrap.appendChild(app.view);
@@ -53,6 +55,13 @@
   let lastGlideFrameAt = performance.now();
   let glideRafId = null;
 
+  const stopWatchingDpr = renderQuality.watchDisplayDpr(dpr => {
+    app.renderer.resolution = renderQuality.computeRenderResolution(dpr);
+    app.renderer.resize(ACTOR_W, ACTOR_H);
+    applyActorTransform(glideRafId === null && !isDragging);
+  });
+  window.addEventListener('pagehide', stopWatchingDpr, { once: true });
+
   function clampNum(v, min, max) {
     return Math.max(min, Math.min(max, v));
   }
@@ -71,9 +80,12 @@
     }
   }
 
-  function applyActorTransform() {
+  function applyActorTransform(settled = false) {
     if (!petActor) return;
-    petActor.style.transform = `translate3d(${renderActorX.toFixed(2)}px, 0px, 0px)`;
+    // Snap only the displayed position. Keep the glide integrator subpixel-accurate.
+    const x = settled ? renderQuality.snapToPhysicalPixel(renderActorX, window.devicePixelRatio)
+      : renderActorX.toFixed(2);
+    petActor.style.transform = `translate3d(${x}px, 0px, 0px)`;
     updateOverlayEdgeClamp();
   }
 
@@ -99,7 +111,7 @@
       const diff = targetActorX - renderActorX;
       if (Math.abs(diff) <= 0.15) {
         renderActorX = targetActorX;
-        applyActorTransform();
+        applyActorTransform(true);
         return;
       }
       renderActorX += diff * (1 - Math.exp(-18 * dtSec));
@@ -126,7 +138,7 @@
         glideRafId = null;
       }
       renderActorX = pos.actorX;
-      applyActorTransform();
+      applyActorTransform(!isDragging && Math.abs(targetActorVx) <= 0.01);
       return;
     }
 
@@ -264,6 +276,7 @@
       if (!resource || !resource.spineData) {
         throw new Error('SpineData empty');
       }
+      renderQuality.applySpineTextureClarity(resource, PIXI);
 
       if (spineObj) {
         app.stage.removeChild(spineObj);
@@ -502,6 +515,7 @@
   window.addEventListener('mouseup', (e) => {
     if (!isDragging) return;
     isDragging = false;
+    if (dragMoved && glideRafId === null) applyActorTransform(true);
     publishHitRegions();
     if (dragMoved) {
       // Release the drag pause and start recovery atomically in the main process.
@@ -558,6 +572,7 @@
   // Subscribe to main-process events
   window.arkPet.onActorPos(syncActorPos);
   window.arkPet.onPetLanded(({ impactSpeed }) => {
+    if (!isDragging && glideRafId === null) applyActorTransform(true);
     if (!isDragging && impactSpeed >= 180 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       stageWrap.classList.add('pet-land');
     }

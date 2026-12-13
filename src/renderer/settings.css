@@ -219,9 +219,7 @@ kbd {
 }
 
 .preview-stage canvas {
-  width: 100% !important;
-  height: 100% !important;
-  object-fit: contain;
+  image-rendering: auto;
   display: block;
 }
 
