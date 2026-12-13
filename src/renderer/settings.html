@@ -24,7 +24,17 @@
       </div>
 
       <!-- Live Operator Dossier Preview Stage -->
+      <section class="squad" aria-label="已部署队列">
+        <div class="squad-head"><strong><small>SQUAD</small> 已部署 <span id="pet-count"></span></strong>
+          <button id="pet-add" class="btn-primary btn-sm">+ 添加桌宠</button>
+        </div>
+        <div id="pet-list"></div>
+      </section>
+
       <section class="preview-card" aria-label="当前部署干员预览">
+        <div class="slot-head"><span id="pet-slot"></span>
+          <input id="pet-name" maxlength="32" aria-label="桌宠备注名" placeholder="添加备注名" />
+        </div>
         <div class="preview-top">
           <span class="preview-badge" id="preview-rarity">★★★★★★</span>
           <span class="preview-skin" id="preview-skin">默认服装</span>
@@ -87,13 +97,13 @@
         <header class="page-head">
           <div class="page-head-text">
             <div class="section-code" translate="no">// 01 OPERATOR DEPLOYMENT</div>
-            <h1>干员部署与素材管理</h1>
+            <h1>干员部署与素材管理 <span class="scope pet-scope"></span></h1>
             <p class="page-desc">右侧选干员，左侧换装。云端素材按需下载。</p>
           </div>
           <div class="page-head-actions">
             <div class="stat-pill" id="op-count-pill">已加载本地模型</div>
             <button type="button" id="btn-toggle-asset-bar" class="btn-ghost btn-sm"
-              aria-expanded="false" aria-controls="asset-bar-drawer">素材库管理</button>
+              aria-expanded="false" aria-controls="asset-bar-drawer">素材库管理 · 全局共享</button>
           </div>
         </header>
 
@@ -168,10 +178,10 @@
         </div>
 
         <section class="panel click-audio" aria-labelledby="click-title">
-          <h2 class="panel-title" id="click-title">点击音效与互动语音</h2>
+          <h2 class="panel-title" id="click-title">点击音效与互动语音 <span class="scope pet-scope"></span></h2>
           <div class="audio-row">
             <select id="click-scope" class="mirror-select" aria-label="点击设置范围">
-              <option value="current">当前干员</option>
+              <option value="current">当前桌宠</option>
               <option value="defaults">全局默认</option>
             </select>
             <span id="click-state" class="toggle-sub"></span>
@@ -302,7 +312,7 @@
         </div>
 
         <div class="panel">
-          <h2 class="panel-title">行走与位置策略</h2>
+          <h2 class="panel-title">行走与位置策略 <span class="scope pet-scope"></span></h2>
           <div class="toggle-grid">
             <label class="toggle-row">
               <div class="toggle-copy">
@@ -351,7 +361,7 @@
         </div>
 
         <div class="panel">
-          <h2 class="panel-title">桌面显示与行为参数</h2>
+          <h2 class="panel-title">桌面显示与行为参数 <span class="scope pet-scope"></span></h2>
           <div class="sliders-grid">
             <div class="slider-box">
               <div class="slider-head">
@@ -383,7 +393,7 @@
 
             <label class="toggle-row">
               <div class="toggle-copy">
-                <div class="toggle-title">启动时自动打开设置中心</div>
+                <div class="toggle-title">启动时自动打开设置中心 <span class="scope shared">全局共享</span></div>
                 <div class="toggle-sub">关闭后启动仅在桌面显示干员和托盘</div>
               </div>
               <span class="switch">
@@ -405,6 +415,11 @@
           </div>
         </header>
 
+        <div class="pet-options"><span class="scope pet-scope"></span>
+          <label><input type="checkbox" id="pet-alerts"> 接收监测通知</label>
+          <label><input type="checkbox" id="pet-working"> 响应工作动画</label>
+        </div>
+        <span class="scope shared">全局共享</span>
         <div class="monitor-cards">
           <div class="monitor-card">
             <div class="monitor-left">
@@ -459,7 +474,7 @@
         </div>
 
         <div class="panel">
-          <h2 class="panel-title">声音与免打扰策略</h2>
+          <h2 class="panel-title">声音与免打扰策略 <span class="scope shared">全局共享</span></h2>
           <template id="alert-template">
             <div class="audio-row alert-choice">
               <label>通知音</label>
@@ -532,7 +547,7 @@
         </header>
 
         <div class="panel">
-          <h2 class="panel-title">专注提醒</h2>
+          <h2 class="panel-title">专注提醒 <span class="scope shared">全局共享</span></h2>
           <div class="pomo-row">
             <div class="pomo-field">
               <label for="cfg-pomo-min">专注时长</label>
@@ -561,6 +576,9 @@
           </div>
         </div>
 
+        <div class="pet-options"><span class="scope pet-scope"></span>
+          <label><input type="checkbox" id="pet-reminders"> 接收番茄钟与喝水提醒</label>
+        </div>
         <div class="panel chat-panel">
           <h2 class="panel-title">
             <label class="chat-master">
@@ -582,7 +600,7 @@
               </label>
               <label class="toggle-row">
                 <span class="toggle-copy">
-                  <span class="toggle-title">启用全局快捷热键</span>
+                  <span class="toggle-title">启用全局快捷热键 <span class="scope shared">全局共享</span></span>
                   <span class="toggle-sub" id="ai-shortcut-hint" translate="no">Alt + Shift + Space</span>
                 </span>
                 <span class="switch">
@@ -592,7 +610,7 @@
               </label>
             </div>
             <div class="connection-row">
-              <div class="connection-info">
+              <div class="connection-info"><span class="scope shared">全局共享</span>
                 <strong id="ai-summary">尚未配置对话模型</strong>
                 <span id="ai-detail">点击配置后即可与桌面干员聊天</span>
               </div>
@@ -606,12 +624,12 @@
         <div id="chat-options" class="hidden">
           <details class="panel chat-drawer" id="panel-persona">
             <summary>
-              <span class="panel-title">干员人设与档案</span>
+              <span class="panel-title">干员人设与档案 <span class="scope pet-scope"></span></span>
               <span class="drawer-note" id="persona-note"></span>
             </summary>
             <div class="form-grid">
               <div class="form-field">
-                <label for="ai-persona">干员回复风格</label>
+                <label for="ai-persona">干员回复风格 <span class="scope shared">全局共享</span></label>
                 <select id="ai-persona" name="persona" class="field-input">
                   <option value="arknights">明日方舟干员口吻</option>
                   <option value="concise">简洁专业助手</option>
@@ -658,7 +676,7 @@
 
           <details class="panel chat-drawer" id="panel-memory">
             <summary id="memory-title">
-              <span class="panel-title">对话记录与长期记忆</span>
+              <span class="panel-title">对话记录与长期记忆 <span class="scope pet-scope"></span></span>
               <span class="drawer-note" id="memory-note"></span>
             </summary>
             <div class="form-field">
@@ -725,7 +743,7 @@
   <dialog id="advanced" aria-labelledby="advanced-title">
     <div class="lore-sheet">
       <header class="dialog-head">
-        <h2 id="advanced-title" class="panel-title">高级对话与感知设置</h2>
+        <h2 id="advanced-title" class="panel-title">高级对话与感知设置 <span class="scope shared">全局共享</span></h2>
         <button class="btn-ghost" id="advanced-close" autofocus>完成</button>
       </header>
       <div class="form-grid">
@@ -781,7 +799,7 @@
   <dialog id="ai-dialog" aria-labelledby="ai-title">
     <form id="ai-form" autocomplete="off" novalidate>
       <header class="dialog-head">
-        <h2 class="panel-title" id="ai-title">模型接口配置</h2>
+        <h2 class="panel-title" id="ai-title">模型接口配置 <span class="scope shared">全局共享</span></h2>
         <span class="muted" id="ai-dirty" role="status" aria-live="polite"></span>
         <button type="button" class="icon-control" id="ai-close" aria-label="关闭模型接口配置">
           <svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 3L13 13M3 13L13 3"/></svg>

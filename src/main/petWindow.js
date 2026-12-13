@@ -8,7 +8,7 @@ function showPetWindow(win) {
   win.showInactive();
 }
 
-function createPetBandWindow(BrowserWindow, bounds) {
+function createPetBandWindow(BrowserWindow, bounds, visible = () => true) {
   // Electron #47946 / #47957. Let Chromium own the translucent HWND throughout
   // its lifetime. Even backgroundMaterial: 'none' can reset the glass margins.
   const win = new BrowserWindow({
@@ -42,7 +42,7 @@ function createPetBandWindow(BrowserWindow, bounds) {
   win.once('ready-to-show', () => {
     if (win.isDestroyed()) return;
     readyWindows.add(win);
-    showPetWindow(win);
+    if (visible()) showPetWindow(win);
     // The chat shortcut may have arrived while the first frame was pending.
     if (win.isFocusable()) win.focus();
   });

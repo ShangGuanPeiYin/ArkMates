@@ -279,9 +279,9 @@
     });
   }
 
-  async function deploySkin(skin, button) {
+  async function deploySkin(skin, button, create = false) {
     if (deploying || skin.unavailable) return;
-    if (skin.downloaded && skin.id === currentCfg.operatorId && skin.id === loadedPreviewId && previewSpine) return;
+    if (!create && skin.downloaded && skin.id === currentCfg.operatorId && skin.id === loadedPreviewId && previewSpine) return;
     deploying = true;
     const status = button.querySelector('small, .op-cloud-tag, .op-deployed-tag, .op-skin');
     const text = status?.textContent;
@@ -289,7 +289,16 @@
     button.setAttribute('aria-busy', 'true');
     if (!skin.downloaded && status) status.textContent = '下载中…';
     try {
-      currentCfg = await skinSelection.deploy(skin, window.arkPet);
+      const target = currentCfg.activePetId;
+      const saved = await skinSelection.deploy(skin, {
+        downloadOperator: window.arkPet.downloadOperator,
+        updateConfig: patch => create ? window.arkPet.addPet(patch) : window.arkPet.updatePet(target, patch),
+      });
+      if (!create && saved.activePetId !== target) {
+        await loadPreviewOperator(saved.operatorId);
+        return;
+      }
+      currentCfg = saved;
       await Promise.all([
         skin.downloaded ? loadPreviewOperator(skin.id) : refreshCatalogMeta({ strictPreview: true }),
         renderOperators(opSearch.value, true),
@@ -621,7 +630,15 @@
         sub.append(description, stars);
         card.append(row, sub);
         card.addEventListener('click', () => deploySkin(skin, card));
-        fragment.append(card);
+        const wrap = document.createElement('div');
+        wrap.className = 'op-deploy';
+        const add = document.createElement('button');
+        add.className = 'op-add';
+        add.textContent = '+ 新建部署';
+        add.disabled = skin.unavailable || currentCfg.pets.length >= 8;
+        add.addEventListener('click', () => deploySkin(skin, add, true));
+        wrap.append(card, add);
+        fragment.append(wrap);
       }
       cursor += size;
       if (cursor < items.length) {
@@ -782,10 +799,13 @@
   function renderClick() {
     const global = scope.value === 'defaults';
     const enemy = previewGroup?.type === 'Enemy';
-    const override = currentCfg.audio.perOperator[previewGroup?.baseId];
+    const audio = selectedPet().audio;
+    const override = !audio.followGlobal && audio;
+    document.querySelector('#click-title .scope').classList.toggle('shared', global);
+    document.querySelector('#click-title .scope').textContent = global ? '全局共享' : petLabel(selectedPet());
     const value = { ...currentCfg.audio.defaults, ...(!global && override) };
-    scope.options[0].textContent = '当前干员 · ' + (previewGroup?.name || currentCfg.operatorId);
-    document.getElementById('click-state').textContent = global ? '未单独设置的干员共用'
+    scope.options[0].textContent = '当前桌宠 · ' + (previewGroup?.name || currentCfg.operatorId);
+    document.getElementById('click-state').textContent = global ? '未单独设置的桌宠共用'
       : override ? '已单独设置' : '跟随默认';
     resetClick.classList.toggle('hidden', global || !override);
     clickSfx.checked = value.clickSfxEnabled;
@@ -819,10 +839,10 @@
   });
   function saveClick(patch) {
     if (scope.value === 'defaults') saveAudio({ defaults: patch });
-    else if (previewGroup) saveAudio({ perOperator: { [previewGroup.baseId]: patch } });
+    else editPet({ audio: patch });
   }
 
-  // Store only the edited field so the other channel can still inherit changes.
+
   clickSfx.addEventListener('change', () => saveClick({ clickSfxEnabled: clickSfx.checked }));
   clickVoice.addEventListener('change', () => saveClick({ clickVoiceEnabled: clickVoice.checked }));
   for (const input of languages) {
@@ -832,7 +852,7 @@
     slider.addEventListener('input', () => showClickVolume(slider));
     slider.addEventListener('change', () => saveClick({ [slider.name]: slider.valueAsNumber / 100 }));
   }
-  resetClick.addEventListener('click', () => saveAudio({ perOperator: { [previewGroup.baseId]: null } }));
+  resetClick.addEventListener('click', () => editPet({ audio: { followGlobal: true } }));
   document.getElementById('click-preview').addEventListener('click', () => {
     const values = clickValues();
     if (previewGroup?.type === 'Enemy') values.clickVoiceEnabled = false;
@@ -900,8 +920,82 @@
     renderClick();
   }
 
+  const petList = document.getElementById('pet-list');
+  const petName = document.getElementById('pet-name');
+  const petAdd = document.getElementById('pet-add');
+  const names = new Map();
+  const selectedPet = () => currentCfg.pets.find(p => p.id === currentCfg.activePetId);
+  const petTitle = pet => pet.name || names.get(pet.operatorId) || pet.operatorId;
+  const petLabel = pet => '当前桌宠 · ' + petTitle(pet);
+  const report = err => flashSaved(err.message);
+  function editPet(patch) {
+    return window.arkPet.updatePet(currentCfg.activePetId, patch).then(() => flashSaved()).catch(report);
+  }
+  petAdd.onclick = () => window.arkPet.addPet({}).catch(report);
+  petName.onchange = () => editPet({ name: petName.value.trim() });
+  const flags = {
+    'pet-alerts': ['monitors', 'receiveAlerts'],
+    'pet-working': ['monitors', 'walkWhileWorking'],
+    'pet-reminders': ['reminders', 'receiveReminders'],
+  };
+  for (const [id, [group, key]] of Object.entries(flags)) {
+    document.getElementById(id).onchange = e => editPet({ [group]: { [key]: e.target.checked } });
+  }
+
+  function renderSquad() {
+    const { pets, activePetId } = currentCfg;
+    const selected = selectedPet();
+    petAdd.disabled = pets.length >= 8;
+    document.getElementById('pet-count').textContent = '(' + pets.length + '/8)';
+    document.getElementById('pet-slot').textContent = 'SLOT ' + String(pets.indexOf(selected) + 1).padStart(2, '0');
+    if (document.activeElement !== petName || petName.dataset.id !== selected.id) petName.value = selected.name;
+    petName.dataset.id = selected.id;
+    for (const [id, [group, key]] of Object.entries(flags)) document.getElementById(id).checked = selected[group][key];
+    for (const badge of document.querySelectorAll('.pet-scope')) badge.textContent = petLabel(selected);
+    const rows = pets.map(pet => {
+      if (!names.has(pet.operatorId)) {
+        names.set(pet.operatorId, pet.operatorId);
+        window.arkPet.getOperatorGroup(pet.operatorId).then(group => {
+          if (group?.name) {
+            names.set(pet.operatorId, group.name);
+            renderSquad();
+            renderClick();
+          }
+        }).catch(report);
+      }
+      const row = document.createElement('div');
+      row.className = 'squad-row' + (pet.id === activePetId ? ' selected' : '') + (pet.visible ? ' online' : '');
+      function action(text, title, method, disabled = false) {
+        const btn = document.createElement('button');
+        btn.textContent = text;
+        btn.title = title;
+        btn.setAttribute('aria-label', title);
+        btn.disabled = disabled;
+        btn.onclick = () => window.arkPet[method](pet.id).catch(report);
+        row.append(btn);
+        return btn;
+      }
+      action(petTitle(pet), '编辑 ' + petTitle(pet), 'selectPet').setAttribute('aria-pressed', String(pet.id === activePetId));
+      action('', pet.visible ? '隐藏' : '显示', 'togglePetVisible').className = 'eye';
+      action('⧉', '复制此桌宠', 'duplicatePet', pets.length >= 8);
+      action('×', '移除此桌宠', 'removePet', pets.length === 1);
+      return row;
+    });
+    petList.replaceChildren(...rows);
+    const row = petList.querySelector('.selected');
+    if (row.offsetTop < petList.scrollTop || row.offsetTop + row.offsetHeight > petList.scrollTop + petList.clientHeight)
+      petList.scrollTop = row.offsetTop;
+  }
+
   function syncForm(cfg) {
+    const previous = currentCfg;
     currentCfg = cfg;
+    renderSquad();
+    if (previous && (previous.activePetId !== cfg.activePetId || previous.pets.length !== cfg.pets.length)) {
+      audioPreview.cancelClick();
+      renderOperators(opSearch.value, true);
+      if (deploying && previous.operatorId !== cfg.operatorId) loadPreviewOperator(cfg.operatorId).catch(report);
+    }
     syncAudio(cfg);
     const scalePct = Math.round((cfg.scale || 0.75) * 100);
     cfgScale.value = scalePct;

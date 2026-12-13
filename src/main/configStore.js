@@ -149,7 +149,43 @@ function normalizeAudio(audio) {
   };
 }
 
-function normalizeConfig(config) {
+
+const petFields = ['operatorId','scale','opacity','flipX','lockPosition','windowX','windowY','randomWalk','walk'];
+const aiFields = ['chatEnabled','doubleClickChat','userNickname','companionNote','memoryScope'];
+const pick = (obj, keys) => Object.fromEntries(keys.filter(k => obj?.[k] !== undefined).map(k => [k, obj[k]]));
+
+function normalizePet(raw, defaults) {
+  const base = pick(DEFAULT_CONFIG, petFields);
+  const pet = deepMerge(base, pick(raw, petFields));
+  for (const key of petFields) {
+    if (key === 'walk') continue;
+    const valid = key.startsWith('window') || typeof base[key] === 'number'
+      ? Number.isFinite(pet[key]) : typeof pet[key] === typeof base[key];
+    if (!valid) pet[key] = base[key];
+  }
+  const walk = { ...base.walk };
+  for (const key of Object.keys(walk)) {
+    const v = raw.walk?.[key];
+    if (typeof v === 'boolean' && typeof walk[key] === 'boolean' ||
+        Number.isFinite(v) && typeof walk[key] === 'number') walk[key] = v;
+  }
+  if (raw.walk?.enabled === undefined) walk.enabled = pet.randomWalk;
+  const ai = pick(DEFAULT_CONFIG.ai, aiFields);
+  for (const key of aiFields) if (typeof raw.ai?.[key] === typeof ai[key]) ai[key] = raw.ai[key];
+  if (!['hybrid','global','per-operator'].includes(ai.memoryScope)) ai.memoryScope = 'hybrid';
+  const followGlobal = raw.audio?.followGlobal !== false;
+  const audio = followGlobal ? defaults : normalizeAudio({ defaults: { ...defaults, ...raw.audio } }).defaults;
+  return { ...pet, walk, id: raw.id, name: typeof raw.name === 'string' ? raw.name : '',
+    visible: raw.visible !== false, audio: { ...audio, followGlobal }, ai,
+    monitors: { receiveAlerts: raw.monitors?.receiveAlerts !== false, walkWhileWorking: raw.monitors?.walkWhileWorking !== false },
+    reminders: { receiveReminders: raw.reminders?.receiveReminders !== false } };
+}
+
+function normalizeConfig(input) {
+  const config = deepMerge(DEFAULT_CONFIG, input);
+  if (input?.walk?.enabled === undefined && typeof input?.randomWalk === 'boolean') {
+    config.walk = { ...config.walk, enabled: input.randomWalk };
+  }
   const ai = { ...DEFAULT_CONFIG.ai, ...config.ai };
   for (const key of ['chatEnabled', 'doubleClickChat', 'shortcutEnabled']) {
     if (typeof ai[key] !== 'boolean') ai[key] = DEFAULT_CONFIG.ai[key];
@@ -172,7 +208,23 @@ function normalizeConfig(config) {
     alwaysOnTop: chat.alwaysOnTop !== false,
   };
   delete config.onboarding;
-  return { ...config, ai, chatWindow, chatGuideSeen: config.chatGuideSeen === true, audio: normalizeAudio(config.audio) };
+
+  const audio = normalizeAudio(config.audio);
+  const ids = new Set();
+  const pets = [];
+  for (const raw of Array.isArray(config.pets) ? config.pets : []) {
+    if (typeof raw?.id !== 'string' || !raw.id || ids.has(raw.id)) continue;
+    ids.add(raw.id);
+    pets.push(normalizePet(raw, audio.defaults));
+  }
+  if (!pets.length) {
+    const override = audio.perOperator[resolveOperatorBaseId(config.operatorId)];
+    pets.push(normalizePet({ ...config, ai, id: 'pet_default', audio: { ...override, followGlobal: !override } }, audio.defaults));
+  }
+  for (const key of petFields) delete config[key];
+  for (const key of aiFields) delete ai[key];
+  const activePetId = ids.has(config.activePetId) ? config.activePetId : pets[0].id;
+  return { ...config, pets, activePetId, ai, chatWindow, chatGuideSeen: config.chatGuideSeen === true, audio };
 }
 
 class ConfigStore {
@@ -191,27 +243,46 @@ class ConfigStore {
         const raw = fs.readFileSync(this.configPath, 'utf8');
         const saved = JSON.parse(raw);
         if (saved.ai?.memoryScope === 'global' && !saved.ai.policyVersion) saved.ai.memoryScope = 'hybrid';
-        return normalizeConfig(deepMerge(DEFAULT_CONFIG, saved));
+        return normalizeConfig(saved);
       }
     } catch {
       // Fall back to defaults when config file is corrupted or unreadable.
     }
-    return deepMerge(DEFAULT_CONFIG, {});
+    return normalizeConfig({});
   }
 
-  getAll() {
-    return deepMerge(DEFAULT_CONFIG, this.data);
+  getAll(id = this.data.activePetId) {
+    const cfg = structuredClone(this.data);
+    const pet = cfg.pets.find(p => p.id === id) || cfg.pets[0];
+    return { ...cfg, ...pick(pet, petFields), ai: { ...cfg.ai, ...pet.ai } };
   }
 
-  update(patch) {
-    this.data = normalizeConfig(deepMerge(this.data, patch));
+  updatePet(id, patch) {
+    if (!this.data.pets.some(p => p.id === id)) throw new Error('桌宠不存在');
+    const changes = { ...patch, id };
+    if (patch.audio && patch.audio.followGlobal === undefined) changes.audio = { ...patch.audio, followGlobal: false };
+    return this.update({ pets: this.data.pets.map(p => p.id === id ? deepMerge(p, changes) : p) });
+  }
+
+  update(patch, id = this.data.activePetId) {
+    const global = structuredClone(patch);
+    const local = pick(global, petFields);
+    for (const key of petFields) delete global[key];
+    if (global.ai) {
+      local.ai = pick(global.ai, aiFields);
+      for (const key of aiFields) delete global.ai[key];
+    }
+    const merged = deepMerge(this.data, global);
+    if (Object.keys(local).length) merged.pets = merged.pets.map(p => p.id === id ? deepMerge(p, local) : p);
+    const next = normalizeConfig(merged);
     const dir = path.dirname(this.configPath);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
-    fs.writeFileSync(this.configPath, JSON.stringify(this.data, null, 2), 'utf8');
+    fs.writeFileSync(this.configPath, JSON.stringify(next, null, 2), 'utf8');
+    this.data = next;
     return this.getAll();
   }
 }
 
-module.exports = { ConfigStore, DEFAULT_CONFIG, resolveModel };
+module.exports = { normalizeConfig, ConfigStore, DEFAULT_CONFIG, resolveModel };

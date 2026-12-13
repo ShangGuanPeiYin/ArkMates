@@ -7,6 +7,12 @@ function subscribe(channel, cb) {
 }
 
 contextBridge.exposeInMainWorld('arkPet', {
+  addPet: patch => ipcRenderer.invoke('pets:add', patch),
+  removePet: id => ipcRenderer.invoke('pets:remove', id),
+  duplicatePet: id => ipcRenderer.invoke('pets:duplicate', id),
+  selectPet: id => ipcRenderer.invoke('pets:select', id),
+  updatePet: (id, patch) => ipcRenderer.invoke('pets:update', id, patch),
+  togglePetVisible: id => ipcRenderer.invoke('pets:toggle-visible', id),
   getConfig: () => ipcRenderer.invoke('config:get'),
   resolveClickAudio: options => ipcRenderer.invoke('audio:resolve-click', options),
   resolveAlertAudio: options => ipcRenderer.invoke('audio:resolve-alert', options),

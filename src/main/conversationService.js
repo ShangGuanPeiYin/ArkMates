@@ -5,8 +5,8 @@ const { resolveOperatorBaseId } = require('./loreStore');
 const { resolveThreadKey } = require('./memoryStore');
 
 class ConversationService {
-  constructor({ memory, config, entry, prepare, describe, emit, updated, react, consolidate, stream = streamChatCompletion }) {
-    Object.assign(this, { memory, config, entry, prepare, describe, emit, updated, react, consolidate, stream });
+  constructor({ memory, memoryId, config, entry, prepare, describe, emit, updated, react, consolidate, stream = streamChatCompletion }) {
+    Object.assign(this, { memory, memoryId, config, entry, prepare, describe, emit, updated, react, consolidate, stream });
   }
 
   sendMessage(payload) { return this.startMessage(payload, false); }
@@ -20,7 +20,7 @@ class ConversationService {
     if (!ai.enabled || !ai.apiBase?.trim() || !ai.apiKey?.trim()) throw new Error('请在设置的「番茄钟与对话」配置模型。');
     const entry = this.entry(operatorId);
     const base = resolveOperatorBaseId(operatorId, entry?.type);
-    const key = resolveThreadKey(ai.memoryScope, operatorId, entry?.type);
+    const key = resolveThreadKey(ai.memoryScope, this.memoryId?.(cfg) || operatorId, entry?.type);
     const thread = this.memory.getThread(key, 18);
     if ((conversationId && conversationId !== thread.id) || (operatorBaseId && operatorBaseId !== base)) {
       throw new Error('干员或会话已变更。');

@@ -2,16 +2,16 @@
   <img src="./assets/icon.png" alt="ArkMates" width="96" height="96" />
   <h1>ArkMates</h1>
   <p><strong>AI 任务完成时，让《明日方舟》干员提醒你。</strong></p>
-  <p>v1.5.2 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.6.0 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.2/ArkMates-Setup-1.5.2.exe">Windows 安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.2/ArkMates-1.5.2-win-x64.zip">Windows 便携版</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.2/ArkMates-1.5.2-linux-amd64.deb">Ubuntu DEB</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.2/ArkMates-1.5.2-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.2/ArkMates-1.5.2-mac-arm64.dmg">macOS arm64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.2/ArkMates-1.5.2-mac-arm64.zip">arm64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.2/ArkMates-1.5.2-mac-x64.dmg">macOS x64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.2/ArkMates-1.5.2-mac-x64.zip">x64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.0/ArkMates-Setup-1.6.0.exe">Windows 安装版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.0/ArkMates-1.6.0-win-x64.zip">Windows 便携版</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.0/ArkMates-1.6.0-linux-amd64.deb">Ubuntu DEB</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.0/ArkMates-1.6.0-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.0/ArkMates-1.6.0-mac-arm64.dmg">macOS arm64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.0/ArkMates-1.6.0-mac-arm64.zip">arm64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.0/ArkMates-1.6.0-mac-x64.dmg">macOS x64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.0/ArkMates-1.6.0-mac-x64.zip">x64 ZIP</a> ·
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
   </p>
 </div>
@@ -34,7 +34,15 @@
 3. **选择干员。** 在「01 干员与素材」搜索干员，点击带「云端」标记的卡片即可下载并部署。已有 ArkPets 或 Ark-Models 素材时，点击「选择已有本地文件夹」，选中包含 `models_data.json` 的根目录。
 4. **按需配置 AI 对话。** 工具监测、桌面巡逻、点击互动和番茄钟都不需要 API Key。如果想和干员聊天，需在「04 番茄钟与对话」点击「配置模型」，填写你自己的模型 API Key（或连接本地 Ollama）。
 
-关掉设置窗口后，桌宠会继续运行。双击系统托盘图标即可重新打开设置，右键干员或托盘图标可退出应用。
+关掉设置窗口后，桌宠会继续运行。双击系统托盘图标即可重新打开设置，右键托盘图标可退出应用。
+
+在左侧 SQUAD 队列点选桌宠，再编辑 SLOT 旁的备注。青色徽章表示仅修改当前桌宠，炭黑徽章表示全局共享。监测器、计时器和模型接口共用，每只桌宠可分别设置接收通知、称呼、人设备注与记忆范围。隐藏保留设置，移除会删除该槽位的配置，队列至少保留一只。
+
+**v1.6.0 更新**
+
+- **新增** 已部署队列支持连续添加、复制、备注、隐藏和移除桌宠，最多同时部署 8 只。点击干员卡片可替换当前桌宠，点击「+ 新建部署」可保留原桌宠并增加一只。
+- **新增** 每只桌宠独立保存位置、外观、巡逻、互动声音、监测动画和提醒偏好。双击干员可将同一个对话窗切换到该桌宠。
+- **优化** 自动将原有桌宠迁移到首个槽位，保留旧设置和记忆。托盘可恢复隐藏的桌宠或直接编辑指定槽位。
 
 **v1.5.2 更新**
 
@@ -81,7 +89,7 @@
 ### 点击音效与互动语音
 
 - **先设默认值。** 选择「全局默认」，分别开关基建点击音效和干员语音。两路音量均默认为 65%，可在 0%～100% 之间调整。点击「试听点击效果」检查组合。
-- **再按干员调整。** 选择「当前干员」后，只修改某一路音量，其他未单独设置的项目仍跟随默认值。同一干员换装后沿用设置。「恢复跟随默认」会清除该干员的全部独立点击设置。
+- **再按桌宠调整。** 选择「当前桌宠」并修改任一点击设置后，音效和语音均独立保存。点击「恢复跟随默认」即可重新使用全局默认值。
 - **选择配音。** 支持中配和日配。两个来源都找不到中配时，会尝试日配。敌方单位只播放点击音效。连续点击会停止上一句，避免叠音。
 
 只想连续听语音？在「04 番茄钟与对话」关闭「双击桌面干员打开对话」，保留热键和右键菜单入口。
@@ -182,7 +190,7 @@
 | 完全按干员独立 | 仅使用当前干员的会话和记忆 |
 | 全局连续对话 | 不同干员接续同一组会话，历史回复标注说话人 |
 
-同一干员换装后沿用记忆。阿米娅的升变形态共享本体记忆，异格干员和不同敌方单位各自独立。旧版全局记录可在「全局连续对话」中查看。
+默认模式和独立模式下，重复部署同一干员也有各自的会话。同一槽位内换装后沿用记忆。阿米娅的升变形态共享本体记忆，异格干员和不同敌方单位各自独立。旧版全局记录可在「全局连续对话」中查看。
 
 默认续聊时会使用最近至多 16 条消息、摘要和相关记忆。开启「自动提炼长期记忆」后，更早的未整理消息累计到 10 条时会调用所选模型整理，每次最多 100 条。关闭自动提炼后仍会保存聊天，也可以点击「立即整理记忆」。
 
@@ -196,7 +204,8 @@
 | 拖动干员 | 移动位置，可跨屏拖动。锁定桌面位置后不可拖动 |
 | 双击干员或按 `Alt + Shift + Space` | 打开或收起快捷对话，两个入口可独立关闭 |
 | 点击运行状态胶囊或完成气泡 | 切回对应的 AI 工具 |
-| 右键干员或托盘图标 | 打开菜单，可启动番茄钟、锁定位置、调整提示音、检查更新或退出 |
+| 右键干员 | 对话、锁定、编辑、添加、隐藏或移除桌宠 |
+| 右键托盘图标 | 管理队列、启动番茄钟、调整提示音、检查更新或退出 |
 | 双击托盘图标 | 打开 PRTS 设置终端 |
 | `Enter` / `Shift + Enter` | 发送消息 / 换行 |
 | 图钉 / 回到干员旁 | 切换窗口置顶 / 重新停靠 |
@@ -254,6 +263,7 @@ ArkMates/
 ├── src/
 │   ├── main/
 │   │   ├── updates.js              # 启动检查、更新摘要、版本忽略与 Windows 安装版更新
+│   │   ├── petManager.js           # 多桌宠窗口、鼠标、巡逻、队列和事件分发
 │   │   ├── index.js                # 应用入口、窗口与托盘、IPC、计时和素材协议
 │   │   ├── petWindow.js            # 透明跑道的首次显示与鼠标穿透
 │   │   ├── petMouse.js             # 系统指针轮询、交互区域命中与拖拽锁定
@@ -310,6 +320,7 @@ ArkMates/
 | [companionPrompt.test.js](./tests/companionPrompt.test.js) | 角色与助手隔离、三档篇幅、历史说话人、桌面情境开关与过期 |
 | [streaming.test.js](./tests/streaming.test.js) | UTF-8 拆包、SSE 事件、接口回退、禁用时阻止请求、停止、重生成与迟到回复隔离 |
 | [memory.test.js](./tests/memory.test.js) | 旧版备份与无损迁移、换装延续、分层记忆、多会话管理和摘要整理 |
+| [multiPet.test.js](./tests/multiPet.test.js) | 旧版配置迁移、连续添加与复制、窗口路由、标尺和实例隔离 |
 | [petWindow.test.js](./tests/petWindow.test.js) | 透明窗口生命周期、首次绘制、托盘与重复启动、对话焦点 |
 | [windowHelper.test.js](./tests/windowHelper.test.js) | 前台窗口检测、应用激活、权限与工具缺失及 Wayland 降级 |
 | [petMouse.test.js](./tests/petMouse.test.js) | [petMouse.js](./src/main/petMouse.js) 的跨屏坐标、缩放、静止指针命中、浮层间隙、拖拽锁定与释放 |

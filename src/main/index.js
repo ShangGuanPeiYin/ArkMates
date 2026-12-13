@@ -13,12 +13,10 @@ const {
   resolveAssetFilePath,
 } = require('./assetCatalog');
 const { downloadCatalogIndex, downloadOperatorAssets, downloadOperatorBatch } = require('./assetDownloader');
-const { WalkController, computeTrackBounds, computeGroundOffsetFromWindowY } = require('./walkController');
+const { PetManager, MAX_PETS } = require('./petManager');
+const { computeGroundOffsetFromWindowY } = require('./walkController');
 const { MonitorManager } = require('./monitors/monitorManager');
 const { isToolFocused, focusToolWindow } = require('./windowHelper');
-const { createWalkGuide } = require('./walkGuide');
-const { createPetMouse } = require('./petMouse');
-const { createPetBandWindow, showPetWindow } = require('./petWindow');
 const { createChatWindow } = require('./chatWindow');
 const { ConversationService } = require('./conversationService');
 const { CompanionContext } = require('./companionContext');
@@ -43,8 +41,7 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-let petWindow = null;
-let petMouse = null;
+let manager;
 let settingsWindow = null;
 let tray = null;
 let checkUpdates;
@@ -55,8 +52,6 @@ let memoryStore = null;
 const consolidatingThreads = new Set();
 let catalog = null;
 let monitorManager = null;
-let walkController = null;
-let walkGuide = null;
 
 let pomodoroTimer = null;
 let pomodoroEndAt = 0;
@@ -187,120 +182,6 @@ function registerAssetProtocol() {
   });
 }
 
-const PET_WIN_W = 360;
-const PET_WIN_H = 420;
-let petBandWorkArea = null;
-let petActorScreenX = 0;
-let petBandY = 0;
-let dragPosition = null;
-
-function getPetBandWorkArea() {
-  return petBandWorkArea || screen.getPrimaryDisplay().workArea;
-}
-
-function syncPetBandWindow(workArea, bandY) {
-  if (!workArea) return;
-  const nextY = Math.round(bandY);
-  const nextArea = {
-    x: Math.round(workArea.x),
-    y: Math.round(workArea.y),
-    width: Math.round(workArea.width),
-    height: Math.round(workArea.height),
-  };
-  const changed =
-    !petBandWorkArea ||
-    petBandWorkArea.x !== nextArea.x ||
-    petBandWorkArea.width !== nextArea.width ||
-    petBandWorkArea.height !== nextArea.height ||
-    petBandY !== nextY;
-  petBandWorkArea = nextArea;
-  petBandY = nextY;
-  if (changed && petWindow && !petWindow.isDestroyed()) {
-    petWindow.setBounds({
-      x: nextArea.x,
-      y: nextY,
-      width: nextArea.width,
-      height: PET_WIN_H,
-    });
-  }
-}
-
-function buildActorPosPayload({ x, vx = 0, minX, maxX, glideMinX, glideMaxX, moving = false, immediate = false } = {}) {
-  const workArea = getPetBandWorkArea();
-  const cfg = configStore ? configStore.getAll() : null;
-  const track = (Number.isFinite(minX) && Number.isFinite(maxX))
-    ? { minWinX: minX, maxWinX: maxX }
-    : computeTrackBounds(workArea, cfg?.walk, PET_WIN_W, PET_WIN_H);
-  const screenX = Number.isFinite(x) ? x : petActorScreenX;
-  return {
-    actorX: screenX - workArea.x,
-    vx: Number.isFinite(vx) ? vx : 0,
-    minActorX: track.minWinX - workArea.x,
-    maxActorX: track.maxWinX - workArea.x,
-    glideMinActorX: (Number.isFinite(glideMinX) ? glideMinX : Math.min(track.minWinX, screenX)) - workArea.x,
-    glideMaxActorX: (Number.isFinite(glideMaxX) ? glideMaxX : Math.max(track.maxWinX, screenX)) - workArea.x,
-    moving: Boolean(moving),
-    immediate: Boolean(immediate),
-  };
-}
-
-function sendPetActorPos(payload) {
-  if (petWindow && !petWindow.isDestroyed()) {
-    petWindow.webContents.send('pet:actor-pos', buildActorPosPayload(payload));
-  }
-}
-
-function createPetWindow() {
-  const cfg = configStore.getAll();
-  const display = (typeof cfg.windowX === 'number' && typeof cfg.windowY === 'number')
-    ? screen.getDisplayNearestPoint({
-        x: Math.round(cfg.windowX + PET_WIN_W / 2),
-        y: Math.round(cfg.windowY + PET_WIN_H / 2),
-      }).workArea
-    : screen.getPrimaryDisplay().workArea;
-  const winW = PET_WIN_W;
-  const winH = PET_WIN_H;
-  const track = computeTrackBounds(display, cfg.walk, winW, winH);
-  const defaultX = Math.round(Math.min(track.maxWinX, Math.max(track.minWinX, display.x + display.width - winW - 40)));
-  const defaultY = track.groundWinY;
-
-  const x = typeof cfg.windowX === 'number'
-    ? Math.round(Math.min(track.maxWinX, Math.max(track.minWinX, cfg.windowX)))
-    : defaultX;
-  const y = cfg.walk?.snapToGround !== false
-    ? track.groundWinY
-    : (typeof cfg.windowY === 'number' ? cfg.windowY : defaultY);
-
-  petBandWorkArea = {
-    x: Math.round(display.x),
-    y: Math.round(display.y),
-    width: Math.round(display.width),
-    height: Math.round(display.height),
-  };
-  petActorScreenX = x;
-  petBandY = Math.round(y);
-
-  petWindow = createPetBandWindow(BrowserWindow, {
-    width: petBandWorkArea.width,
-    height: winH,
-    x: petBandWorkArea.x,
-    y: petBandY,
-  });
-  petMouse = createPetMouse(petWindow, screen);
-  petWindow.webContents.once('did-finish-load', () => {
-    sendPetActorPos({ x: petActorScreenX, vx: 0, immediate: true });
-  });
-  petWindow.loadFile(path.join(__dirname, '..', 'renderer', 'pet.html'));
-
-  petWindow.webContents.on('render-process-gone', () => walkGuide?.stop());
-  petWindow.webContents.on('did-start-loading', () => walkGuide?.stop());
-  petWindow.on('closed', () => {
-    walkGuide?.stop();
-    petMouse = null;
-    petWindow = null;
-  });
-}
-
 function openSettingsWindow(target = false) {
   const page = target === true ? 'memory' : (['memory', 'lore', 'ai-setup'].includes(target) ? target : '');
   if (settingsWindow && !settingsWindow.isDestroyed()) {
@@ -314,7 +195,7 @@ function openSettingsWindow(target = false) {
 
   settingsWindow = new BrowserWindow({
     width: 960,
-    height: 690,
+    height: 740,
     minWidth: 840,
     minHeight: 600,
     title: 'ArkMates — PRTS 终端',
@@ -328,43 +209,51 @@ function openSettingsWindow(target = false) {
     },
   });
 
-  settingsWindow.webContents.on('did-finish-load', () => walkGuide?.publish());
-  settingsWindow.webContents.on('did-start-loading', () => walkGuide?.stop());
-  settingsWindow.webContents.on('render-process-gone', () => walkGuide?.stop());
+  settingsWindow.webContents.on('did-finish-load', () => manager.active?.walkGuide.publish());
+  settingsWindow.webContents.on('did-start-loading', () => manager.active?.walkGuide.stop());
+  settingsWindow.webContents.on('render-process-gone', () => manager.active?.walkGuide.stop());
   settingsWindow.loadFile(path.join(__dirname, '..', 'renderer', 'settings.html'), page ? { hash: page } : {});
   settingsWindow.on('closed', () => {
     settingsWindow = null;
-    walkGuide?.stop();
+    manager.active?.walkGuide.stop();
   });
 }
 
 let chatWindow;
-let petBody;
-
-function getChatAnchor() {
-  const workArea = getPetBandWorkArea();
-  const center = petActorScreenX + PET_WIN_W / 2;
-  const bottom = petBandY + PET_WIN_H - 24;
-  const height = Math.round(260 * configStore.getAll().scale);
-  const petRect = petBody ? {
-    left: workArea.x + petBody[0], top: petBandY + petBody[1],
-    right: workArea.x + petBody[2], bottom: petBandY + petBody[3],
-  } : { left: center - height / 2, top: bottom - height, right: center + height / 2, bottom };
-  return { workArea, petRect };
-}
-
 function toggleChat() {
   if (configStore.getAll().ai.chatEnabled) chatWindow?.toggle();
 }
 
-function buildContextMenu() {
-  const cfg = configStore.getAll();
+
+function chatWith(id) {
+  if (!manager.pet(id).ai.chatEnabled) return;
+  if (manager.active.id === id) return toggleChat();
+  manager.setActivePet(id);
+  chatWindow.open();
+}
+
+function buildContextMenu(id) {
+  const cfg = configStore.getAll(id);
+  const edit = key => { manager.setActivePet(key); openSettingsWindow(); };
+  const add = { label: '+ 添加新桌宠', enabled: cfg.pets.length < MAX_PETS,
+    click: () => { manager.addPet(); openSettingsWindow(); } };
+  if (id) return Menu.buildFromTemplate([
+    { label: chatMenuLabel(chatShortcutEnabled(cfg.ai)), enabled: cfg.ai.chatEnabled, click: () => chatWith(id) },
+    { label: cfg.lockPosition ? '解锁此桌宠位置' : '锁定此桌宠位置',
+      click: () => manager.updatePet(id, { lockPosition: !cfg.lockPosition }) },
+    { label: '在 PRTS 终端中编辑此桌宠', click: () => edit(id) }, add,
+    { label: '隐藏此桌宠', click: () => manager.updatePet(id, { visible: false }) },
+    { label: '移除此桌宠', enabled: cfg.pets.length > 1, click: () => manager.removePet(id) },
+  ]);
   return Menu.buildFromTemplate([
-    {
-      visible: cfg.ai.chatEnabled,
-      label: chatMenuLabel(chatShortcutEnabled(cfg.ai)),
-      click: toggleChat,
-    },
+    { label: '显示全部桌宠', click: () => manager.showAll() }, add,
+    { label: '已部署桌宠', submenu: cfg.pets.map((pet, index) => ({
+      label: (index + 1) + ' · ' + (pet.name || catalog.getEntry(pet.operatorId)?.name || pet.operatorId),
+      submenu: [
+        { label: pet.visible ? '隐藏' : '显示', click: () => manager.togglePetVisible(pet.id) },
+        { label: '编辑', click: () => edit(pet.id) },
+      ],
+    })) },
     {
       label: pomodoroTimer ? '🍅 停止番茄钟' : `🍅 开始番茄钟 (${cfg.reminders.pomodoroMinutes} 分钟)`,
       click: () => {
@@ -373,10 +262,6 @@ function buildContextMenu() {
       },
     },
     { type: 'separator' },
-    {
-      label: cfg.lockPosition ? '🔓 解锁桌宠位置' : '🔒 锁定桌宠位置',
-      click: () => applyConfigPatch({ lockPosition: !cfg.lockPosition }),
-    },
     {
       label: cfg.soundEnabled ? '🔇 关闭提示音' : '🔊 开启提示音',
       click: () => applyConfigPatch({ soundEnabled: !cfg.soundEnabled }),
@@ -402,13 +287,30 @@ function createTray() {
   tray.setToolTip('ArkMates');
   tray.setContextMenu(buildContextMenu());
   tray.on('double-click', () => openSettingsWindow());
-  tray.on('click', () => showPetWindow(petWindow));
+  tray.on('click', () => manager.showAll());
 }
 
-function applyConfigPatch(patch) {
+function applyConfigPatch(patch, id) {
   const prev = configStore.getAll();
-  const next = configStore.update(patch);
-  if (prev.operatorId !== next.operatorId || prev.ai.memoryScope !== next.ai.memoryScope) {
+  const next = configStore.update(patch, id);
+  if (patch.arkPetsRoot && patch.arkPetsRoot !== prev.arkPetsRoot) catalog.setRoot(next.arkPetsRoot);
+  manager.sync(prev, next);
+  publishConfig(prev, next, patch);
+  return next;
+}
+
+function publishConfig(prev, next, patch) {
+  const switched = prev.activePetId !== next.activePetId;
+  if (switched) {
+    context.reset('interaction');
+    manager.active.walkGuide.publish();
+    if (chatWindow?.isVisible()) {
+      manager.instances.get(prev.activePetId)?.walkController.setPauseReason('chat', false);
+      manager.active.walkController.setPauseReason('chat', true);
+      chatWindow.redock();
+    }
+  }
+  if (switched || prev.operatorId !== next.operatorId || prev.ai.memoryScope !== next.ai.memoryScope) {
     conversations?.cancelRequest(null, false);
   }
   for (const group of ['interaction', 'pomodoro', 'toolActivity']) {
@@ -428,42 +330,33 @@ function applyConfigPatch(patch) {
   if (chatShortcutEnabled(prev.ai) !== chatShortcutEnabled(next.ai)) {
     syncChatShortcut(globalShortcut, chatShortcutEnabled(next.ai), toggleChat);
   }
-  if (patch.arkPetsRoot && patch.arkPetsRoot !== prev.arkPetsRoot) {
-    catalog.setRoot(next.arkPetsRoot);
-  }
   if (patch.monitors) {
     monitorManager.applyConfig(next.monitors);
+    manager.monitorStatus({ state: 'idle', activeTools: monitorManager.getActiveTools() });
   }
   if (patch.reminders) {
     setupWaterReminder();
   }
-  if (walkController && (patch.walk || patch.scale !== undefined || patch.lockPosition !== undefined || patch.randomWalk !== undefined)) {
-    walkController.updateConfig({
-      walk: next.walk,
-      scale: next.scale,
-      lockPosition: next.lockPosition,
-      randomWalk: next.randomWalk,
-    });
-  }
   if (tray) {
     tray.setContextMenu(buildContextMenu());
-  }
-  if (petWindow && !petWindow.isDestroyed()) {
-    petWindow.webContents.send('config:changed', next, patch.operatorId !== undefined);
   }
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.webContents.send('config:changed', next);
   }
   chatWindow?.send('config:changed', next);
   if (prev.operatorId !== next.operatorId || patch.arkPetsRoot) broadcastLore();
-  if (prev.operatorId !== next.operatorId || prev.ai.memoryScope !== next.ai.memoryScope) {
+  if (switched || prev.operatorId !== next.operatorId || prev.ai.memoryScope !== next.ai.memoryScope) {
     broadcastMemoryUpdate();
   }
-  return next;
+}
+
+function memoryId(cfg) {
+  const base = resolveOperatorBaseId(cfg.operatorId, catalog.getEntry(cfg.operatorId)?.type);
+  return cfg.activePetId === 'pet_default' ? base : cfg.activePetId + ':' + base;
 }
 
 function getActiveThreadKey(cfg = configStore.getAll()) {
-  return resolveThreadKey(cfg.ai.memoryScope, cfg.operatorId, catalog.getEntry(cfg.operatorId)?.type);
+  return resolveThreadKey(cfg.ai.memoryScope, memoryId(cfg));
 }
 
 function loreStatus() {
@@ -503,7 +396,7 @@ function getActiveMemory() {
 function broadcastMemoryUpdate() {
   const snapshot = getActiveMemory();
   chatWindow?.send('memory:updated', snapshot);
-  for (const win of [petWindow, settingsWindow]) {
+  for (const win of [manager.active.petWindow, settingsWindow]) {
     if (win && !win.isDestroyed()) win.webContents.send('memory:updated', snapshot);
   }
 }
@@ -527,7 +420,7 @@ async function runConsolidation(threadKey, cfg, { force = false } = {}) {
       existingSummary: rollingSummary, existingFacts, messagesToDigest: batch,
     });
     if (!result.ok) throw new Error(result.error);
-    if (memoryStore.getThread(threadKey, 0).conversationId !== conversationId ||
+    if (getActiveThreadKey() !== threadKey || memoryStore.getThread(threadKey, 0).conversationId !== conversationId ||
         configStore.getAll().ai.memoryScope !== cfg.ai.memoryScope) return failure('会话已切换。');
     const addedFacts = memoryStore.applyConsolidation(threadKey, { share,
       rollingSummary: result.summary, newFacts: result.facts, consolidatedUpToId: batch.at(-1).id,
@@ -551,12 +444,11 @@ function getPomodoroState() {
   return { active: true, remainingSec };
 }
 
+
 function broadcastPomodoroState() {
   const st = getPomodoroState();
   chatWindow?.send('reminder:pomodoro-state', st);
-  if (petWindow && !petWindow.isDestroyed()) {
-    petWindow.webContents.send('reminder:pomodoro-state', st);
-  }
+  manager?.notifyReminder('reminder:pomodoro-state', st);
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.webContents.send('reminder:pomodoro-state', st);
   }
@@ -571,13 +463,11 @@ function startPomodoro() {
     if (rem <= 0) {
       context.record('finished', configStore.getAll().ai.context);
       stopPomodoro();
-      if (petWindow && !petWindow.isDestroyed()) {
-        petWindow.webContents.send('reminder:trigger', {
-          kind: 'pomodoro',
-          title: '番茄钟时间到！',
-          detail: `已完成 ${mins} 分钟专注，博士记得休息一下眼睛~`,
-        });
-      }
+      manager?.notifyReminder('reminder:trigger', {
+        kind: 'pomodoro',
+        title: '番茄钟时间到！',
+        detail: `已完成 ${mins} 分钟专注，博士记得休息一下眼睛~`,
+      });
     } else {
       broadcastPomodoroState();
     }
@@ -607,22 +497,28 @@ function setupWaterReminder() {
   if (!rem.waterEnabled) return;
   const ms = Math.max(5, Number(rem.waterMinutes) || 45) * 60 * 1000;
   waterTimer = setInterval(() => {
-    if (petWindow && !petWindow.isDestroyed()) {
-      petWindow.webContents.send('reminder:trigger', {
-        kind: 'water',
-        title: '喝水休息提醒',
-        detail: '已经连续工作一段时间啦，喝口水伸个懒腰吧！',
-      });
-    }
+    manager?.notifyReminder('reminder:trigger', {
+      kind: 'water',
+      title: '喝水休息提醒',
+      detail: '已经连续工作一段时间啦，喝口水伸个懒腰吧！',
+    });
   }, ms);
 }
 
 function registerIpc() {
-  ipcMain.handle('config:get', () => configStore.getAll());
+  const sender = event => manager.getByWebContents(event.sender);
+  for (const [channel, method] of Object.entries({
+    add: 'addPet', remove: 'removePet', duplicate: 'duplicatePet', select: 'setActivePet',
+    update: 'updatePet', 'toggle-visible': 'togglePetVisible',
+  })) ipcMain.handle('pets:' + channel, (_, ...args) => manager[method](...args));
+  ipcMain.handle('config:get', event => configStore.getAll(sender(event)?.id));
   for (const action of ['click', 'alert']) {
     ipcMain.handle('audio:resolve-' + action, (_event, options = {}) => {
-      const cfg = configStore.getAll();
-      const requested = options.operatorId || cfg.operatorId;
+      const instance = sender(_event);
+      const cfg = configStore.getAll(instance?.id);
+      cfg.audio.defaults = manager.pet(instance?.id || cfg.activePetId).audio;
+      cfg.audio.perOperator = {};
+      const requested = instance ? cfg.operatorId : options.operatorId || cfg.operatorId;
       // Stay in sync with the pet when its configured skin is unavailable.
       const operatorId = requested === cfg.operatorId ? catalog.getOperatorAssets(requested)?.id || requested : requested;
       const type = catalog.getEntry(operatorId)?.type;
@@ -641,7 +537,8 @@ function registerIpc() {
         patch.arkPetsRoot !== configStore.getAll().arkPetsRoot) {
       throw new Error('素材任务进行中，请稍后切换目录');
     }
-    return applyConfigPatch(patch);
+    if ('pets' in patch || 'activePetId' in patch) throw new Error('请使用队列管理操作');
+    return applyConfigPatch(patch, sender(_e)?.id);
   });
 
   // Lock before opening the folder dialog too, so no download can start while it is open.
@@ -764,9 +661,7 @@ function registerIpc() {
         onProgress: (p) => broadcastDownloadProgress({ ...p, mode }),
       });
       catalog.load();
-      if (petWindow && !petWindow.isDestroyed()) {
-        petWindow.webContents.send('config:changed', configStore.getAll(), true);
-      }
+      for (const i of manager.instances.values()) i.send('config:changed', configStore.getAll(i.id), true);
       if (result.phase === 'failed') {
         return { ok: false, result, error: `${result.failed} 个模型下载失败：${result.errorSummary}` };
       }
@@ -804,110 +699,57 @@ function registerIpc() {
     };
   });
 
-  ipcMain.on('pet:hit-regions', (event, regions, handles, body) => {
-    if (event.sender !== petWindow?.webContents) return;
-    petBody = Array.isArray(body) && body.length === 4 && body.every(Number.isFinite) ? body : null;
-    petMouse.update(regions, handles);
+  ipcMain.on('pet:hit-regions', (e, ...args) => sender(e)?.hit(...args));
+  ipcMain.on('chat:toggle', e => {
+    const pet = sender(e);
+    if (pet) chatWith(pet.id);
+    else if (e.sender === settingsWindow?.webContents) toggleChat();
   });
-
-  ipcMain.on('chat:toggle', toggleChat);
   ipcMain.on('chat:close', () => chatWindow.close());
   ipcMain.on('chat:redock', () => chatWindow.redock());
   ipcMain.on('chat:set-always-on-top', (_event, flag) => chatWindow.setAlwaysOnTop(flag));
   ipcMain.handle('chat:get-state', () => chatWindow.getState());
 
-  ipcMain.handle('pet:get-actor-pos', () => buildActorPosPayload({ x: petActorScreenX, vx: 0, immediate: true }));
-
-  ipcMain.on('pet:move-by', (_e, dx, dy) => {
-    if (!petWindow || petWindow.isDestroyed()) return;
-    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
-    // Accumulate unclamped deltas so small movements can cross a monitor seam.
-    dragPosition ??= { x: petActorScreenX, y: petBandY };
-    dragPosition.x += dx;
-    dragPosition.y += dy;
-    // Use a point on the visible body, keeping it free to reach either side of a seam.
-    const anchorX = PET_WIN_W / 2;
-    const anchorY = Math.round(PET_WIN_H * 0.8);
-    const area = screen.getDisplayNearestPoint({
-      x: Math.round(dragPosition.x + anchorX),
-      y: Math.round(dragPosition.y + anchorY),
-    }).workArea;
-    petActorScreenX = Math.max(area.x - anchorX, Math.min(area.x + area.width - anchorX, dragPosition.x));
-    const minY = area.y - anchorY;
-    const maxY = area.y + area.height - anchorY;
-    syncPetBandWindow(area, Math.max(minY, Math.min(maxY, dragPosition.y)));
-    sendPetActorPos({ x: petActorScreenX, vx: 0, immediate: true });
-  });
-
-  ipcMain.on('pet:save-pos', (event) => {
-    if (event.sender !== petWindow?.webContents) return;
-    petMouse.setDragging(false);
-    dragPosition = null;
-    context.record('landed', configStore.getAll().ai.context);
-    // A drag can move the band onto a monitor with a different height limit.
-    if (settingsWindow) walkGuide.publish();
-    if (walkController) {
-      walkController.releaseFromDrag(true);
-      return;
-    }
-    configStore.update({ windowX: Math.round(petActorScreenX), windowY: Math.round(petBandY) });
-  });
-
-  ipcMain.on('pet:walk-pause', (event, reason, active) => {
-    if (reason === 'interact' && active && event.sender === petWindow?.webContents) {
-      context.record('touch', configStore.getAll().ai.context);
-    }
-    if (reason === 'drag') {
-      if (event.sender !== petWindow?.webContents) return;
-      if (active) walkGuide?.stop();
-      petMouse.setDragging(Boolean(active));
-      dragPosition = null;
-    }
-    if (walkController && reason) {
-      walkController.setPauseReason(String(reason), Boolean(active));
-    }
-  });
+  ipcMain.handle('pet:get-actor-pos', e => sender(e)?.position());
+  ipcMain.on('pet:move-by', (e, dx, dy) => sender(e)?.move(dx, dy));
+  ipcMain.on('pet:save-pos', e => sender(e)?.save());
+  ipcMain.on('pet:walk-pause', (e, reason, active) => sender(e)?.pause(reason, active));
 
   ipcMain.on('walk:set-guide', (event, mode) => {
     if (event.sender === settingsWindow?.webContents && ['off', 'preview', 'edit'].includes(mode)) {
-      walkGuide.setMode(mode);
-    } else if (event.sender === petWindow?.webContents && mode === 'off') {
-      walkGuide.stop();
+      manager.active.walkGuide.setMode(mode);
+    } else if (event.sender === manager.active.petWindow.webContents && mode === 'off') {
+      manager.active.walkGuide.stop();
     }
   });
 
   ipcMain.on('walk:update-guide', (event, action, commit) => {
-    const desktop = event.sender === petWindow?.webContents;
+    const desktop = event.sender === manager.active.petWindow.webContents;
     if (!desktop && event.sender !== settingsWindow?.webContents) return;
-    walkGuide.update(action, commit === true, desktop);
+    manager.active.walkGuide.update(action, commit === true, desktop);
   });
 
   ipcMain.on('walk:guide-dragging', (event, active) => {
-    if (event.sender === petWindow?.webContents) walkGuide.dragging(active === true);
+    if (event.sender === manager.active.petWindow.webContents) manager.active.walkGuide.dragging(active === true);
   });
 
   ipcMain.handle('walk:use-current-height', () => {
-    if (!petWindow || petWindow.isDestroyed()) return null;
-    const workArea = getPetBandWorkArea();
-    const groundOffsetPx = computeGroundOffsetFromWindowY(workArea, petBandY, PET_WIN_H);
-    walkGuide.update({ type: 'height', groundOffsetPx }, true, false);
+    const { area, y } = manager.active.coordinates();
+    const groundOffsetPx = computeGroundOffsetFromWindowY(area, y, 420);
+    manager.active.walkGuide.update({ type: 'height', groundOffsetPx }, true, false);
     return configStore.getAll();
   });
-
-  ipcMain.handle('walk:snap-now', () => {
-    if (walkController) {
-      walkController.snapToTrack(true);
-    }
+  ipcMain.handle('walk:snap-now', e => {
+    (sender(e) || manager.active).walkController.snapToTrack(true);
     return true;
   });
-
-  ipcMain.on('pet:context-menu', () => {
-    if (petWindow && !petWindow.isDestroyed()) {
-      buildContextMenu().popup({ window: petWindow });
-    }
+  ipcMain.on('pet:context-menu', e => {
+    const i = sender(e);
+    if (i) buildContextMenu(i.id).popup({ window: i.petWindow });
   });
 
   ipcMain.on('app:open-settings', (_e, page) => {
+    if (sender(_e)) manager.setActivePet(sender(_e).id);
     const target = ['lore', 'memory', 'ai-setup'].includes(page) ? page : false;
     openSettingsWindow(target);
   });
@@ -921,17 +763,15 @@ function registerIpc() {
       dsh: 'DSH 客户端',
     };
     const label = labels[toolId] || 'Codex';
-    if (petWindow && !petWindow.isDestroyed()) {
-      petWindow.webContents.send('monitor:status', {
-        tool: toolId,
-        label,
-        state: 'completed',
-        detail: `${label} 对话已完成！（测试提醒）`,
-        activeTools: [],
-        mutedByFocus: false,
-        timestamp: Date.now(),
-      });
-    }
+    manager.monitorStatus({
+      tool: toolId,
+      label,
+      state: 'completed',
+      detail: `${label} 对话已完成！（测试提醒）`,
+      activeTools: monitorManager.getActiveTools(),
+      mutedByFocus: false,
+      timestamp: Date.now(),
+    });
     return true;
   });
 
@@ -996,9 +836,9 @@ function registerIpc() {
   })) {
     ipcMain.handle('chat:' + channel, (_, id) => {
       const cfg = configStore.getAll();
-      if (method === 'listConversations') return memoryStore.listConversations(cfg.ai.memoryScope, cfg.operatorId);
+      if (method === 'listConversations') return memoryStore.listConversations(cfg.ai.memoryScope, memoryId(cfg));
       conversations.cancelRequest(null, false);
-      memoryStore[method](cfg.ai.memoryScope, cfg.operatorId, id);
+      memoryStore[method](cfg.ai.memoryScope, memoryId(cfg), id);
       broadcastMemoryUpdate();
       return getActiveMemory();
     });
@@ -1012,7 +852,7 @@ if (!isSmokeTest) {
     app.quit();
   } else {
     app.on('second-instance', () => {
-      showPetWindow(petWindow);
+      manager?.showAll();
       openSettingsWindow();
     });
   }
@@ -1048,108 +888,34 @@ app.whenReady().then(() => {
   memoryStore = new MemoryStore(path.join(userDataDir, 'companion-memory.json'), name =>
     catalog.getAllEntries().find(item => item.type === 'Operator' && item.name === name)?.id);
   conversations = new ConversationService({
-    config: () => configStore.getAll(), memory: memoryStore, entry: id => catalog.getEntry(id),
+    config: () => configStore.getAll(), memoryId, memory: memoryStore, entry: id => catalog.getEntry(id),
     prepare: (id, type) => loreStore.prepareLore(id, type, syncLore),
     describe: flags => context.describe(flags, getPomodoroState().active),
     emit: (channel, payload) => chatWindow?.send(channel, payload),
     updated: broadcastMemoryUpdate, consolidate: runConsolidation,
-    react: () => { if (petWindow && !petWindow.isDestroyed()) petWindow.webContents.send('pet:react'); },
+    react: () => manager.active.send('pet:react'),
   });
   monitorManager = new MonitorManager(cfg.monitors);
 
   monitorManager.on('status', async (evt) => {
     if (evt.state === 'completed') context.record('task', configStore.getAll().ai.context);
-    const activeTools = Array.isArray(evt.activeTools) ? evt.activeTools : [];
-    if (walkController) {
-      walkController.setWorking(activeTools.length > 0);
-    }
     let mutedByFocus = false;
     if (evt.state === 'completed' && configStore.getAll().dndWhenFocused) {
       mutedByFocus = await isToolFocused(evt.tool);
     }
-    if (petWindow && !petWindow.isDestroyed()) {
-      petWindow.webContents.send('monitor:status', {
-        ...evt,
-        mutedByFocus,
-      });
-    }
+    manager.monitorStatus({ ...evt, mutedByFocus, activeTools: monitorManager.getActiveTools() });
   });
 
+  manager = new PetManager({ BrowserWindow, screen, configStore, context,
+    settings: () => settingsWindow, changed: publishConfig });
   registerAssetProtocol();
   registerIpc();
-  createPetWindow();
-  walkController = new WalkController({
-    winW: PET_WIN_W,
-    winH: PET_WIN_H,
-    walkCfg: cfg.walk,
-    scale: cfg.scale,
-    lockPosition: cfg.lockPosition,
-    getWorkArea: () => getPetBandWorkArea(),
-    getWindowPos: () => {
-      if (!petWindow || petWindow.isDestroyed()) return null;
-      return { x: petActorScreenX, y: petBandY };
-    },
-    setWindowBounds: (x, y) => {
-      // Horizontal motion is GPU-composited inside the full-width transparent band;
-      // only invoke OS setBounds when vertical ground Y actually changes.
-      petActorScreenX = x;
-      if (Math.round(y) !== petBandY) {
-        syncPetBandWindow(getPetBandWorkArea(), y);
-      }
-    },
-    onPositionUpdate: (pos) => {
-      petActorScreenX = pos.x;
-      if (Math.round(pos.y) !== petBandY) {
-        syncPetBandWindow(getPetBandWorkArea(), pos.y);
-      }
-      sendPetActorPos(pos);
-    },
-    onLanded: (info) => {
-      if (info.impactSpeed >= 180) context.record('landed', configStore.getAll().ai.context);
-      if (petWindow && !petWindow.isDestroyed()) petWindow.webContents.send('pet:landed', info);
-    },
-    onVisualState: (state) => {
-      if (petWindow && !petWindow.isDestroyed()) {
-        petWindow.webContents.send('walk:state', state);
-      }
-    },
-    onPositionPersist: (windowX, windowY) => {
-      configStore.update({ windowX, windowY });
-    },
-  });
+  manager.initFromConfig();
   chatWindow = createChatWindow(BrowserWindow, {
-    configStore, getAnchor: getChatAnchor,
-    setPaused: active => walkController.setPauseReason('chat', active),
+    configStore, getAnchor: () => manager.active.getChatAnchor(),
+    setPaused: active => manager.active?.walkController.setPauseReason('chat', active),
   });
-  walkController.start();
-  walkGuide = createWalkGuide({
-    controller: walkController,
-    mouse: petMouse,
-    getArea: getPetBandWorkArea,
-    getWalk: () => configStore.getAll().walk,
-    persist: walk => applyConfigPatch({ walk }),
-    send: state => {
-      for (const win of [petWindow, settingsWindow]) {
-        if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) {
-          win.webContents.send('walk:guide-state', state);
-        }
-      }
-    },
-  });
-
-  const handleDisplayChange = () => {
-    if (!petWindow || petWindow.isDestroyed()) return;
-    walkGuide.stop();
-    const nextWorkArea = screen.getDisplayNearestPoint({
-      x: Math.round(petActorScreenX + PET_WIN_W / 2),
-      y: Math.round(petBandY + PET_WIN_H / 2),
-    }).workArea;
-    syncPetBandWindow(nextWorkArea, petBandY);
-    if (walkController) {
-      walkController.snapToTrack(false);
-      walkGuide.publish();
-    }
-  };
+  const handleDisplayChange = () => manager.handleDisplayChange();
   screen.on('display-metrics-changed', handleDisplayChange);
   screen.on('display-added', handleDisplayChange);
   screen.on('display-removed', handleDisplayChange);
@@ -1159,8 +925,7 @@ app.whenReady().then(() => {
     console.warn('Tray unavailable', error.message);
   }
   app.on('activate', () => {
-    if (!petWindow) createPetWindow();
-    showPetWindow(petWindow);
+    manager.showAll();
     openSettingsWindow();
   });
   setupWaterReminder();
@@ -1176,6 +941,7 @@ app.whenReady().then(() => {
   if (!isSmokeTest) void checkUpdates(false);
 
   if (process.argv.includes('--smoke-test')) {
+    const { petWindow } = manager.active;
     const errors = [];
     petWindow.webContents.on('console-message', (event) => {
       if (event.level >= 3) errors.push(event.message);
@@ -1217,12 +983,12 @@ app.whenReady().then(() => {
 app.on('before-quit', () => {
   conversations?.cancelRequest(null, false);
   chatWindow?.quit();
-  walkGuide?.stop();
+  manager?.active?.walkGuide.stop();
 });
 
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
-  if (walkController) walkController.stop();
+  manager?.destroyAll();
   if (monitorManager) monitorManager.stopAll();
   stopPomodoro();
   if (waterTimer) clearInterval(waterTimer);
