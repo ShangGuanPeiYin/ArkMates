@@ -2,69 +2,142 @@ name: Build and Release ArkMates
 
 on:
   push:
-    tags:
-      - 'v*'
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release-windows:
+  build-windows:
     runs-on: windows-latest
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Run unit tests
-        run: npm test
-
-      - name: Build Windows Installer & Portable ZIP
-        run: npm run dist
-
-      - name: Verify Windows release files
-        id: verify
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist:win
+      - name: Verify and collect windows packages
         shell: pwsh
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") {
             throw "Tag $env:GITHUB_REF_NAME does not match package version $version"
           }
-          foreach ($file in "dist/ArkMates-Setup-$version.exe", "dist/ArkMates-$version-win-x64.zip") {
-            if ((Get-Item -LiteralPath $file -ErrorAction Stop).Length -eq 0) {
-              throw "Empty artifact: $file"
-            }
+          New-Item -ItemType Directory -Path packages
+          $files = @(
+            "ArkMates-Setup-$version.exe"
+            "ArkMates-$version-win-x64.zip"
+          )
+          foreach ($file in $files) {
+            $item = Get-Item -LiteralPath "dist/$file" -ErrorAction Stop
+            if (!$item.Length) { throw "Empty package $file" }
+            Copy-Item -LiteralPath $item.FullName -Destination packages
           }
-          "version=$version" >> $env:GITHUB_OUTPUT
-
-      - name: Upload artifacts to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@v4
         with:
-          fail_on_unmatched_files: true
-          generate_release_notes: true
+          name: packages-windows
+          path: packages/*
+          if-no-files-found: error
+          compression-level: 0
+
+  build-ubuntu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist:linux
+      - name: Verify and collect ubuntu packages
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") {
+            throw "Tag $env:GITHUB_REF_NAME does not match package version $version"
+          }
+          New-Item -ItemType Directory -Path packages
+          $files = @(
+            "ArkMates-$version-linux-amd64.deb"
+            "ArkMates-$version-linux-x86_64.AppImage"
+          )
+          foreach ($file in $files) {
+            $item = Get-Item -LiteralPath "dist/$file" -ErrorAction Stop
+            if (!$item.Length) { throw "Empty package $file" }
+            Copy-Item -LiteralPath $item.FullName -Destination packages
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-ubuntu
+          path: packages/*
+          if-no-files-found: error
+          compression-level: 0
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist:mac
+      - name: Verify and collect macos packages
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") {
+            throw "Tag $env:GITHUB_REF_NAME does not match package version $version"
+          }
+          New-Item -ItemType Directory -Path packages
+          $files = @(
+            "ArkMates-$version-mac-arm64.dmg"
+            "ArkMates-$version-mac-arm64.zip"
+            "ArkMates-$version-mac-x64.dmg"
+            "ArkMates-$version-mac-x64.zip"
+          )
+          foreach ($file in $files) {
+            $item = Get-Item -LiteralPath "dist/$file" -ErrorAction Stop
+            if (!$item.Length) { throw "Empty package $file" }
+            Copy-Item -LiteralPath $item.FullName -Destination packages
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-macos
+          path: packages/*
+          if-no-files-found: error
+          compression-level: 0
+
+  publish-release:
+    needs: [build-windows, build-ubuntu, build-macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          merge-multiple: true
+          path: packages
+      - uses: softprops/action-gh-release@v2
+        with:
           name: ArkMates ${{ github.ref_name }}
+          fail_on_unmatched_files: true
+          files: packages/*
           body: |
-            ## ArkMates ${{ github.ref_name }} (Windows x64)
+            ## 下载与安装
 
-            把《明日方舟》干员带到 Windows 桌面的 AI 编程伴侣与桌面助手。
+            - **Windows x64** 运行 Setup 安装程序，或完整解压便携 ZIP 后启动 `ArkMates.exe`。
+            - **Ubuntu x64** 在下载目录执行 `sudo apt install ./ArkMates-*-linux-amd64.deb`，或给 .AppImage 添加执行权限后双击运行。X11 下可用 `sudo apt install xdotool wmctrl` 启用窗口检测与切换，Wayland 下自动停用这两项功能。
+            - **macOS** Apple 芯片选 arm64，Intel 选 x64。打开 DMG 或解压 ZIP，将 ArkMates 拖入「应用程序」。应用未签名，首次打开若被拦截，请确认来源可信后在「系统设置 → 隐私与安全性」选择「仍要打开」。窗口检测和切换需要按提示允许辅助功能及自动化权限。
 
-            ### 下载说明
-            - **安装版（推荐）**：下载 `ArkMates-Setup-*.exe`，双击安装即可自动创建桌面与开始菜单快捷方式（支持 uTools 直接搜索启动）。
-            - **绿色便携版**：下载 `ArkMates-*-win-x64.zip`，解压后直接运行 `ArkMates.exe`。
-
-            ### 首次使用
-            启动后在 PRTS 设置终端点击 **「在线获取干员目录」**（默认 jsDelivr CDN，支持按需单个秒下、热门 5 位或全部下载），或点击 **「选择目录」** 复用本地已有的 ArkPets / Ark-Models 文件夹。
-          files: |
-            dist/ArkMates-Setup-${{ steps.verify.outputs.version }}.exe
-            dist/ArkMates-${{ steps.verify.outputs.version }}-win-x64.zip
+            首次启动后，在「干员与素材」中在线获取干员目录，或选择本地 ArkPets / Ark-Models 目录。

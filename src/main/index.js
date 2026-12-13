@@ -96,31 +96,26 @@ function getIconSearchDirs() {
   return dirs;
 }
 
-function createAppIcon() {
-  for (const assetsDir of getIconSearchDirs()) {
-    for (const file of ['icon.ico', 'icon.png', 'tray-icon.png']) {
-      const p = path.join(assetsDir, file);
-      if (fs.existsSync(p)) {
-        const img = nativeImage.createFromPath(p);
-        if (!img.isEmpty()) return img;
-      }
+function loadIcon(pngFiles) {
+  const files = process.platform === 'win32' ? ['icon.ico', ...pngFiles] : pngFiles;
+  for (const file of files) {
+    for (const dir of getIconSearchDirs()) {
+      const iconPath = path.join(dir, file);
+      if (!fs.existsSync(iconPath)) continue;
+      const image = nativeImage.createFromPath(iconPath);
+      if (!image.isEmpty()) return image;
     }
   }
   return nativeImage.createEmpty();
 }
 
+function createAppIcon() {
+  return loadIcon(['icon.png', 'tray-icon.png']);
+}
+
 function createTrayIcon() {
-  // Windows Tray renders .ico natively across 16/24/32px DPI scales; PNG is fallback.
-  for (const assetsDir of getIconSearchDirs()) {
-    for (const file of ['icon.ico', 'tray-icon.png', 'icon.png']) {
-      const p = path.join(assetsDir, file);
-      if (fs.existsSync(p)) {
-        const img = nativeImage.createFromPath(p);
-        if (!img.isEmpty()) return img;
-      }
-    }
-  }
-  return nativeImage.createEmpty();
+  const icon = loadIcon(['tray-icon.png', 'icon.png']);
+  return process.platform === 'darwin' && !icon.isEmpty() ? icon.resize({ height: 18 }) : icon;
 }
 
 let audioCache;
@@ -1125,7 +1120,16 @@ app.whenReady().then(() => {
   screen.on('display-metrics-changed', handleDisplayChange);
   screen.on('display-added', handleDisplayChange);
   screen.on('display-removed', handleDisplayChange);
-  createTray();
+  try {
+    createTray();
+  } catch (error) {
+    console.warn('Tray unavailable', error.message);
+  }
+  app.on('activate', () => {
+    if (!petWindow) createPetWindow();
+    showPetWindow(petWindow);
+    openSettingsWindow();
+  });
   setupWaterReminder();
   monitorManager.startAll();
 
@@ -1189,7 +1193,7 @@ app.on('will-quit', () => {
   if (waterTimer) clearInterval(waterTimer);
 });
 
-app.on('window-all-closed', (e) => {
-  // Keep app alive in system tray on Windows
-  e.preventDefault();
+// Stay resident while the tray or macOS Dock can reopen the app.
+app.on('window-all-closed', () => {
+  if (!tray && process.platform !== 'darwin') app.quit();
 });

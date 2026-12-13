@@ -2,10 +2,16 @@
   <img src="./assets/icon.png" alt="ArkMates" width="96" height="96" />
   <h1>ArkMates</h1>
   <p><strong>AI 任务完成时，让《明日方舟》干员提醒你。</strong></p>
-  <p>v1.4.3 · Windows 10 / 11 x64</p>
+  <p>v1.4.4 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.3/ArkMates-Setup-1.4.3.exe">下载安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.3/ArkMates-1.4.3-win-x64.zip">下载便携版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.4/ArkMates-Setup-1.4.4.exe">Windows 安装版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.4/ArkMates-1.4.4-win-x64.zip">Windows 便携版</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.4/ArkMates-1.4.4-linux-amd64.deb">Ubuntu DEB</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.4/ArkMates-1.4.4-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.4/ArkMates-1.4.4-mac-arm64.dmg">macOS arm64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.4/ArkMates-1.4.4-mac-arm64.zip">arm64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.4/ArkMates-1.4.4-mac-x64.dmg">macOS x64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.4/ArkMates-1.4.4-mac-x64.zip">x64 ZIP</a> ·
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
   </p>
 </div>
@@ -20,11 +26,16 @@
 
 ## 快速开始
 
-1. **启动应用。** 安装版运行安装程序，便携版先完整解压 ZIP，再运行 `ArkMates.exe`。两种方式都无需安装 Node.js。
+1. **按平台安装并启动。**
+   - **Windows x64** 运行 Setup 安装程序，或完整解压便携 ZIP 后启动 `ArkMates.exe`。
+   - **Ubuntu x64** 在下载目录执行 `sudo apt install ./ArkMates-*-linux-amd64.deb`，或给 .AppImage 添加执行权限后双击运行。X11 下可用 `sudo apt install xdotool wmctrl` 启用窗口检测与切换，Wayland 下自动停用这两项功能。
+   - **macOS** Apple 芯片选 arm64，Intel 选 x64。打开 DMG 或解压 ZIP，将 ArkMates 拖入「应用程序」。应用未签名，首次打开若被拦截，请确认来源可信后在「系统设置 → 隐私与安全性」选择「仍要打开」。窗口检测和切换需要按提示允许辅助功能及自动化权限。
 2. **选择干员。** 在「01 干员与素材」点击「在线获取干员目录（推荐）」，搜索干员，点击带「云端」标记的卡片即可下载并部署。已有 ArkPets 或 Ark-Models 素材时，点击「选择已有本地文件夹」，选中包含 `models_data.json` 的根目录。
 3. **试一次提醒。** 打开「03 AI 工具监测」，点击常用工具旁的「测试提醒」。确认桌面气泡和声音符合预期后，再运行实际任务。测试提醒只验证提醒效果，不检查工具日志。
 
 关掉设置窗口后，桌宠会继续运行。双击系统托盘图标即可重新打开设置，右键干员或托盘图标可退出应用。
+
+**v1.4.4 更新**　新增 Ubuntu 与 macOS 安装包，支持 macOS 和 Linux X11 前台窗口检测与切换。
 
 **v1.4.3 更新**　「04 番茄钟与对话」新增 AI 快捷对话总开关和独立的双击开关。人设、档案和记忆默认收起，喝水提醒开启后才显示间隔设置。
 
@@ -189,7 +200,7 @@
 
 ## 开发与测试
 
-Windows 源码开发推荐使用 Node.js 22，与发布工作流一致。项目使用 Electron 36.9.5、PixiJS 7 和 pixi-spine 4。
+源码开发推荐使用 Node.js 22，与发布工作流一致。项目使用 Electron 36.9.5、PixiJS 7 和 pixi-spine 4。
 
 ```powershell
 git clone https://github.com/ShangGuanPeiYin/ArkMates.git
@@ -199,7 +210,7 @@ npm test
 npm start
 ```
 
-安装依赖后，也可双击根目录的 `启动方舟桌宠.vbs` 静默启动。运行 `npm run dist` 可在 `dist` 目录生成 Windows 安装包和便携 ZIP。
+在对应平台执行 `npm run dist:win`、`npm run dist:linux` 或 `npm run dist:mac` 打包。Windows 安装依赖后，也可双击根目录的 `启动方舟桌宠.vbs` 静默启动。运行 `npm run dist` 可在 `dist` 目录生成 Windows 安装包和便携 ZIP。
 
 从旧版源码升级时，先从托盘退出旧实例，重新执行 `npm ci`。Windows 透明无框窗口依赖 [Electron 的失焦重绘修复](https://github.com/electron/electron/pull/47957)，请确认运行时版本与锁文件一致。
 
@@ -210,7 +221,7 @@ npm start
 
 ```text
 ArkMates/
-├── .github/workflows/release.yml   # 推送 v* 标签后测试、构建并发布 Windows 安装包和便携版
+├── .github/workflows/release.yml   # 推送 v* 标签后测试、构建并发布三个平台的安装包和压缩包
 ├── .interface-design/system.md     # 界面设计规范
 ├── assets/                         # 应用和托盘图标、README 截图
 ├── scripts/launcher.cs             # 本地 Electron 启动器源码
@@ -235,7 +246,7 @@ ArkMates/
 │   │   ├── conversationService.js  # 流式请求、停止、重生成与会话隔离
 │   │   ├── memoryStore.js          # 多会话、分层记忆与旧版迁移
 │   │   ├── monitors/               # Antigravity、Codex、DSH 监听器及状态管理
-│   │   ├── windowHelper.js         # Windows 前台窗口检测与切换
+│   │   ├── windowHelper.js         # 跨平台前台窗口检测与切换
 │   │   └── preload.js              # 主进程与渲染进程之间的接口
 │   └── renderer/
 │       ├── pet.*                   # Spine 画布、同层移动、状态胶囊与提醒
@@ -245,7 +256,7 @@ ArkMates/
 │       ├── skinSelection.js        # 服装选择优先级、翻页与按需下载部署
 │       └── settings.*              # PRTS 设置终端、单行服装栏与双端巡逻滑轨
 ├── tests/                          # Node.js 单元测试，覆盖范围见下方表格
-├── package.json                    # 依赖、运行脚本与 Windows 打包配置
+├── package.json                    # 依赖、运行脚本与跨平台打包配置
 └── 启动方舟桌宠.vbs                 # 从源码静默启动
 ```
 
@@ -269,6 +280,7 @@ ArkMates/
 | [streaming.test.js](./tests/streaming.test.js) | UTF-8 拆包、SSE 事件、接口回退、禁用时阻止请求、停止、重生成与迟到回复隔离 |
 | [memory.test.js](./tests/memory.test.js) | 旧版备份与无损迁移、换装延续、分层记忆、多会话管理和摘要整理 |
 | [petWindow.test.js](./tests/petWindow.test.js) | 透明窗口生命周期、首次绘制、托盘与重复启动、对话焦点 |
+| [windowHelper.test.js](./tests/windowHelper.test.js) | 前台窗口检测、应用激活、权限与工具缺失及 Wayland 降级 |
 | [petMouse.test.js](./tests/petMouse.test.js) | [petMouse.js](./src/main/petMouse.js) 的跨屏坐标、缩放、静止指针命中、浮层间隙、拖拽锁定与释放 |
 | [llmConnection.test.js](./tests/llmConnection.test.js) | 模拟接口验证模型解析、连接耗时、DeepSeek 禁用思考、缺失密钥、HTTP 错误与超时 |
 | [chatWindow.test.js](./tests/chatWindow.test.js) | 顶部与侧面避让、多屏与窄屏、禁用时阻止打开、尺寸记忆、置顶和巡逻暂停恢复 |

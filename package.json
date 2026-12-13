@@ -1,14 +1,17 @@
 {
   "name": "ark-ai-pet",
   "productName": "ArkMates",
-  "version": "1.4.3",
-  "description": "ArkMates — 明日方舟干员 Windows 桌面伴侣，支持本地 Spine 渲染与 Antigravity / Codex / DSH 对话完成提醒",
+  "version": "1.4.4",
+  "description": "ArkMates — 明日方舟干员 桌面伴侣，支持本地 Spine 渲染与 Antigravity / Codex / DSH 对话完成提醒",
   "main": "src/main/index.js",
   "scripts": {
     "start": "electron .",
     "test": "node --test tests/*.test.js",
     "dist:dir": "electron-builder --win --dir --publish never",
-    "dist": "electron-builder --win --x64 --publish never"
+    "dist": "electron-builder --win --x64 --publish never",
+    "dist:win": "electron-builder --win --x64 --publish never",
+    "dist:mac": "electron-builder --mac --publish never",
+    "dist:linux": "electron-builder --linux --publish never"
   },
   "build": {
     "appId": "com.shangguanpeiyin.arkmates",
@@ -59,6 +62,54 @@
       "createStartMenuShortcut": true,
       "shortcutName": "ArkMates",
       "artifactName": "${productName}-Setup-${version}.${ext}"
+    },
+    "mac": {
+      "icon": "assets/icon.png",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "${productName}-${version}-mac-${arch}.${ext}",
+      "identity": null,
+      "category": "public.app-category.utilities"
+    },
+    "linux": {
+      "icon": "assets/icon.png",
+      "target": [
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "${productName}-${version}-linux-${arch}.${ext}",
+      "category": "Utility",
+      "maintainer": "ShangGuanPeiYin <ShangGuanPeiYin@users.noreply.github.com>",
+      "desktop": {
+        "entry": {
+          "Name": "ArkMates",
+          "Terminal": false
+        }
+      }
     }
   },
   "dependencies": {
@@ -68,5 +119,6 @@
   "devDependencies": {
     "electron": "36.9.5",
     "electron-builder": "^26.18.0"
-  }
+  },
+  "homepage": "https://github.com/ShangGuanPeiYin/ArkMates"
 }

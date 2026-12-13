@@ -29,10 +29,76 @@ function runPowerShell(script) {
   });
 }
 
-/**
- * Returns { processName, title } of the current foreground Windows application.
- */
+// A successful activation can have empty stdout. Reserve null for command failures.
+function runDesktopCommand(command, ...args) {
+  return new Promise((resolve) => {
+    execFile(command, args, { timeout: 4000 }, (err, stdout) => {
+      resolve(err ? null : stdout.trim());
+    });
+  }).catch(() => null);
+}
+
+function hasX11() {
+  return process.platform === 'linux' && process.env.DISPLAY &&
+    !process.env.WAYLAND_DISPLAY && process.env.XDG_SESSION_TYPE?.toLowerCase() !== 'wayland';
+}
+
 async function getForegroundWindowInfo() {
+  if (process.platform === 'win32') return getWindowsForeground();
+  if (process.platform === 'darwin') {
+    const raw = await runDesktopCommand('osascript', '-e', `
+      tell application "System Events"
+        set activeApp to first application process whose frontmost is true
+        set windowTitle to ""
+        try
+          set windowTitle to name of front window of activeApp
+        end try
+        return (name of activeApp) & linefeed & windowTitle
+      end tell`);
+    if (!raw) return null;
+    const [processName, ...lines] = raw.split(/\r?\n/);
+    return { processName, title: lines.join('\n') };
+  }
+  if (!hasX11()) return null;
+  const id = await runDesktopCommand('xdotool', 'getactivewindow');
+  if (!/^\d+$/.test(id)) return null;
+  const [title, pid] = await Promise.all([
+    runDesktopCommand('xdotool', 'getwindowname', id),
+    runDesktopCommand('xdotool', 'getwindowpid', id),
+  ]);
+  const processName = /^\d+$/.test(pid) ? await runDesktopCommand('ps', '-p', pid, '-o', 'comm=') : '';
+  return title || processName ? { processName: processName || '', title: title || '' } : null;
+}
+
+async function activateDesktopTool(keyword) {
+  if (process.platform === 'darwin') {
+    const result = await runDesktopCommand('osascript', '-e', `
+      on run argv
+        set needle to item 1 of argv
+        tell application "System Events"
+          repeat with candidate in (application processes whose background only is false)
+            try
+              if (name of candidate contains needle) or (exists (windows of candidate whose name contains needle)) then
+                set frontmost of candidate to true
+                return "OK"
+              end if
+            end try
+          end repeat
+        end tell
+      end run`, keyword);
+    return result === 'OK';
+  }
+  if (!hasX11()) return false;
+  if (await runDesktopCommand('wmctrl', '-a', keyword) !== null) return true;
+  for (const field of ['--name', '--class']) {
+    const ids = await runDesktopCommand('xdotool', 'search', '--onlyvisible', field, keyword);
+    const id = ids?.split(/\s+/).find(value => /^\d+$/.test(value));
+    if (id && await runDesktopCommand('xdotool', 'windowactivate', id) !== null) return true;
+  }
+  return false;
+}
+
+async function getWindowsForeground() {
   const ps = `
 Add-Type @"
 using System;
@@ -64,7 +130,7 @@ $p = Get-Process -Id $pidOut -ErrorAction SilentlyContinue
 
 async function isToolFocused(toolId) {
   const hint = TOOL_WINDOW_HINTS[toolId];
-  if (!hint) return false;
+  if (!Object.hasOwn(TOOL_WINDOW_HINTS, toolId)) return false;
   const fg = await getForegroundWindowInfo();
   if (!fg) return false;
 
@@ -85,7 +151,9 @@ async function isToolFocused(toolId) {
  */
 async function focusToolWindow(toolId) {
   const hint = TOOL_WINDOW_HINTS[toolId];
-  if (!hint) return false;
+  if (!Object.hasOwn(TOOL_WINDOW_HINTS, toolId)) return false;
+
+  if (process.platform !== 'win32') return activateDesktopTool(hint.titleKeywords[0]);
 
   const titlePatterns = hint.titleKeywords.map((k) => `'${k.replace(/'/g, "''")}'`).join(',');
   const procPatterns = hint.processNames.map((p) => `'${p.replace(/'/g, "''")}'`).join(',');
