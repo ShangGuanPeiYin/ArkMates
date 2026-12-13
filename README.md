@@ -2,6 +2,7 @@
   <img src="./assets/icon.png" alt="ArkMates" width="96" height="96" />
   <h1>ArkMates</h1>
   <p><strong>AI 任务完成时，让《明日方舟》干员提醒你。</strong></p>
+  <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
   <p>v1.6.0 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.0/ArkMates-Setup-1.6.0.exe">Windows 安装版</a> ·
