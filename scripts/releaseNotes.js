@@ -3,12 +3,12 @@ const path = require('node:path');
 
 const categories = { 新增: '✨', 优化: '🎨', 修复: '🐛', 移除: '🗑️' };
 
-function releaseNotes(readme, tag) {
-  const lines = readme.split(/\r?\n/);
+function releaseNotes(changelog, tag) {
+  const lines = changelog.split(/\r?\n/);
   const heading = '**' + tag + ' 更新**';
   const start = lines.indexOf(heading);
   if (start < 0 || lines.lastIndexOf(heading) !== start) {
-    throw new Error('README 需要唯一的版本标题 ' + heading);
+    throw new Error('CHANGELOG.md 需要唯一的版本标题 ' + heading);
   }
 
   const groups = new Map();
@@ -32,9 +32,9 @@ function releaseNotes(readme, tag) {
 if (require.main === module) {
   const tag = 'v' + require('../package.json').version;
   if (process.argv[2] && process.argv[2] !== tag) throw new Error('Tag must match ' + tag);
-  const readme = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8');
+  const changelog = fs.readFileSync(path.join(__dirname, '..', 'CHANGELOG.md'), 'utf8');
   const footer = fs.readFileSync(path.join(__dirname, 'release-install.md'), 'utf8');
-  process.stdout.write(releaseNotes(readme, tag) + '\n\n' + footer);
+  process.stdout.write(releaseNotes(changelog, tag) + '\n\n' + footer);
 }
 
 module.exports = { releaseNotes };

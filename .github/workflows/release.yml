@@ -130,7 +130,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Generate release notes from the tagged README
+      - name: Generate release notes from CHANGELOG.md
         run: node scripts/releaseNotes.js "$GITHUB_REF_NAME" > release-notes.md
       - uses: actions/download-artifact@v4
         with:
