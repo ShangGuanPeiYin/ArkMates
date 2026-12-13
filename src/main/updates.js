@@ -12,7 +12,35 @@ function isWindowsInstall(packaged, platform, exe) {
     fs.existsSync(path.join(path.dirname(exe), 'Uninstall ArkMates.exe'));
 }
 
-async function latestVersion(fetchRelease) {
+// Use only the changelog section. Installation instructions and links belong on GitHub.
+function summarizeChanges(body) {
+  if (typeof body !== 'string') return '';
+  const lines = body.split(/\r?\n/);
+  const start = lines.findIndex(line => line.trim() === '## 本次更新');
+  if (start < 0) return '';
+  const items = [];
+  let category = '';
+  for (const line of lines.slice(start + 1)) {
+    if (/^#{1,2}\s/.test(line)) break;
+    if (line.startsWith('### ')) {
+      category = line.match(/(新增|优化|修复|移除)\s*$/)?.[1] || '';
+      continue;
+    }
+    if (!line.startsWith('- ')) continue;
+    const text = line.slice(2).replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      .replace(/\*\*|`|[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, '').trim();
+    if (!text) continue;
+    items.push((category ? '【' + category + '】' : '• ') + text);
+    if (items.length > 5) break;
+  }
+  const summary = items.slice(0, 5).join('\n');
+  const chars = Array.from(summary);
+  return chars.length > 240 || items.length > 5
+    ? chars.slice(0, 240).join('') + '…\n完整日志请查看发布页。'
+    : summary;
+}
+
+async function latestRelease(fetchRelease) {
   const res = await fetchRelease(api, {
     headers: { Accept: 'application/vnd.github+json' },
     cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(12000),
@@ -24,7 +52,7 @@ async function latestVersion(fetchRelease) {
       release.draft || release.prerelease) {
     throw new Error('Invalid stable release');
   }
-  return version;
+  return { version, changes: summarizeChanges(release.body) };
 }
 
 async function installUpdate(version, { getUpdater, show, status }) {
@@ -80,9 +108,9 @@ function createUpdateChecker(options) {
     if (busy) return;
     busy = true;
     try {
-      let version;
+      let release;
       try {
-        version = await latestVersion(fetchRelease);
+        release = await latestRelease(fetchRelease);
       } catch {
         if (manual) await message({
           type: 'warning', message: '暂时无法检查更新',
@@ -90,20 +118,33 @@ function createUpdateChecker(options) {
         });
         return;
       }
+      const { version, changes } = release;
+      const page = `${releases}/tag/v${version}`;
       if (!semver.gt(version, current)) {
-        if (manual) await message({ message: `当前已是最新版本 v${current}`, buttons: ['知道了'] });
+        if (!manual) return;
+        const detail = current === version && changes ? `本次更新\n${changes}` : '';
+        const result = await message({
+          message: `当前已是最新版本 v${current}`, detail,
+          buttons: detail ? ['知道了', '查看发布页'] : ['知道了'], cancelId: 0,
+        });
+        if (detail && result.response === 1) await open(page);
         return;
       }
       if (!manual && configStore.getAll().ignoredUpdateVersion === version) return;
-      const page = `${releases}/tag/v${version}`;
+      const buttons = [installed ? '自动更新' : '前往发布页', '下次启动提醒', '忽略此版本'];
+      if (installed && changes) buttons.push('查看发布页');
       const { response } = await message({
         message: `发现新版本 ArkMates v${version}`,
-        detail: `当前版本 v${current}。\n` + (installed
-          ? '选择自动更新后，将从 GitHub 下载本次更新，校验完成后自动关闭桌宠并重启安装。请先保存正在编辑的内容。'
-          : '请前往 GitHub 发布页查看更新并下载适合你系统的版本。'),
-        buttons: [installed ? '自动更新' : '前往发布页', '下次启动提醒', '忽略此版本'],
+        detail: [
+          `当前版本 v${current}`,
+          changes && `本次更新\n${changes}`,
+          installed ? '自动更新会从 GitHub 下载安装包，校验后重启桌宠。请先保存正在编辑的内容。'
+            : '请前往 GitHub 发布页下载适合你系统的版本。',
+        ].filter(Boolean).join('\n\n'),
+        buttons,
         defaultId: 1, cancelId: 1,
       });
+      if (response === 3) return await open(page);
       if (response === 2) configStore.update({ ignoredUpdateVersion: version });
       if (response === 1 && configStore.getAll().ignoredUpdateVersion === version) {
         configStore.update({ ignoredUpdateVersion: '' });
@@ -128,4 +169,4 @@ function createUpdateChecker(options) {
   };
 }
 
-module.exports = { createUpdateChecker, isWindowsInstall, latestVersion };
+module.exports = { createUpdateChecker, isWindowsInstall, latestRelease, summarizeChanges };
