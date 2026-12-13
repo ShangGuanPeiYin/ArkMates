@@ -162,6 +162,37 @@
           <div id="op-list" class="op-grid" role="region" aria-label="干员列表"></div>
         </div>
 
+        <section class="panel click-audio" aria-labelledby="click-title">
+          <h2 class="panel-title" id="click-title">点击音效与互动语音</h2>
+          <div class="audio-row">
+            <select id="click-scope" class="mirror-select" aria-label="点击设置范围">
+              <option value="current">当前干员</option>
+              <option value="defaults">全局默认</option>
+            </select>
+            <span id="click-state" class="toggle-sub"></span>
+            <button type="button" id="click-reset" class="btn-ghost btn-sm hidden">恢复跟随默认</button>
+          </div>
+          <div class="toggle-grid">
+            <label class="toggle-row">
+              <span class="toggle-title">基建点击音效</span>
+              <span class="switch"><input id="click-sfx" type="checkbox" /><span class="slider"></span></span>
+            </label>
+            <label class="toggle-row">
+              <span class="toggle-title">干员专属互动语音</span>
+              <span class="switch"><input id="click-voice" type="checkbox" /><span class="slider"></span></span>
+            </label>
+          </div>
+          <div class="audio-row">
+            <span>配音语种</span>
+            <div class="audio-lang" role="group" aria-label="配音语种">
+              <label><input type="radio" name="voice-lang" value="cn" /><span>中配</span></label>
+              <label><input type="radio" name="voice-lang" value="jp" /><span>日配</span></label>
+            </div>
+            <span id="voice-hint" class="toggle-sub"></span>
+            <button type="button" id="click-preview" class="btn-ghost btn-sm">试听点击效果</button>
+          </div>
+        </section>
+
         <div class="panel">
           <h2 class="panel-title">桌面显示与行为参数</h2>
           <div class="sliders-grid">
@@ -408,11 +439,35 @@
 
         <div class="panel">
           <h2 class="panel-title">声音与免打扰策略</h2>
+          <template id="alert-template">
+            <div class="audio-row alert-choice">
+              <label>通知音</label>
+              <select class="mirror-select">
+                <option value="inherit">跟随默认通知音</option>
+                <option value="default">默认双音节合成音</option>
+                <option value="c_ui_harvest">明日方舟 · 基建收获</option>
+                <option value="c_ui_industfinish_single">明日方舟 · 制造完成</option>
+                <option value="c_ui_intimacy">明日方舟 · 信赖叮铃</option>
+                <option value="c_ui_emojidialogue">明日方舟 · 互动气泡</option>
+                <option value="g_ui_confirm">明日方舟 · 界面确认</option>
+                <option value="operator_cn036">当前干员 · 信赖触摸</option>
+                <option value="custom">自定义本地文件</option>
+                <option value="none">静音</option>
+              </select>
+              <span class="audio-file hidden">
+                <span class="audio-name"></span>
+                <button type="button" class="btn-ghost btn-sm">选择文件</button>
+              </span>
+            </div>
+          </template>
+          <div id="alert-default">
+            <button type="button" id="alert-preview" class="btn-ghost btn-sm">试听</button>
+          </div>
           <div class="toggle-grid">
             <label class="toggle-row">
               <div class="toggle-copy">
-                <div class="toggle-title">对话完成播放提示音</div>
-                <div class="toggle-sub">任务完成时发出双音节清脆提示音</div>
+                <div class="toggle-title">启用通知音</div>
+                <div class="toggle-sub">控制工具完成与定时提醒，不影响点击互动</div>
               </div>
               <span class="switch">
                 <input id="cfg-sound" name="soundEnabled" type="checkbox" />
@@ -434,7 +489,7 @@
 
           <div class="slider-box volume-box">
             <div class="slider-head">
-              <label for="cfg-volume">提示音音量</label>
+              <label for="cfg-volume">通知与点击音量</label>
               <span class="value-chip" id="val-volume">65%</span>
             </div>
             <input id="cfg-volume" name="soundVolume" class="range-input" type="range" min="10" max="100" value="65" />
@@ -732,6 +787,7 @@
   <script src="../../node_modules/pixi-spine/dist/pixi-spine.js"></script>
   <script src="./skinSelection.js"></script>
   <script src="./renderQuality.js"></script>
+  <script src="./audioPlayer.js"></script>
   <script src="./settings.js"></script>
 </body>
 </html>

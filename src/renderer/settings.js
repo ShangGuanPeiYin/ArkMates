@@ -310,6 +310,7 @@
     previewRarity.textContent = group ? rarity.stars : '';
     previewRarity.style.color = rarity.color;
     renderSkins(group, id);
+    renderClick();
     if (assets && previewSpine && loadedPreviewId === id) return;
 
     const resource = assets ? await PIXI.Assets.load(assets.skelUrl).catch(() => null) : null;
@@ -713,8 +714,129 @@
     cfgWalkSnap.checked = walk?.snapToGround !== false;
   }
 
+  const audioPreview = createAudioPlayer(window.arkPet, () => currentCfg, flashSaved);
+  const scope = document.getElementById('click-scope');
+  const clickSfx = document.getElementById('click-sfx');
+  const clickVoice = document.getElementById('click-voice');
+  const resetClick = document.getElementById('click-reset');
+  const languages = [...document.querySelectorAll('input[name="voice-lang"]')];
+  let audioOperator = null;
+  const alertRows = new Map();
+
+  function saveAudio(audio) {
+    audioPreview.cancelClick();
+    audioPreview.cancelAlert();
+    return window.arkPet.updateConfig({ audio }).then(() => flashSaved())
+      .catch(err => flashSaved('保存失败：' + err.message));
+  }
+
+  function renderClick() {
+    const global = scope.value === 'defaults';
+    const enemy = previewGroup?.type === 'Enemy';
+    const override = currentCfg.audio.perOperator[previewGroup?.baseId];
+    const value = { ...currentCfg.audio.defaults, ...(!global && override) };
+    scope.options[0].textContent = '当前干员 · ' + (previewGroup?.name || currentCfg.operatorId);
+    document.getElementById('click-state').textContent = global ? '未单独设置的干员共用'
+      : override ? '已单独设置' : '跟随默认';
+    resetClick.classList.toggle('hidden', global || !override);
+    clickSfx.checked = value.clickSfxEnabled;
+    clickSfx.disabled = !global && !previewGroup;
+    clickVoice.disabled = !global && (!previewGroup || enemy);
+    clickVoice.checked = value.clickVoiceEnabled && !clickVoice.disabled;
+    for (const input of languages) {
+      input.checked = input.value === value.voiceLang;
+      input.disabled = clickVoice.disabled;
+    }
+    document.getElementById('voice-hint').textContent = enemy ? '敌方单位仅可试听点击音效' : '缺少中配时自动使用日配';
+  }
+
+  function clickValues() {
+    return {
+      clickSfxEnabled: clickSfx.checked, clickVoiceEnabled: clickVoice.checked,
+      voiceLang: languages.find(input => input.checked).value,
+    };
+  }
+
+  scope.addEventListener('change', () => {
+    audioPreview.cancelClick();
+    renderClick();
+  });
+  for (const input of [clickSfx, clickVoice, ...languages]) {
+    input.addEventListener('change', () => {
+      const values = clickValues();
+      if (scope.value === 'defaults') saveAudio({ defaults: values });
+      else if (previewGroup) saveAudio({ perOperator: { [previewGroup.baseId]: values } });
+    });
+  }
+  resetClick.addEventListener('click', () => saveAudio({ perOperator: { [previewGroup.baseId]: null } }));
+  document.getElementById('click-preview').addEventListener('click', () => {
+    const values = clickValues();
+    if (previewGroup?.type === 'Enemy') values.clickVoiceEnabled = false;
+    audioPreview.cancelAlert();
+    audioPreview.click(values);
+    if (!values.clickSfxEnabled && !values.clickVoiceEnabled) flashSaved('当前点击已静音');
+  });
+
+  function addAlertRow(container, tool) {
+    const row = document.getElementById('alert-template').content.firstElementChild.cloneNode(true);
+    const select = row.querySelector('select');
+    select.id = 'sound-' + (tool || 'default');
+    row.querySelector('label').htmlFor = select.id;
+    if (!tool) {
+      select.options[0].remove();
+      row.querySelector('label').textContent = '默认通知音';
+      container.prepend(row);
+    } else {
+      container.append(row);
+    }
+    function setSound(sound, file) {
+      const change = tool
+        ? { perTool: { [tool]: { sound, customPath: file } } }
+        : { defaultSound: sound, defaultCustomPath: file };
+      saveAudio({ alerts: change });
+    }
+    select.addEventListener('change', () => setSound(select.value));
+    row.querySelector('button').addEventListener('click', async () => {
+      try {
+        const file = await window.arkPet.pickAudioFile();
+        if (file) setSound('custom', file);
+      } catch (err) {
+        flashSaved('无法选择音频：' + err.message);
+      }
+    });
+    alertRows.set(tool, alerts => {
+      select.value = tool ? alerts.perTool[tool].sound : alerts.defaultSound;
+      const file = tool ? alerts.perTool[tool].customPath : alerts.defaultCustomPath;
+      row.querySelector('.audio-file').classList.toggle('hidden', select.value !== 'custom');
+      const name = row.querySelector('.audio-name');
+      name.textContent = file.split(/[\\/]/).pop() || '未选择文件';
+      name.title = file;
+    });
+  }
+
+  addAlertRow(document.getElementById('alert-default'));
+  document.querySelectorAll('.test-btn').forEach(btn => addAlertRow(btn.closest('.monitor-card'), btn.dataset.tool));
+  document.getElementById('alert-preview').addEventListener('click', () => {
+    audioPreview.cancelClick();
+    audioPreview.alert(null, true);
+    if (currentCfg.audio.alerts.defaultSound === 'none') flashSaved('默认通知音已静音');
+  });
+
+  function syncAudio(cfg) {
+    for (const render of alertRows.values()) render(cfg.audio.alerts);
+    if (audioOperator !== cfg.operatorId) {
+      audioPreview.cancelClick();
+      audioPreview.cancelAlert();
+      audioOperator = cfg.operatorId;
+      previewGroup = null;
+      if (!deploying && previewVersion > 0) loadPreviewOperator(cfg.operatorId).catch(err => flashSaved(err.message));
+    }
+    renderClick();
+  }
+
   function syncForm(cfg) {
     currentCfg = cfg;
+    syncAudio(cfg);
     const scalePct = Math.round((cfg.scale || 0.75) * 100);
     cfgScale.value = scalePct;
     valScale.textContent = `${scalePct}%`;
@@ -891,6 +1013,8 @@
 
   document.querySelectorAll('.test-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
+      audioPreview.cancelAlert();
+      audioPreview.cancelClick();
       window.arkPet.testAlert(btn.dataset.tool);
       flashSaved('已发送桌面测试提醒');
     });

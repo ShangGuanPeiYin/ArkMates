@@ -1,7 +1,19 @@
 const fs = require('fs');
 const path = require('path');
 
+const { ALERT_SOUND_PRESETS } = require('./audioCache');
+const { resolveOperatorBaseId } = require('./loreStore');
+
+const TOOL_IDS = ['antigravity', 'codex', 'dsh'];
 const DEFAULT_CONFIG = {
+  audio: {
+    defaults: { clickSfxEnabled: true, clickVoiceEnabled: true, voiceLang: 'cn' },
+    perOperator: {},
+    alerts: {
+      defaultSound: 'default', defaultCustomPath: '',
+      perTool: Object.fromEntries(TOOL_IDS.map(id => [id, { sound: 'inherit', customPath: '' }])),
+    },
+  },
   chatWindow: { width: 380, height: 480, alwaysOnTop: true },
   operatorId: '002_amiya',
   arkPetsRoot: '',
@@ -91,6 +103,42 @@ function resolveModel(apiBase, model) {
   return { official, model: name };
 }
 
+function normalizeAudio(audio) {
+  function click(value, fallback) {
+    const result = { ...fallback };
+    for (const key of ['clickSfxEnabled', 'clickVoiceEnabled']) {
+      if (typeof value?.[key] === 'boolean') result[key] = value[key];
+    }
+    if (['cn', 'jp'].includes(value?.voiceLang)) result.voiceLang = value.voiceLang;
+    return result;
+  }
+  const defaults = click(audio?.defaults, DEFAULT_CONFIG.audio.defaults);
+  const perOperator = {};
+  for (const [id, value] of Object.entries(audio?.perOperator || {})) {
+    // A null patch removes a previously saved override after deepMerge.
+    const base = resolveOperatorBaseId(id);
+    if (!/^[0-9]+_[a-z0-9_]+$/i.test(base) || !value || Array.isArray(value)) continue;
+    const override = click(value);
+    if (Object.keys(override).length) perOperator[base] = override;
+  }
+  const alerts = audio?.alerts;
+  const preset = (sound, fallback) => typeof sound === 'string' && Object.hasOwn(ALERT_SOUND_PRESETS, sound)
+    ? sound : fallback;
+  const file = value => typeof value === 'string' ? value : '';
+  const perTool = {};
+  for (const id of TOOL_IDS) {
+    const tool = alerts?.perTool?.[id];
+    perTool[id] = { sound: preset(tool?.sound, 'inherit'), customPath: file(tool?.customPath) };
+  }
+  return {
+    defaults, perOperator,
+    alerts: {
+      defaultSound: preset(alerts?.defaultSound, 'default'),
+      defaultCustomPath: file(alerts?.defaultCustomPath), perTool,
+    },
+  };
+}
+
 function normalizeConfig(config) {
   const ai = { ...DEFAULT_CONFIG.ai, ...config.ai };
   for (const [key, values] of Object.entries({
@@ -110,7 +158,7 @@ function normalizeConfig(config) {
     height: size(chat.height, 300, DEFAULT_CONFIG.chatWindow.height),
     alwaysOnTop: chat.alwaysOnTop !== false,
   };
-  return { ...config, ai, chatWindow };
+  return { ...config, ai, chatWindow, audio: normalizeAudio(config.audio) };
 }
 
 class ConfigStore {

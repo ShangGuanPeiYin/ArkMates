@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { ConfigStore } = require('./configStore');
+const { AudioCache, AUDIO_EXTENSIONS, audioRoot, cachePath, customAudioPath } = require('./audioCache');
 const { syncChatShortcut, chatMenuLabel } = require('./chatShortcut');
 const {
   AssetCatalog,
@@ -35,6 +36,7 @@ protocol.registerSchemesAsPrivileged([
       standard: true,
       secure: true,
       supportFetchAPI: true,
+      stream: true,
       corsEnabled: true,
     },
   },
@@ -119,10 +121,31 @@ function createTrayIcon() {
   return nativeImage.createEmpty();
 }
 
+let audioCache;
+function currentAudioCache() {
+  const root = audioRoot(configStore.getAll().arkPetsRoot, app.getPath('userData'));
+  if (audioCache?.root !== root) audioCache = new AudioCache(root, (url, opts) => net.fetch(url, opts));
+  return audioCache;
+}
+
 function registerAssetProtocol() {
   protocol.handle('arkpet', (request) => {
     try {
       const url = new URL(request.url);
+      if (url.hostname === 'audio') {
+        let file;
+        if (url.pathname.startsWith('/cache/')) {
+          file = cachePath(currentAudioCache().root, decodeURIComponent(url.pathname.slice(7)));
+        } else if (url.pathname === '/custom') {
+          file = customAudioPath(url.searchParams.get('path'));
+        }
+        if (!file || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
+          return new Response('Audio not found', { status: 404 });
+        }
+        // Chromium's file loader streams audio and handles range requests.
+        const range = request.headers.get('range');
+        return net.fetch(pathToFileURL(file).href, { headers: range ? { Range: range } : {} });
+      }
       if (url.hostname !== 'model') {
         return new Response('Not found', { status: 404 });
       }
@@ -586,6 +609,23 @@ function setupWaterReminder() {
 
 function registerIpc() {
   ipcMain.handle('config:get', () => configStore.getAll());
+  for (const action of ['click', 'alert']) {
+    ipcMain.handle('audio:resolve-' + action, (_event, options = {}) => {
+      const cfg = configStore.getAll();
+      const requested = options.operatorId || cfg.operatorId;
+      // Stay in sync with the pet when its configured skin is unavailable.
+      const operatorId = requested === cfg.operatorId ? catalog.getOperatorAssets(requested)?.id || requested : requested;
+      const type = catalog.getEntry(operatorId)?.type;
+      return currentAudioCache()[action](cfg.audio, { ...options, operatorId }, type);
+    });
+  }
+  ipcMain.handle('audio:pick-file', async event => {
+    const result = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), {
+      title: '选择本地通知音', properties: ['openFile'],
+      filters: [{ name: '音频文件', extensions: AUDIO_EXTENSIONS }],
+    });
+    return result.canceled ? null : customAudioPath(result.filePaths[0]);
+  });
   ipcMain.handle('config:update', (_e, patch) => applyConfigPatch(patch));
 
   ipcMain.handle('catalog:meta', () => ({
@@ -706,7 +746,10 @@ function registerIpc() {
   });
 
   ipcMain.handle('catalog:search-groups', (_e, query, tagFilter) => catalog.searchGroups(query, Infinity, tagFilter));
-  ipcMain.handle('catalog:get-group', (_e, id) => catalog.getOperatorGroup(id));
+  ipcMain.handle('catalog:get-group', (_e, id) => {
+    const group = catalog.getOperatorGroup(id);
+    return group && { ...group, baseId: resolveOperatorBaseId(id, group.type) };
+  });
   ipcMain.handle('catalog:search', (_e, query, tagFilter) => catalog.search(query, 180, tagFilter));
   ipcMain.handle('catalog:get', (_e, id) => {
     const item = catalog.getOperatorAssets(id);

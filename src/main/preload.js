@@ -8,6 +8,9 @@ function subscribe(channel, cb) {
 
 contextBridge.exposeInMainWorld('arkPet', {
   getConfig: () => ipcRenderer.invoke('config:get'),
+  resolveClickAudio: options => ipcRenderer.invoke('audio:resolve-click', options),
+  resolveAlertAudio: options => ipcRenderer.invoke('audio:resolve-alert', options),
+  pickAudioFile: () => ipcRenderer.invoke('audio:pick-file'),
   updateConfig: (patch) => ipcRenderer.invoke('config:update', patch),
   onConfigChanged: (cb) => {
     const handler = (_e, cfg, refreshOperator) => cb(cfg, refreshOperator);

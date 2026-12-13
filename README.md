@@ -2,7 +2,7 @@
   <img src="./assets/icon.png" alt="ArkMates Logo" width="104" height="104" />
   <h1>ArkMates</h1>
   <p><strong>让《明日方舟》干员在桌面上帮你看着 AI 任务</strong></p>
-  <p>v1.3.1 · Windows x64 · Electron + PixiJS + Spine</p>
+  <p>v1.4.0 · Windows x64 · Electron + PixiJS + Spine</p>
   <p><a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">下载 Windows 版</a></p>
 </div>
 
@@ -12,7 +12,13 @@
 
 双击干员可以和你配置的模型聊天，也可以从对话窗启动番茄钟。干员平时沿任务栏散步，你可以把它拖到另一块屏幕，或只让它在桌面一角活动。**工具监测、巡逻和专注提醒都无需配置模型或 API Key。**
 
-## v1.3.1 更新亮点
+## v1.4.0 更新亮点
+
+- **为每位干员选择点击效果**。在「01 干员与素材」的「点击音效与互动语音」中，分别开关基建点击音和戳一下语音，选择中配或日配。切换服装会沿用设置，点击「恢复跟随默认」即可重新使用全局设置。缺少中配时自动尝试日配，敌方单位仅播放点击音效。连点会停止上一句，双击打开聊天会取消语音。
+- **区分不同工具的完成提醒**。在「03 AI 工具监测」设置默认通知音并试听。Antigravity、Codex 和 DSH NEXT 都可以跟随默认或单独选择双音节合成音、五种游戏音效、当前干员信赖触摸语音、本地文件或静音。用各卡片的「测试提醒」检查实际效果。番茄钟和喝水提醒使用默认通知音。
+- **本地音频**。支持 MP3、WAV、OGG、M4A 和 FLAC。若文件已移动或无法播放，通知会回退到合成音。关闭「启用通知音」仍可单击干员互动，音量滑块同时控制互动和通知。
+
+### 高清显示
 
 - **桌宠与预览台同步高清渲染**。在 100%～200% 显示缩放下，画布按屏幕物理像素的两倍宽高进行超采样，渲染分辨率上限为 CSS 尺寸的 4 倍。设置页画布随预览框调整大小。
 - **缩小后减少锯齿和细节闪烁**。WebGL 2 下为非 2 次幂贴图启用 Mipmap 与三线性过滤，支持时使用最高 4× 各向异性过滤。跨屏时自动适配显示缩放，停稳后对齐物理像素，行走时保留亚像素平移。
@@ -32,7 +38,7 @@
 
 ## 界面预览
 
-素材管理和工具监测截图保留了旧版侧栏。v1.3.1 中对应的入口是「01 干员与素材」和「03 AI 工具监测」。
+素材管理和工具监测截图保留了旧版侧栏。v1.4.0 中对应的入口是「01 干员与素材」和「03 AI 工具监测」。
 
 ### 桌面干员与 AI 多工具实时状态浮层
 
@@ -159,10 +165,10 @@ ArkMates 在本机只读检查会话和日志，按工具汇总运行状态。
 
 ### 方式一：直接下载安装包（推荐普通用户，无需安装 Node.js）
 
-前往 [GitHub Releases](https://github.com/ShangGuanPeiYin/ArkMates/releases/latest) 选择 Windows x64 构建。以 v1.3.1 为例：
+前往 [GitHub Releases](https://github.com/ShangGuanPeiYin/ArkMates/releases/latest) 选择 Windows x64 构建。以 v1.4.0 为例：
 
-- **安装版** `ArkMates-Setup-1.3.1.exe` 可选择安装目录，并创建桌面和开始菜单快捷方式。
-- **便携版** `ArkMates-1.3.1-win-x64.zip` 解压后直接运行 `ArkMates.exe`。
+- **安装版** `ArkMates-Setup-1.4.0.exe` 可选择安装目录，并创建桌面和开始菜单快捷方式。
+- **便携版** `ArkMates-1.4.0-win-x64.zip` 解压后直接运行 `ArkMates.exe`。
 
 ### 方式二：从源码运行（开发者）
 
@@ -180,7 +186,7 @@ npm start
 
 ### 首次配置干员与素材
 
-仓库和安装包不附带干员模型。首次启动时，在 PRTS 设置终端的「干员与素材」中任选一种方式。
+仓库和安装包不附带干员模型或游戏音频。首次启动时，在 PRTS 设置终端的「干员与素材」中任选一种方式。
 
 1. **在线获取**。点击「在线获取干员目录（推荐）」。默认使用 jsDelivr，也可切换 GitHub Raw 或自定义镜像。获取索引后，点带「云端」标记的卡片即可下载并部署该模型。也可选「下载热门(5)」或「全部下载」。批量下载会跳过已缓存文件，可查看进度或随时停止。
 2. **复用本地素材**。点击「选择目录」，选择包含 `models_data.json` 的 ArkPets 或 Ark-Models 根目录，无需复制已有模型。后续同步目录或下载模型会写入所选目录。未指定目录时，在线素材默认缓存到 `%APPDATA%\ArkMates\ark-models`。
@@ -194,7 +200,7 @@ npm start
 | 操作 | 效果 |
 | :--- | :--- |
 | 左键拖动干员 | 可跨屏拖拽。开启吸附时，松手后从高处加速落回或从下方浮回；开启自主行走时，越界后会自己走回巡逻区 |
-| 左键单击干员 | 触发干员摸头 / 互动动作 |
+| 左键单击干员 | 触发互动动作，并按设置播放点击音效与干员语音 |
 | 左键双击干员 / `Alt + Shift + Space` | 打开或收起快捷对话。全局热键可在「设置 → 04 番茄钟与对话」中开关 |
 | 点击运行中胶囊 / 完成气泡 | 直接切回对应的 AI 工具窗口 |
 | 右键干员 / 右键托盘图标 | 呼出菜单（对话、番茄钟、锁定、提示音、设置、退出） |
@@ -226,6 +232,7 @@ ArkMates/
 │   │   ├── chatShortcut.js         # 全局对话热键注册、注销与菜单文案同步
 │   │   ├── assetCatalog.js         # 本地与云端索引、骨骼格式识别与贴图路径处理
 │   │   ├── assetDownloader.js      # 目录同步、按需下载与批量缓存
+│   │   ├── audioCache.js           # 音频按需缓存、语种回退、通知音解析和路径校验
 │   │   ├── configStore.js          # 默认配置、持久化与旧配置迁移
 │   │   ├── llmClient.js            # OpenAI 兼容 SSE、连接测试与记忆整理
 │   │   ├── loreStore.js            # 完整档案、台词、缓存升级与专属设定
@@ -240,10 +247,12 @@ ArkMates/
 │   └── renderer/
 │       ├── pet.*                   # Spine 画布、同层移动、状态胶囊与提醒
 │       ├── chat.*                  # 对话消息、标题栏工具和多行输入
+│       ├── audioPlayer.js          # 桌宠和设置页共享的音频播放与取消逻辑
 │       ├── renderQuality.js        # 高清超采样、Spine 纹理过滤与显示缩放监听
 │       ├── skinSelection.js        # 服装选择优先级、翻页与按需下载部署
 │       └── settings.*              # PRTS 设置终端、单行服装栏与双端巡逻滑轨
 ├── tests/                          # Node.js 单元测试，覆盖范围见下节
+│   ├── audioCache.test.js          # 音频缓存、配置与播放控制
 │   ├── chatWindow.test.js          # 对话窗口停靠与生命周期
 │   ├── petMouse.test.js            # 指针命中与穿透切换
 │   ├── lore.test.js                # 全量档案、静默升级与失败恢复
@@ -272,6 +281,7 @@ npm start   # 启动 ArkMates
 
 | 测试文件 | 覆盖范围 |
 | :--- | :--- |
+| [audioCache.test.js](./tests/audioCache.test.js) | 双源下载与去重、中日配回退、换装继承、工具覆盖、本地文件安全、连点取消和合成音降级 |
 | [assets.test.js](./tests/assets.test.js) | 素材索引、特殊字符与无后缀骨骼、镜像选择、单个与批量下载、缓存跳过 |
 | [monitors.test.js](./tests/monitors.test.js) | 配置持久化、默认值合并及三种 AI 工具的状态识别 |
 | [walk.test.js](./tests/walk.test.js) | 步幅与动画同步、亚像素位置、巡逻边界、拖拽落地、阻尼回升、越界归位与中断 |
@@ -298,6 +308,8 @@ Windows 上的透明无框窗口依赖 [Electron 的失焦重绘修复](https://
 
 ## 隐私与安全
 
+- 首次播放或试听游戏音频时，应用按文件路径向 torappu.prts.wiki 请求音频，失败后尝试 GitHub 上的 ArknightsAssets/ArknightsAssets2。语音路径包含干员编号与语种。文件缓存在素材目录下的 `arkmates-audio`，未配置素材目录时使用 `%APPDATA%\ArkMates\arkmates-audio`。自定义音频只记录本地路径，不上传。
+
 - 完整档案与专属补充分开保存在 `%APPDATA%\ArkMates\` 下的 `operator-lore.json` 和 `operator-lore-notes.json`，文件及其 `.bak` 备份为明文。启用干员档案时，当前干员的档案、台词和专属补充会发送给所选对话模型。简洁专业助手和记忆整理不附加档案。
 
 - AI 工具监听器仅只读扫描本地会话与日志文件，不上传任何代码、对话或隐私数据。
@@ -310,4 +322,4 @@ Windows 上的透明无框窗口依赖 [Electron 的失焦重绘修复](https://
 - 感谢 [Kengxxiao/ArknightsGameData](https://github.com/Kengxxiao/ArknightsGameData) 整理游戏数据。安装包不含官方档案或台词原文，应用按需同步到本机。相关文本版权归原权利人所有。
 
 - **特别致谢 [@isHarryh](https://github.com/isHarryh)**：感谢这位同样热爱《明日方舟》的开源社区开发者持续维护 [Ark-Models](https://github.com/isHarryh/Ark-Models) 项目，为社区整理了清晰的 Spine 干员模型索引（`models_data.json`）与素材仓库，让 ArkMates 得以支持在线按需获取与本地目录兼容读取。
-- **版权声明**：《明日方舟》相关角色、世界观与美术素材的版权归 **上海鹰角网络科技有限公司（Hypergryph）** 所有。ArkMates 为非官方开源粉丝工具，仅供学习与个人使用，请勿用于任何商业用途。
+- **版权声明**：《明日方舟》相关角色、世界观、音频与美术素材的版权归 **上海鹰角网络科技有限公司（Hypergryph）** 所有。ArkMates 为非官方开源粉丝工具，仅供学习与个人使用，请勿用于任何商业用途。

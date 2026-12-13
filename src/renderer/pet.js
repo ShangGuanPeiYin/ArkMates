@@ -145,30 +145,7 @@
     startActorGlideLoop();
   }
 
-  function playChime() {
-    if (!config || !config.soundEnabled) return;
-    try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const vol = Math.max(0.05, Math.min(1, Number(config.soundVolume) || 0.65)) * 0.25;
-      const notes = [659.25, 880.0]; // E5 -> A5 pleasant chime
-      notes.forEach((freq, idx) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.value = freq;
-        const start = ctx.currentTime + idx * 0.12;
-        gain.gain.setValueAtTime(0.001, start);
-        gain.gain.exponentialRampToValueAtTime(vol, start + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.36);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(start);
-        osc.stop(start + 0.38);
-      });
-    } catch {
-      // Ignore audio errors if audio device unavailable.
-    }
-  }
+  const player = createAudioPlayer(window.arkPet, () => config);
 
   function resolveAnimations(spine) {
     const names = (spine.skeleton?.data?.animations || []).map((a) => a.name);
@@ -524,6 +501,7 @@
     }
     window.arkPet.setWalkPause('drag', false);
     if (e.button === 0) {
+      player.click();
       // Single click headpat interaction: pause walking briefly while playing interact animation
       window.arkPet.setWalkPause('interact', true);
       if (interactPauseTimer) clearTimeout(interactPauseTimer);
@@ -537,6 +515,7 @@
   stageWrap.addEventListener('dblclick', (e) => {
     if (isPointOverPet(e.clientX, e.clientY)) {
       publishHitRegions();
+      player.cancelClick();
       window.arkPet.toggleChat();
     }
   });
@@ -589,6 +568,9 @@
     if (config && nextCfg.flipX !== config.flipX) {
       walkFacing = null;
     }
+    const audioChanged = opChanged || rootChanged || JSON.stringify(nextCfg.audio) !== JSON.stringify(config?.audio);
+    if (audioChanged) player.cancelClick();
+    if (audioChanged || !nextCfg.soundEnabled) player.cancelAlert();
     config = nextCfg;
     if (opChanged || rootChanged) {
       await loadOperator(config.operatorId, rootChanged);
@@ -679,7 +661,7 @@
     if (evt.state === 'completed') {
       playAnim('interact', false, true);
       if (!evt.mutedByFocus) {
-        playChime();
+        player.alert(evt.tool);
         showBubble(`${evt.label} 完成`, evt.detail || `${evt.label} 回复好了！`, '点击气泡快速切回对应窗口', evt.tool, 12000);
       }
     }
@@ -687,7 +669,7 @@
 
   window.arkPet.onReminder((evt) => {
     playAnim('interact', false, true);
-    playChime();
+    player.alert(evt.tool);
     showBubble('贴心提醒', evt.title, evt.detail, null, 15000);
   });
 
