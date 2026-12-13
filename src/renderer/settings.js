@@ -995,13 +995,28 @@
     feedback(savedFeedback);
   }
 
+  const advanced = document.getElementById('advanced');
+  const preferences = {
+    'ai-style': 'replyStyle', 'ai-budget': 'loreBudget', 'ai-limit': 'maxReplyTokens',
+    'ai-temp': 'temperature', 'ai-stream': 'streaming', 'ai-world': 'worldbookEnabled',
+  };
+  const sensors = ['time', 'pomodoro', 'interaction', 'toolActivity'];
+  document.getElementById('advanced-open').onclick = () => advanced.showModal();
+  document.getElementById('advanced-close').onclick = () => advanced.close();
+  advanced.onclick = event => { if (event.target === advanced) advanced.close(); };
   function syncPreferences(ai) {
+    for (const [id, key] of Object.entries(preferences)) {
+      const el = document.getElementById(id);
+      if (el.type === 'checkbox') el.checked = ai[key] !== false;
+      else if (document.activeElement !== el) el.value = ai[key] ?? '';
+    }
+    for (const key of sensors) document.getElementById('ctx-' + key).checked = !!ai.context?.[key];
     aiShortcutEnabled.checked = ai.shortcutEnabled !== false;
     aiShortcutHint.hidden = !aiShortcutEnabled.checked;
     aiPersona.value = ai.persona || 'arknights';
     if (document.activeElement !== aiNickname) aiNickname.value = ai.userNickname || '博士';
     if (document.activeElement !== aiCompanionNote) aiCompanionNote.value = ai.companionNote || '';
-    aiMemoryScope.value = ai.memoryScope || 'global';
+    aiMemoryScope.value = ai.memoryScope || 'hybrid';
     loreEnabled.checked = ai.loreEnabled !== false;
     aiAutoMemory.checked = ai.autoMemory !== false;
     syncConnection(ai);
@@ -1019,6 +1034,21 @@
         flashSaved('设置保存失败，请重试');
       }
     });
+  }
+  for (const [id, key] of Object.entries(preferences)) {
+    const el = document.getElementById(id);
+    savePreference(el, key, () => {
+      if (el.type === 'checkbox') return el.checked;
+      if (el.type !== 'number') return el.value;
+      const value = el.value === '' ? (key === 'temperature' ? 0.7 : null)
+        : Math.min(+el.max, Math.max(+el.min, el.valueAsNumber));
+      el.value = value ?? '';
+      return value;
+    });
+  }
+  for (const key of sensors) {
+    const el = document.getElementById('ctx-' + key);
+    savePreference(el, 'context', () => ({ [key]: el.checked }));
   }
   savePreference(aiShortcutEnabled, 'shortcutEnabled', () => aiShortcutEnabled.checked);
   savePreference(aiPersona, 'persona', () => aiPersona.value);
@@ -1042,24 +1072,45 @@
     document.getElementById('lore-title').textContent = currentLore.name + ' · 干员档案';
     document.getElementById('lore-basic').textContent = currentLore.basicInfo || '暂无基础信息';
     document.getElementById('lore-resume').textContent = currentLore.resume || '暂无履历';
-    document.getElementById('lore-story').textContent = currentLore.storySummary || '暂无故事';
+    document.getElementById('lore-clinical').textContent = currentLore.clinicalAnalysis || '暂无临床记录';
+    const stories = document.getElementById('lore-story');
+    stories.replaceChildren();
+    for (const chapter of [...currentLore.stories, ...currentLore.promotionRecords]) {
+      const heading = document.createElement('h3');
+      heading.textContent = chapter.title;
+      const body = document.createElement('p');
+      body.textContent = chapter.text;
+      stories.append(heading, body);
+    }
     const lines = document.getElementById('lore-lines');
     lines.replaceChildren();
-    for (const text of currentLore.voiceLines) {
+    for (const { title, category, text } of currentLore.voiceLines) {
       const quote = document.createElement('blockquote');
-      quote.textContent = text;
+      const label = document.createElement('strong');
+      label.textContent = category + ' · ' + title;
+      quote.append(label, '\n', text);
       lines.append(quote);
     }
     if (!lines.childElementCount) lines.textContent = '暂无台词';
   }
 
-  function updateLore({ synced, syncing, operatorCount, currentOperator }) {
+  let pendingLore = false;
+  function showLore() {
+    if (advanced.open) advanced.close();
+    document.querySelector('.nav-btn[data-tab="assistant"]').click();
+    if (!currentLore) { pendingLore = true; return; }
+    pendingLore = false;
+    loreOpen.scrollIntoView({ block: 'center' });
+    if (!loreDialog.open) loreOpen.click();
+  }
+  window.arkPet.onShowLore(showLore);
+  function updateLore({ schemaVersion, synced, syncing, operatorCount, currentOperator }) {
     if (loreDialog.open && currentLore.charId !== currentOperator.charId) loreDialog.close();
     currentLore = currentOperator;
     const summary = document.getElementById('lore-summary');
     summary.classList.toggle('configured', synced);
-    summary.textContent = syncing ? '正在同步档案…' : synced ? '已同步 ' + operatorCount + ' 份干员档案' : '尚未同步官方干员档案';
-    const detail = currentLore.hasLore ? '已载入档案与 ' + currentLore.voiceLines.length + ' 条原版台词'
+    summary.textContent = syncing ? '正在同步档案…' : synced ? '已同步 ' + operatorCount + (schemaVersion === 1 ? ' 份精简档案' : ' 份完整档案') : '尚未同步官方干员档案';
+    const detail = schemaVersion === 1 ? '更新可获取完整故事与最多 15 条台词' : currentLore.hasLore ? '已载入档案与 ' + currentLore.voiceLines.length + ' 条原版台词'
       : !currentLore.charId ? '该单位仅使用世界观' : synced ? '暂无对应档案' : '可先添加专属设定';
     document.getElementById('lore-detail').textContent = currentLore.name + ' · ' + detail;
     loreSync.textContent = syncing ? '同步中…' : synced ? '更新档案' : '同步档案库';
@@ -1067,6 +1118,7 @@
     loreOpen.disabled = !currentLore.charId;
     if (syncing || synced) loreError.textContent = '';
     if (loreDialog.open) renderRecord();
+    if (pendingLore) showLore();
   }
 
   window.arkPet.onLoreUpdated(updateLore);
@@ -1282,16 +1334,37 @@
     confirmation = null;
   }
 
-  function renderMemory({ threadKey, operatorName, stats, rollingSummary, facts }) {
+  let doctor = false, snapshotMemory;
+  const doctorTab = document.getElementById('doctor-tab');
+  const operatorTab = document.getElementById('operator-tab');
+  for (const tab of [doctorTab, operatorTab]) tab.onclick = () => {
+    if (!snapshotMemory) return;
+    doctor = tab === doctorTab;
+    renderMemory(snapshotMemory);
+  };
+  function renderMemory(snapshot) {
+    snapshotMemory = snapshot;
+    const { operatorName, stats, rollingSummary, memoryScope, conversationId } = snapshot;
+    const hybrid = memoryScope === 'hybrid';
+    document.getElementById('fact-tabs').hidden = !hybrid;
+    doctor = doctor && hybrid;
+    doctorTab.setAttribute('aria-pressed', String(doctor));
+    operatorTab.setAttribute('aria-pressed', String(!doctor));
+    operatorTab.textContent = operatorName + '的记忆';
+    const facts = doctor ? snapshot.doctorFacts : snapshot.facts;
+    const threadKey = [snapshot.threadKey, conversationId, doctor].join(':');
     if (activeThread !== threadKey) {
       cancelConfirmation();
       memoryInput.value = '';
       memoryToast.textContent = '';
       activeThread = threadKey;
     }
-    document.getElementById('memory-thread').textContent = threadKey === 'global' ? '全局共享' : operatorName;
-    document.getElementById('memory-count').textContent = `历史消息 ${stats.messageCount} 条`;
-    document.getElementById('fact-count').textContent = `长期记忆 ${stats.factCount} / 40 条`;
+    document.getElementById('memory-thread').textContent = doctor ? '博士通用资料' : snapshot.threadKey === 'global' ? '全局共享' : operatorName;
+    document.getElementById('memory-count').textContent = doctor ? '跨干员共享' : `当前会话 ${stats.messageCount} 条`;
+    document.getElementById('fact-count').textContent = `长期记忆 ${facts.length} / 100 条`;
+    for (const id of ['memory-reset', 'memory-clear', 'memory-digest']) document.getElementById(id).hidden = doctor;
+    memorySummary.hidden = doctor;
+    memorySummary.previousElementSibling.hidden = doctor;
     memorySummary.textContent = rollingSummary || '聊满一定轮数后，会自动沉淀近期对话摘要';
     memorySummary.classList.toggle('muted', !rollingSummary);
 
@@ -1305,7 +1378,7 @@
       const button = row.querySelector('button');
       button.dataset.factId = fact.id;
       button.setAttribute('aria-label', '删除记忆：' + fact.text);
-      button.addEventListener('click', () => window.arkPet.deleteMemoryFact(fact.id).catch(memoryError));
+      button.addEventListener('click', () => window.arkPet.deleteMemoryFact(fact.id, doctor).catch(memoryError));
       return row;
     });
     if (memoryList.children.length !== rows.length ||
@@ -1319,7 +1392,7 @@
     const text = memoryInput.value.trim();
     if (!text) return notifyMemory('请输入记忆内容。');
     try {
-      await window.arkPet.addMemoryFact(text);
+      await window.arkPet.addMemoryFact(text, 'note', doctor);
       memoryInput.value = '';
       memoryInput.focus();
       memoryList.scrollTop = memoryList.scrollHeight;
@@ -1351,13 +1424,13 @@
       cancelConfirmation();
       if (!confirmed) {
         confirmation = { button, label: button.textContent, timer: setTimeout(cancelConfirmation, 4000) };
-        button.textContent = keepFacts ? '确认清空对话？' : '确认重置全部？';
+        button.textContent = keepFacts ? '确认清空对话？' : '确认重置当前？';
         button.classList.add('confirming');
         return;
       }
       try {
         await window.arkPet.clearMemory({ keepFacts });
-        notifyMemory(keepFacts ? '聊天已清空，摘要与记忆已保留。' : '当前线程的全部记忆已重置。');
+        notifyMemory(keepFacts ? '聊天已清空，摘要与记忆已保留。' : '已重置当前会话与长期记忆，其他会话已保留。');
       } catch (err) {
         memoryError(err);
       }
@@ -1374,6 +1447,7 @@
   }
   window.addEventListener('blur', cancelConfirmation);
   function showMemory() {
+    if (advanced.open) advanced.close();
     if (loreDialog.open || dialog.open) {
       // Preserve the modal draft if the pet requests a memory jump mid-edit.
       pendingMemory = true;
@@ -1397,6 +1471,7 @@
     const cfg = await window.arkPet.getConfig();
     syncForm(cfg);
     if (location.hash === '#memory') showMemory();
+    if (location.hash === '#lore') showLore();
     await refreshCatalogMeta();
     await renderOperators('');
     updatePomoUI(await window.arkPet.getPomodoroState());

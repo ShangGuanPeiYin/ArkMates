@@ -9,10 +9,14 @@
 </head>
 <body>
   <header>
-    <div class="identity">
+    <button class="identity" id="archive" title="查看干员档案" aria-label="查看干员档案">
       <strong id="name">干员对话</strong>
       <span id="detail">罗德岛</span>
-    </div>
+    </button>
+    <span class="drag"></span>
+    <button id="history" title="历史会话" aria-label="历史会话" popovertarget="sessions">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v6l3 2"/></svg>
+    </button>
     <button id="chat-memory" aria-label="管理长期记忆" title="管理长期记忆">记忆 0</button>
     <button id="pin" title="窗口置顶" aria-label="窗口置顶" aria-pressed="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l-1 8 4 4H5l4-4z M12 15v7"/></svg>
@@ -20,17 +24,32 @@
     <button id="redock" title="回到干员旁" aria-label="回到干员旁">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v4m0 12v4M2 12h4m12 0h4 M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0 M11 12h2"/></svg>
     </button>
-    <button id="timer" title="开始番茄钟" aria-label="开始番茄钟" aria-pressed="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6M12 2v3m6 2 2-2M4 13a8 8 0 1 0 16 0a8 8 0 1 0-16 0M12 9v4l3 2"/></svg>
-    </button>
-    <button id="settings" title="打开设置终端" aria-label="打开设置终端">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 4h4v4H7zM13 10h4v4h-4zM7 16h4v4H7z"/></svg>
-    </button>
+    <button id="more" title="更多操作" aria-label="更多操作" popovertarget="extras">•••</button>
     <button id="close" title="关闭对话（Esc）" aria-label="关闭对话（Esc）">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>
     </button>
   </header>
-  <main id="chat-messages" role="log" aria-label="最近对话" aria-live="polite" tabindex="0"></main>
+  <section id="sessions" popover aria-label="历史会话">
+    <div class="heading"><strong>历史会话</strong><button id="create">＋ 新对话</button></div>
+    <div id="list"></div>
+  </section>
+  <div popover id="extras">
+    <button id="timer" aria-pressed="false">开始番茄钟</button>
+    <button id="settings">设置终端</button>
+  </div>
+  <div class="viewport">
+    <main id="chat-messages" role="log" aria-label="最近对话" aria-live="polite" tabindex="0"></main>
+    <button id="bottom" hidden>↓ 回到底部</button>
+  </div>
+  <div class="toolbar">
+    <select id="style" aria-label="回复篇幅">
+      <option value="concise">简洁日常</option>
+      <option value="natural" selected>自然丰富</option>
+      <option value="detailed">详尽沉浸</option>
+    </select>
+    <span role="status" id="status"></span>
+    <button id="action">＋ 新对话</button>
+  </div>
   <form id="chat-form">
     <textarea id="chat-input" rows="1" aria-label="向干员发送消息" placeholder="输入消息，Shift + Enter 换行" autofocus></textarea>
     <button id="chat-send" type="submit" disabled>发送</button>

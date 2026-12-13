@@ -27,7 +27,7 @@ test('ConfigStore merges companion defaults and migrates retired deepseek-chat /
   fs.writeFileSync(file, JSON.stringify({ ai: { persona: 'companion', apiKey: 'old', model: 'deepseek-chat' } }));
   const { ai } = new ConfigStore(file).getAll();
   assert.deepEqual(ai, { ...DEFAULT_CONFIG.ai, persona: 'arknights', apiKey: 'old', model: 'deepseek-flash' });
-  assert.equal(ai.memoryScope, 'global');
+  assert.equal(ai.memoryScope, 'hybrid');
   assert.equal(ai.autoMemory, true);
   assert.equal(ai.userNickname, '博士');
 });
@@ -75,7 +75,7 @@ test('official chat and digest handle Flash, Pro, blank and legacy models', asyn
     };
     await chatWithPet({ ...options, prompt: '你好' });
     assert.equal((await consolidateMemory({ ...options, messagesToDigest: [] })).ok, true);
-    assert.deepEqual(bodies.map(body => body.max_tokens), [600, 1600]);
+    assert.deepEqual(bodies.map(body => body.max_tokens), [2000, 1600]);
     for (const body of bodies) {
       assert.equal(body.model, model === 'deepseek-v4-pro' ? model : 'deepseek-flash');
       assert.deepEqual(body.thinking, { type: 'disabled' });
@@ -111,7 +111,7 @@ test('opening memory creates valid JSON once and never rewrites an existing file
   const { dir, file, store, append } = fixture(t);
   assert.equal(fs.existsSync(file), false);
   assert.equal(store.ensureFileExists(), file);
-  assert.deepEqual(JSON.parse(fs.readFileSync(file)).threads.global.messages, []);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)).global.conversations[0].messages, []);
   append(1, 'op:a');
   const before = fs.readFileSync(file);
   t.mock.method(fs, 'writeFileSync', () => assert.fail('unexpected write'));
@@ -126,7 +126,7 @@ test('failed first creation leaves no incomplete memory file and can be retried'
   assert.throws(() => store.ensureFileExists(), /install failed/);
   assert.deepEqual(fs.readdirSync(dir), []);
   assert.equal(store.ensureFileExists(), file);
-  assert.equal(JSON.parse(fs.readFileSync(file)).version, 1);
+  assert.equal(JSON.parse(fs.readFileSync(file)).version, 2);
 });
 
 test('MemoryStore installs complete JSON, isolates snapshots and recovers after corruption', (t) => {
@@ -136,7 +136,7 @@ test('MemoryStore installs complete JSON, isolates snapshots and recovers after 
   snapshot.messages[0].content = 'changed';
   assert.deepEqual(store.getThread('global').messages, [first]);
   assert.deepEqual(new MemoryStore(file).getThread('global'), store.getThread('global'));
-  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).version, 1);
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).version, 2);
   assert.equal(fs.existsSync(file + '.tmp'), false);
   fs.renameSync(file, file + '.bak');
   assert.deepEqual(new MemoryStore(file).getThread('global').messages, [first]);
@@ -154,7 +154,7 @@ test('Windows replacement fallback rolls back disk and memory on failure', (t) =
   t.mock.method(fs, 'renameSync', (src, dest) => {
     if (src === file + '.tmp') {
       assert.equal(dest, file);
-      assert.equal(JSON.parse(fs.readFileSync(src)).threads.global.messages.length, 2);
+      assert.equal(JSON.parse(fs.readFileSync(src)).global.conversations[0].messages.length, 2);
       if (fs.existsSync(dest)) throw Object.assign(new Error('exists'), { code: 'EEXIST' });
       if (failInstall) throw new Error('install failed');
     }
@@ -247,7 +247,7 @@ test('bounded manual consolidation leaves a final pair rather than a stranded me
   assert.deepEqual(pending(), messages.slice(3));
 });
 
-test('facts normalize punctuation, case and spaces, prioritize manual entries and cap at 40', (t) => {
+test('facts normalize punctuation, case and spaces, prioritize manual entries and cap at 100', (t) => {
   const { store, append, file } = fixture(t);
   assert.throws(() => store.addFact('global', '  '));
   const fact = store.addFact('global', '喜欢 Tea！', 'profile', 'auto');
@@ -255,18 +255,18 @@ test('facts normalize punctuation, case and spaces, prioritize manual entries an
   assert.equal(manual.id, fact.id);
   const added = store.applyConsolidation('global', {
     consolidatedUpToId: append(0).id, rollingSummary: '长'.repeat(600),
-    newFacts: ['喜欢 TEA。', ...Array.from({ length: 50 }, (_, i) => '事实' + i), '事实49！'],
+    newFacts: ['喜欢 TEA。', ...Array.from({ length: 110 }, (_, i) => '事实' + i), '事实109！'],
   });
-  assert.equal(added, 39);
+  assert.equal(added, 99);
   const thread = new MemoryStore(file).getThread('global');
-  assert.equal(thread.rollingSummary.length, 500);
+  assert.equal(thread.rollingSummary.length, 600);
   assert.ok(thread.lastConsolidatedAt);
-  assert.equal(thread.facts.length, 40);
+  assert.equal(thread.facts.length, 100);
   assert.deepEqual(thread.facts[0], manual);
   assert.equal(thread.facts.filter((f) => f.text.includes('49')).length, 1);
   assert.equal(store.deleteFact('global', manual.id), true);
   assert.equal(store.deleteFact('global', manual.id), false);
-  assert.equal(store.getThread('global').stats.factCount, 39);
+  assert.equal(store.getThread('global').stats.factCount, 99);
 });
 
 test('clear removes cursor, optionally keeps summary and facts, and rejects late digests', (t) => {
@@ -354,8 +354,8 @@ test('consolidation accepts JSON, fenced and embedded objects and bounds text', 
   for (const raw of [json, '```json\n' + json + '\n```', '结果 ' + json + ' 后续 {}']) {
     assert.deepEqual(await digest(raw), { ok: true, summary: '近况}更新', facts: ['热茶'] });
   }
-  const result = await digest(JSON.stringify({ summary: '长'.repeat(400), facts: ['长'.repeat(80)] }));
-  assert.equal(result.summary.length, 350);
+  const result = await digest(JSON.stringify({ summary: '长'.repeat(1400), facts: ['长'.repeat(80)] }));
+  assert.equal(result.summary.length, 1200);
   assert.equal(result.facts[0].length, 60);
 });
 
@@ -374,10 +374,10 @@ test('skin and promotion history migrates chronologically without losing notes o
   assert.equal(key('1001_amiya2_casc#1'), 'op:002_amiya');
   assert.equal(key('1037_amiya3'), 'op:002_amiya');
   const legacy = 'op:010_chen_epoque#3';
-  append(2, legacy);
-  append(1, 'op:010_chen');
-  append(3, 'op:1001_amiya2_casc#1');
-  store.addFact(legacy, '旧记忆');
+  const old = (i, facts = []) => ({ messages: [{ id: String(i), role: 'user', content: String(i), timestamp: i }], facts, rollingSummary: '' });
+  fs.writeFileSync(file, JSON.stringify({ version: 1, threads: {
+    [legacy]: old(2, [{ id: 'fact', text: '旧记忆' }]), 'op:010_chen': old(1), 'op:1001_amiya2_casc#1': old(3),
+  } }));
   const migrated = new MemoryStore(file);
   const chen = migrated.getThread(key('010_chen'));
   assert.deepEqual(chen.messages.map(m => m.content), ['1', '2']);
@@ -385,5 +385,84 @@ test('skin and promotion history migrates chronologically without losing notes o
   assert.equal(migrated.getThread(key('002_amiya')).messages[0].content, '3');
   migrated.addFact('op:010_chen', '新记忆');
   assert.equal(new MemoryStore(file).getThread('op:010_chen').messages.length, 2);
-  assert.ok(!JSON.parse(fs.readFileSync(file)).threads[legacy]);
+  assert.ok(!JSON.parse(fs.readFileSync(file)).operators['010_chen_epoque#3']);
+});
+
+test('legacy global scope migrates once, explicit global survives restart', t => {
+  const file = path.join(fixture(t).dir, 'settings.json');
+  fs.writeFileSync(file, JSON.stringify({ ai: { memoryScope: 'global' } }));
+  const cfg = new ConfigStore(file);
+  assert.equal(cfg.getAll().ai.memoryScope, 'hybrid');
+  cfg.update({ ai: { memoryScope: 'global' } });
+  assert.equal(new ConfigStore(file).getAll().ai.memoryScope, 'global');
+});
+
+test('v1 exact global archive, unique name attribution and private facts stay isolated', t => {
+  const { file, dir } = fixture(t);
+  const messages = ['甲','乙','甲','未知'].map((operatorName,i) => ({
+    id: 'm'+i, timestamp:i, role:'user', operatorName, operatorId:['010_chen_a#2','002_amiya','',''][i],content:'内容'+i,
+  }));
+  const legacy = { messages, facts: [{ id:'x',text:'旧约定' }], rollingSummary: '旧摘要' };
+  const bytes = JSON.stringify({ version:1,threads:{global:legacy} });
+  fs.writeFileSync(file, bytes);
+  const store = new MemoryStore(file);
+  assert.equal(fs.readFileSync(path.join(dir,'companion-memory.v1.bak.json'),'utf8'),bytes);
+  assert.deepEqual(store.getThread('global').messages,messages);
+  assert.deepEqual(store.getThread('global').facts,legacy.facts);
+  assert.deepEqual(store.getThread('op:010_chen').messages,[messages[0],messages[2]]);
+  assert.deepEqual(store.getThread('op:002_amiya').messages,[messages[1]]);
+  assert.deepEqual(store.data.doctorProfile.facts,[]);
+  assert.deepEqual(new MemoryStore(file).data,store.data);
+});
+
+test('sessions persist, share facts but not summaries, restore and delete safely', t => {
+  const { store,file,append } = fixture(t);
+  const args = ['hybrid','010_chen_epoque#3'];
+  const key = resolveThreadKey(...args);
+  const first = append(0,key);
+  store.applyConsolidation(key,{rollingSummary:'第一话',consolidatedUpToId:first.id,share:true,newFacts:[
+    {scope:'doctor',key:'drink',text:'咖啡'},'约定',
+  ]});
+  const old = store.getThread(key);
+  const next = store.createConversation(...args);
+  assert.equal(next.facts[0].text,'约定');
+  assert.equal(next.rollingSummary,'');
+  assert.equal(next.messages.length,0);
+  store.applyConsolidation(key,{rollingSummary:'新',share:true,consolidatedUpToId:append(1,key).id,
+    newFacts:[{scope:'doctor',key:'drink',text:'红茶'}]});
+  const reopened = new MemoryStore(file);
+  assert.equal(reopened.getThread(key).id,next.id);
+  assert.deepEqual(reopened.data.doctorProfile.facts.map(f=>f.text),['红茶']);
+  assert.equal(reopened.listConversations(...args).length,2);
+  assert.equal(reopened.switchConversation(...args,old.id).rollingSummary,'第一话');
+  assert.equal(reopened.deleteConversation(...args,old.id).id,next.id);
+  assert.equal(reopened.deleteConversation(...args,next.id).messages.length,0);
+  assert.equal(reopened.getThread(key).facts.length,1);
+  assert.equal(reopened.getThread('op:002_amiya').facts.length,0);
+});
+
+test('old and private messages never become shared facts after changing scope', t => {
+  const { store } = fixture(t);
+  const shared = { memoryScope: 'hybrid' };
+  assert.equal(store.canShareBatch('hybrid', [shared, {}]), false);
+  assert.equal(store.canShareBatch('hybrid', [shared, { memoryScope: 'per-operator' }]), false);
+  assert.equal(store.canShareBatch('per-operator', [shared]), false);
+  assert.equal(store.canShareBatch('hybrid', [shared]), true);
+});
+
+test('cleared or switched sessions reject stale digests and delayed commits', t => {
+  const { store, append } = fixture(t);
+  const key = 'op:010_chen';
+  const old = append(1, key);
+  const original = store.getThread(key).id;
+  const digest = () => store.applyConsolidation(key, { consolidatedUpToId: old.id,
+    rollingSummary: '无效', share: true, newFacts: [{ scope: 'doctor', text: '无效' }] });
+  store.createConversation('hybrid', '010_chen');
+  assert.throws(() => store.commitTurn(key, original, [old]), /切换/);
+  assert.throws(digest, /变更/);
+  store.switchConversation('hybrid', '010_chen', original);
+  store.clearMessages(key);
+  assert.throws(digest, /变更/);
+  assert.equal(store.getThread(key).rollingSummary, '');
+  assert.deepEqual(store.data.doctorProfile.facts, []);
 });

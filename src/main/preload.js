@@ -76,8 +76,8 @@ contextBridge.exposeInMainWorld('arkPet', {
     return () => ipcRenderer.removeListener('lore:updated', handler);
   },
   getMemory: () => ipcRenderer.invoke('memory:get'),
-  addMemoryFact: (text, category) => ipcRenderer.invoke('memory:add-fact', { text, category }),
-  deleteMemoryFact: (factId) => ipcRenderer.invoke('memory:delete-fact', factId),
+  addMemoryFact: (text, category, doctor) => ipcRenderer.invoke('memory:add-fact', { text, category, doctor }),
+  deleteMemoryFact: (factId, doctor) => ipcRenderer.invoke('memory:delete-fact', factId, doctor),
   consolidateMemoryNow: () => ipcRenderer.invoke('memory:consolidate-now'),
   clearMemory: (opts) => ipcRenderer.invoke('memory:clear', opts),
   openMemoryFile: () => ipcRenderer.invoke('memory:open-file'),
@@ -119,5 +119,15 @@ contextBridge.exposeInMainWorld('arkPet', {
   },
 
   testAiConnection: (draft) => ipcRenderer.invoke('ai:test-connection', draft),
-  askPet: (payload) => ipcRenderer.invoke('ai:ask', payload),
+  onShowLore: cb => subscribe('settings:lore', cb),
+  sendMessage: payload => ipcRenderer.invoke('chat:send', payload),
+  regenerateLast: payload => ipcRenderer.invoke('chat:regenerate', payload),
+  cancelRequest: id => ipcRenderer.invoke('chat:cancel', id),
+  listSessions: () => ipcRenderer.invoke('chat:list-sessions'),
+  newSession: () => ipcRenderer.invoke('chat:new-session'),
+  switchSession: id => ipcRenderer.invoke('chat:switch-session', id),
+  deleteSession: id => ipcRenderer.invoke('chat:delete-session', id),
+  onDelta: cb => subscribe('chat:stream-delta', cb),
+  onEnd: cb => subscribe('chat:stream-end', cb),
+  onStreamError: cb => subscribe('chat:stream-error', cb),
 });

@@ -523,10 +523,18 @@
               </select>
             </div>
             <div class="form-field">
+              <label for="ai-style">回复篇幅</label>
+              <select id="ai-style" class="field-input">
+                <option value="concise">简洁日常</option>
+                <option value="natural">自然丰富（推荐）</option>
+                <option value="detailed">详尽沉浸</option>
+              </select>
+            </div>
+            <div class="form-field">
               <label for="ai-nickname">希望干员怎么称呼你</label>
               <input id="ai-nickname" class="field-input" name="userNickname" autocomplete="off" placeholder="博士…" maxlength="32" />
             </div>
-            <div class="form-field full-row">
+            <div class="form-field">
               <label for="ai-companion-note">对话设定补充（可选）</label>
               <input id="ai-companion-note" name="companionNote" autocomplete="off" class="field-input" maxlength="500" placeholder="工作累了多鼓励我，语气轻松自然…" />
             </div>
@@ -549,6 +557,7 @@
             <button type="button" class="btn-ghost" id="lore-open" aria-haspopup="dialog" aria-expanded="false" aria-controls="lore-dialog" disabled>查看档案</button>
             <button type="button" class="btn-primary" id="lore-sync" disabled>同步档案库</button>
           </div>
+          <button id="advanced-open" class="btn-ghost section-gap-top" aria-haspopup="dialog" aria-controls="advanced">高级对话与感知设置 ›</button>
           <div class="connection-feedback" data-state="error" id="lore-error" role="alert"></div>
         </div>
 
@@ -557,10 +566,11 @@
           <div class="form-field">
             <label for="ai-memory-scope">记忆作用域</label>
             <select id="ai-memory-scope" name="memoryScope" class="field-input">
-              <option value="global">全局跨干员共享</option>
-              <option value="per-operator">按干员独立线程</option>
+              <option value="hybrid">独立关系，共享博士资料（推荐）</option>
+              <option value="per-operator">完全按干员独立</option>
+              <option value="global">全局连续对话（含旧版共享记录）</option>
             </select>
-            <span class="toggle-sub">选择按干员独立线程时，同一干员切换服装仍共享记忆。</span>
+            <span class="toggle-sub">同一干员换装仍共享记忆。旧版全局资料可在全局连续对话中查看。</span>
           </div>
           <label class="toggle-row section-gap-top">
             <span class="toggle-copy">
@@ -580,6 +590,10 @@
           <h3>近期对话摘要</h3>
           <p id="memory-summary" aria-live="polite"></p>
           <h3>长期记忆</h3>
+          <div id="fact-tabs" role="group" aria-label="记忆归属">
+            <button class="btn-ghost" id="doctor-tab" aria-pressed="false">博士通用资料</button>
+            <button class="btn-ghost" id="operator-tab" aria-pressed="true">干员专属记忆</button>
+          </div>
           <ul id="memory-list" aria-label="长期记忆条目"></ul>
           <template id="memory-item">
             <li>
@@ -600,14 +614,46 @@
             <button type="button" class="btn-primary" id="memory-digest">立即整理记忆</button>
             <button type="button" class="btn-ghost" id="memory-open-file" title="在资源管理器中定位单个本地对话记忆文件">打开记忆文件</button>
             <button type="button" class="btn-ghost" id="memory-clear" title="保留摘要与长期记忆">清空聊天记录</button>
-            <button type="button" class="btn-ghost" id="memory-reset" title="删除当前线程的聊天、摘要和全部长期记忆">重置全部记忆</button>
+            <button type="button" class="btn-ghost" id="memory-reset" title="清空当前会话和该模式下的长期记忆，保留其他会话">重置当前记忆</button>
           </div>
-          <div class="muted" id="memory-file-hint">全部对话、摘要和长期记忆都保存在本地的 companion-memory.json 中。小窗仅显示最近 200 条消息。清空聊天会保留摘要与长期记忆，重置则删除当前线程的全部内容。</div>
+          <div class="muted" id="memory-file-hint">全部对话、摘要和长期记忆都保存在本地的 companion-memory.json 中。小窗仅显示最近 200 条消息。清空聊天会保留摘要与长期记忆，重置将清空当前会话和干员长期记忆，其他会话与博士资料保留。</div>
           <div id="memory-toast" role="status" aria-live="polite"></div>
         </div>
       </section>
     </main>
   </div>
+
+  <dialog id="advanced" aria-labelledby="advanced-title">
+    <div class="lore-sheet">
+      <header class="dialog-head">
+        <h2 id="advanced-title" class="panel-title">高级对话与感知设置</h2>
+        <button class="btn-ghost" id="advanced-close" autofocus>完成</button>
+      </header>
+      <div class="form-grid">
+        <div class="form-field"><label for="ai-budget">档案预算</label>
+          <select id="ai-budget" class="field-input"><option value="full">完整沉浸</option><option value="balanced">均衡</option><option value="compact">节省</option></select>
+        </div>
+        <div class="form-field"><label for="ai-limit">最大回复 Token</label>
+          <input id="ai-limit" class="field-input" type="number" min="64" max="16384" placeholder="自动跟随篇幅">
+        </div>
+        <div class="form-field"><label for="ai-temp">温度（0～2）</label>
+          <input id="ai-temp" class="field-input" type="number" min="0" max="2" step="0.1">
+        </div>
+        <div class="form-field"><label>对话选项</label>
+          <div class="inline-checks"><label><input type="checkbox" id="ai-stream">流式回复</label>
+            <label><input type="checkbox" id="ai-world">动态世界书</label></div>
+        </div>
+      </div>
+      <h3>桌面陪伴感知</h3>
+      <div class="form-grid">
+        <label class="toggle-row">时段与对话间隔<span class="switch"><input type="checkbox" id="ctx-time"><span class="slider" aria-hidden="true"></span></span></label>
+        <label class="toggle-row">番茄钟状态<span class="switch"><input type="checkbox" id="ctx-pomodoro"><span class="slider" aria-hidden="true"></span></span></label>
+        <label class="toggle-row">换装、摸头与落地<span class="switch"><input type="checkbox" id="ctx-interaction"><span class="slider" aria-hidden="true"></span></span></label>
+        <label class="toggle-row">AI 工具任务完成（默认关闭）<span class="switch"><input type="checkbox" id="ctx-toolActivity"><span class="slider" aria-hidden="true"></span></span></label>
+      </div>
+      <p class="toggle-sub">开启后仅向所选模型提供简要情境。不会读取屏幕、网址、剪贴板、文件路径或代码。设置自动保存。</p>
+    </div>
+  </dialog>
 
   <dialog id="lore-dialog" aria-labelledby="lore-title">
     <div class="lore-sheet">
@@ -618,7 +664,8 @@
       <div class="lore-record" role="region" aria-label="档案与台词" tabindex="0" autofocus>
         <h3>基础信息</h3><p id="lore-basic"></p>
         <h3>客观履历</h3><p id="lore-resume"></p>
-        <h3>背景故事要点</h3><p id="lore-story"></p>
+        <h3>临床诊断分析</h3><p id="lore-clinical"></p>
+        <div id="lore-story"></div>
         <h3>原版台词参考</h3><div id="lore-lines"></div>
       </div>
       <div class="form-field section-gap-top">

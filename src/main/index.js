@@ -18,7 +18,12 @@ const { createWalkGuide } = require('./walkGuide');
 const { createPetMouse } = require('./petMouse');
 const { createPetBandWindow, showPetWindow } = require('./petWindow');
 const { createChatWindow } = require('./chatWindow');
-const { chatWithPet, consolidateMemory, testConnection } = require('./llmClient');
+const { ConversationService } = require('./conversationService');
+const { CompanionContext } = require('./companionContext');
+const { resolveOperatorBaseId } = require('./loreStore');
+const context = new CompanionContext();
+let conversations;
+const { consolidateMemory, testConnection } = require('./llmClient');
 const { MemoryStore, resolveThreadKey } = require('./memoryStore');
 
 const STARTER_OPERATOR_IDS = ['002_amiya', '003_kalts', '103_angel', '102_texas', '377_gdglow'];
@@ -278,7 +283,8 @@ function openSettingsWindow(showMemory = false) {
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.show();
     settingsWindow.focus();
-    if (showMemory) settingsWindow.webContents.send('settings:memory');
+    if (showMemory === 'lore') settingsWindow.webContents.send('settings:lore');
+    else if (showMemory) settingsWindow.webContents.send('settings:memory');
     return;
   }
 
@@ -301,7 +307,7 @@ function openSettingsWindow(showMemory = false) {
   settingsWindow.webContents.on('did-finish-load', () => walkGuide?.publish());
   settingsWindow.webContents.on('did-start-loading', () => walkGuide?.stop());
   settingsWindow.webContents.on('render-process-gone', () => walkGuide?.stop());
-  settingsWindow.loadFile(path.join(__dirname, '..', 'renderer', 'settings.html'), showMemory ? { hash: 'memory' } : {});
+  settingsWindow.loadFile(path.join(__dirname, '..', 'renderer', 'settings.html'), showMemory ? { hash: showMemory === 'lore' ? 'lore' : 'memory' } : {});
   settingsWindow.on('closed', () => {
     settingsWindow = null;
     walkGuide?.stop();
@@ -373,6 +379,18 @@ function createTray() {
 function applyConfigPatch(patch) {
   const prev = configStore.getAll();
   const next = configStore.update(patch);
+  if (prev.operatorId !== next.operatorId || prev.ai.memoryScope !== next.ai.memoryScope) {
+    conversations?.cancelRequest(null, false);
+  }
+  for (const group of ['interaction', 'pomodoro', 'toolActivity']) {
+    if (!next.ai.context[group]) context.reset(group);
+  }
+  if (prev.operatorId !== next.operatorId) {
+    context.reset('interaction');
+    if (resolveOperatorBaseId(prev.operatorId) === resolveOperatorBaseId(next.operatorId)) {
+      context.record('skin', next.ai.context);
+    }
+  }
 
   if (prev.ai.shortcutEnabled !== next.ai.shortcutEnabled) {
     syncChatShortcut(globalShortcut, next.ai.shortcutEnabled !== false, toggleChat);
@@ -420,7 +438,7 @@ function loreStatus() {
   const entry = catalog.getEntry(operatorId);
   const { index, updatedAt } = loreStore.data;
   return {
-    synced: !!updatedAt, operatorCount: Object.keys(index).length, updatedAt,
+    schemaVersion: loreStore.data.version, synced: !!updatedAt, operatorCount: Object.keys(index).length, updatedAt,
     syncing: !!loreStore.syncPromise,
     currentOperator: { name: entry?.name || operatorId, skinLabel: entry?.skinLabel, ...loreStore.getOperatorLore(operatorId, entry?.type) },
   };
@@ -442,6 +460,9 @@ function syncLore() {
 function getActiveMemory() {
   const cfg = configStore.getAll();
   const thread = memoryStore.getThread(getActiveThreadKey(cfg), 200);
+  thread.operatorBaseId = resolveOperatorBaseId(cfg.operatorId, catalog.getEntry(cfg.operatorId)?.type);
+  thread.doctorFacts = cfg.ai.memoryScope === 'hybrid' ? memoryStore.data.doctorProfile.facts : [];
+  thread.memoryScope = cfg.ai.memoryScope;
   thread.operatorName = catalog.getEntry(cfg.operatorId)?.name || cfg.operatorId;
   return thread;
 }
@@ -462,13 +483,20 @@ async function runConsolidation(threadKey, cfg, { force = false } = {}) {
   try {
     const batch = memoryStore.getPendingForConsolidation(threadKey, { force, maxBatch: 100 });
     if (!batch.length) return failure('至少需要 2 条未整理的消息，再聊几句吧。');
-    const { rollingSummary, facts } = memoryStore.getThread(threadKey, 0);
+    const { rollingSummary, facts, conversationId } = memoryStore.getThread(threadKey, 0);
+    // Scope is captured at send time. A later preferences change must never
+    // promote private or legacy content into the shared doctor profile.
+    const share = memoryStore.canShareBatch(cfg.ai.memoryScope, batch);
+    const existingFacts = facts.map(f => ({ ...f, scope: 'operator' }));
+    if (share) existingFacts.push(...memoryStore.data.doctorProfile.facts.map(f => ({ ...f, scope: 'doctor' })));
     const result = await consolidateMemory({
       ...cfg.ai, operatorName: catalog.getEntry(cfg.operatorId)?.name || '阿米娅',
-      existingSummary: rollingSummary, existingFacts: facts, messagesToDigest: batch,
+      existingSummary: rollingSummary, existingFacts, messagesToDigest: batch,
     });
     if (!result.ok) throw new Error(result.error);
-    const addedFacts = memoryStore.applyConsolidation(threadKey, {
+    if (memoryStore.getThread(threadKey, 0).conversationId !== conversationId ||
+        configStore.getAll().ai.memoryScope !== cfg.ai.memoryScope) return failure('会话已切换。');
+    const addedFacts = memoryStore.applyConsolidation(threadKey, { share,
       rollingSummary: result.summary, newFacts: result.facts, consolidatedUpToId: batch.at(-1).id,
     });
     broadcastMemoryUpdate();
@@ -508,6 +536,7 @@ function startPomodoro() {
   pomodoroTimer = setInterval(() => {
     const rem = pomodoroEndAt - Date.now();
     if (rem <= 0) {
+      context.record('finished', configStore.getAll().ai.context);
       stopPomodoro();
       if (petWindow && !petWindow.isDestroyed()) {
         petWindow.webContents.send('reminder:trigger', {
@@ -731,6 +760,7 @@ function registerIpc() {
     if (event.sender !== petWindow?.webContents) return;
     petMouse.setDragging(false);
     dragPosition = null;
+    context.record('landed', configStore.getAll().ai.context);
     // A drag can move the band onto a monitor with a different height limit.
     if (settingsWindow) walkGuide.publish();
     if (walkController) {
@@ -741,6 +771,9 @@ function registerIpc() {
   });
 
   ipcMain.on('pet:walk-pause', (event, reason, active) => {
+    if (reason === 'interact' && active && event.sender === petWindow?.webContents) {
+      context.record('touch', configStore.getAll().ai.context);
+    }
     if (reason === 'drag') {
       if (event.sender !== petWindow?.webContents) return;
       if (active) walkGuide?.stop();
@@ -791,7 +824,7 @@ function registerIpc() {
     }
   });
 
-  ipcMain.on('app:open-settings', (_e, page) => openSettingsWindow(page === 'memory'));
+  ipcMain.on('app:open-settings', (_e, page) => openSettingsWindow(page === 'lore' ? 'lore' : page === 'memory'));
 
   ipcMain.handle('tool:focus', (_e, toolId) => focusToolWindow(toolId));
 
@@ -821,15 +854,16 @@ function registerIpc() {
   ipcMain.handle('reminder:pomodoro-state', () => getPomodoroState());
 
   ipcMain.handle('memory:get', getActiveMemory);
-  ipcMain.handle('memory:add-fact', (_e, { text, category } = {}) => {
-    memoryStore.addFact(getActiveThreadKey(), text, category);
+  ipcMain.handle('memory:add-fact', (_e, { text, category, doctor } = {}) => {
+    memoryStore.addFact(doctor && configStore.getAll().ai.memoryScope === 'hybrid' ? 'doctor' : getActiveThreadKey(), text, category);
     broadcastMemoryUpdate();
   });
-  ipcMain.handle('memory:delete-fact', (_e, factId) => {
-    memoryStore.deleteFact(getActiveThreadKey(), factId);
+  ipcMain.handle('memory:delete-fact', (_e, factId, doctor) => {
+    memoryStore.deleteFact(doctor && configStore.getAll().ai.memoryScope === 'hybrid' ? 'doctor' : getActiveThreadKey(), factId);
     broadcastMemoryUpdate();
   });
   ipcMain.handle('memory:clear', (_e, opts) => {
+    conversations.cancelRequest(null, false);
     memoryStore.clearMessages(getActiveThreadKey(), { keepFacts: opts?.keepFacts !== false });
     broadcastMemoryUpdate();
   });
@@ -867,38 +901,22 @@ function registerIpc() {
     broadcastLore();
   });
 
-  ipcMain.handle('ai:ask', async (_e, payload) => {
-    const cfg = configStore.getAll();
-    const prompt = payload?.message?.trim();
-    if (!cfg.ai.enabled || !cfg.ai.apiKey?.trim() || !cfg.ai.apiBase?.trim()) {
-      throw new Error('请在设置的「番茄钟与对话」填写 API Key 和接口地址，保存后启用对话。');
-    }
-    if (!prompt) throw new Error('请输入消息。');
-    const key = getActiveThreadKey(cfg);
-    const { messages, rollingSummary, facts } = memoryStore.getThread(key, 16);
-    const operatorId = cfg.operatorId;
-    const operatorName = catalog.getEntry(operatorId)?.name || '阿米娅';
-    const user = memoryStore.appendMessage(key, { role: 'user', content: prompt, operatorId, operatorName });
-    broadcastMemoryUpdate();
-    const entry = catalog.getEntry(operatorId);
-    const operatorLore = cfg.ai.persona === 'arknights' && cfg.ai.loreEnabled !== false
-      ? await loreStore.prepareLore(operatorId, entry?.type, syncLore) : null;
-    if (!memoryStore.hasMessage(key, user.id)) return;
-    const reply = await chatWithPet({
-      ...cfg.ai, operatorName, rollingSummary, facts, history: messages,
-      operatorLore, skinLabel: entry?.isDefault ? '' : entry?.skinLabel,
-      prompt, lastMessageTimestamp: messages.at(-1)?.timestamp,
+  ipcMain.handle('chat:send', (_, payload) => conversations.sendMessage(payload));
+  ipcMain.handle('chat:regenerate', (_, payload) => conversations.regenerateLast(payload));
+  ipcMain.handle('chat:cancel', (_, requestId) => conversations.cancelRequest(requestId));
+  for (const [channel, method] of Object.entries({
+    'list-sessions': 'listConversations', 'new-session': 'createConversation',
+    'switch-session': 'switchConversation', 'delete-session': 'deleteConversation',
+  })) {
+    ipcMain.handle('chat:' + channel, (_, id) => {
+      const cfg = configStore.getAll();
+      if (method === 'listConversations') return memoryStore.listConversations(cfg.ai.memoryScope, cfg.operatorId);
+      conversations.cancelRequest(null, false);
+      memoryStore[method](cfg.ai.memoryScope, cfg.operatorId, id);
+      broadcastMemoryUpdate();
+      return getActiveMemory();
     });
-    // A reset during the request must not resurrect cleared messages.
-    if (!memoryStore.hasMessage(key, user.id)) return;
-    memoryStore.appendMessage(key, { role: 'assistant', content: reply, operatorId, operatorName });
-    if (petWindow && !petWindow.isDestroyed()) petWindow.webContents.send('pet:react');
-    broadcastMemoryUpdate();
-    if (cfg.ai.autoMemory !== false && configStore.getAll().ai.autoMemory !== false) {
-      void runConsolidation(key, cfg);
-    }
-    return reply;
-  });
+  }
 }
 
 const isSmokeTest = process.argv.includes('--smoke-test');
@@ -917,7 +935,7 @@ if (!isSmokeTest) {
 app.whenReady().then(() => {
   const userDataDir = app.getPath('userData');
   loreStore = new LoreStore(path.join(userDataDir, 'operator-lore.json'), (url, opts) => net.fetch(url, opts));
-  memoryStore = new MemoryStore(path.join(userDataDir, 'companion-memory.json'));
+
   const cfgPath = path.join(userDataDir, 'config.json');
   const legacyCfgPath = path.join(app.getPath('appData'), 'ark-ai-pet', 'config.json');
   if (!fs.existsSync(cfgPath) && fs.existsSync(legacyCfgPath)) {
@@ -932,9 +950,20 @@ app.whenReady().then(() => {
     configStore.update({ arkPetsRoot: effectiveRoot });
   }
   catalog = new AssetCatalog(effectiveRoot);
+  memoryStore = new MemoryStore(path.join(userDataDir, 'companion-memory.json'), name =>
+    catalog.getAllEntries().find(item => item.type === 'Operator' && item.name === name)?.id);
+  conversations = new ConversationService({
+    config: () => configStore.getAll(), memory: memoryStore, entry: id => catalog.getEntry(id),
+    prepare: (id, type) => loreStore.prepareLore(id, type, syncLore),
+    describe: flags => context.describe(flags, getPomodoroState().active),
+    emit: (channel, payload) => chatWindow?.send(channel, payload),
+    updated: broadcastMemoryUpdate, consolidate: runConsolidation,
+    react: () => { if (petWindow && !petWindow.isDestroyed()) petWindow.webContents.send('pet:react'); },
+  });
   monitorManager = new MonitorManager(cfg.monitors);
 
   monitorManager.on('status', async (evt) => {
+    if (evt.state === 'completed') context.record('task', configStore.getAll().ai.context);
     const activeTools = Array.isArray(evt.activeTools) ? evt.activeTools : [];
     if (walkController) {
       walkController.setWorking(activeTools.length > 0);
@@ -981,6 +1010,7 @@ app.whenReady().then(() => {
       sendPetActorPos(pos);
     },
     onLanded: (info) => {
+      if (info.impactSpeed >= 180) context.record('landed', configStore.getAll().ai.context);
       if (petWindow && !petWindow.isDestroyed()) petWindow.webContents.send('pet:landed', info);
     },
     onVisualState: (state) => {
@@ -1079,6 +1109,7 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => {
+  conversations?.cancelRequest(null, false);
   chatWindow?.quit();
   walkGuide?.stop();
 });

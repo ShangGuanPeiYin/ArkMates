@@ -50,7 +50,15 @@ const DEFAULT_CONFIG = {
     loreEnabled: true,
     userNickname: '博士',
     companionNote: '',
-    memoryScope: 'global',
+    memoryScope: 'hybrid',
+    policyVersion: 2,
+    replyStyle: 'natural',
+    maxReplyTokens: null,
+    temperature: 0.7,
+    streaming: true,
+    loreBudget: 'full',
+    worldbookEnabled: true,
+    context: { time: true, pomodoro: true, interaction: true, toolActivity: false },
     autoMemory: true,
   },
 };
@@ -85,6 +93,13 @@ function resolveModel(apiBase, model) {
 
 function normalizeConfig(config) {
   const ai = { ...DEFAULT_CONFIG.ai, ...config.ai };
+  for (const [key, values] of Object.entries({
+    memoryScope: ['hybrid', 'global', 'per-operator'], replyStyle: ['concise', 'natural', 'detailed'],
+    loreBudget: ['compact', 'balanced', 'full'],
+  })) if (!values.includes(ai[key])) ai[key] = DEFAULT_CONFIG.ai[key];
+  ai.maxReplyTokens = Number.isInteger(ai.maxReplyTokens) ? Math.max(64, Math.min(16384, ai.maxReplyTokens)) : null;
+  ai.temperature = Number.isFinite(ai.temperature) ? Math.min(2, Math.max(0, ai.temperature)) : 0.7;
+  ai.context = { ...DEFAULT_CONFIG.ai.context, ...ai.context, toolActivity: ai.context?.toolActivity === true };
   ai.model = resolveModel(ai.apiBase, ai.model).model;
   if (ai.persona === 'companion') ai.persona = 'arknights';
   const chat = config.chatWindow || {};
@@ -112,7 +127,9 @@ class ConfigStore {
     try {
       if (fs.existsSync(this.configPath)) {
         const raw = fs.readFileSync(this.configPath, 'utf8');
-        return normalizeConfig(deepMerge(DEFAULT_CONFIG, JSON.parse(raw)));
+        const saved = JSON.parse(raw);
+        if (saved.ai?.memoryScope === 'global' && !saved.ai.policyVersion) saved.ai.memoryScope = 'hybrid';
+        return normalizeConfig(deepMerge(DEFAULT_CONFIG, saved));
       }
     } catch {
       // Fall back to defaults when config file is corrupted or unreadable.

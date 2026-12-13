@@ -14,53 +14,55 @@ function resolveLoreCharId(id, type) {
   return type !== 'Enemy' && /^\d{3,4}_[a-z0-9]+$/i.test(base) ? 'char_' + base : null;
 }
 
-const titles = ['任命助理', '交谈1', '交谈2', '交谈3', '信赖提升后交谈1', '信赖提升后交谈2', '信赖提升后交谈3', '问候', '闲置'];
-const clean = text => typeof text === 'string' ? text.replace(/\s+/g, ' ').trim() : '';
+const { matchWorldbook } = require('./worldbook');
+const categories = {
+  日常交流: ['任命助理', '交谈1', '交谈2', '交谈3'],
+  深入关系: ['信赖提升后交谈1', '信赖提升后交谈2', '信赖提升后交谈3'],
+  人物成长: ['晋升后交谈1', '晋升后交谈2'],
+  桌宠互动: ['戳一下', '信赖触摸', '闲置', '问候'],
+  身份与特殊: ['干员报到', '生日'],
+};
 
-function excerpt(text, limit) {
-  if (text.length <= limit) return text;
-  const part = text.slice(0, limit - 1);
-  const end = Math.max(...['。', '？', '！'].map(p => part.lastIndexOf(p)));
-  return end >= limit / 2 ? part.slice(0, end + 1) : part.replace(/[\uD800-\uDBFF]$/, '') + '…';
+function starters(record) {
+  const place = record.basicInfo.match(/【出身地】\s*([^\n【]+)/)?.[1]?.trim();
+  const name = record.basicInfo.match(/【代号】\s*([^\n【]+)/)?.[1]?.trim();
+  const topics = matchWorldbook({ userMessage: [record.resume, ...record.voiceLines.map(v => v.text)].join(' ') })
+    .map(t => t.title).filter(t => !['罗德岛', '矿石病'].includes(t));
+  return [
+    topics.length ? '聊聊你对' + topics[0] + '的印象？' : (name || '你') + '，最难忘的任务是哪一次？',
+    place && !/不明|未知|保密|未公开/.test(place) ? '你还记得' + place + '的什么风景？'
+      : '能聊聊' + (name || '自己') + '这个代号的由来吗？',
+    '今天有点累，陪我聊一会儿吧。',
+  ];
 }
 
 function distillLoreIndex(handbookData, charwordData) {
   const voices = new Map();
   for (const w of Object.values(charwordData?.charWords || {})) {
-    if (!w || w.wordKey !== w.charId || !titles.includes(w.voiceTitle) || !clean(w.voiceText)) continue;
+    if (!w || w.wordKey !== w.charId || typeof w.voiceText !== 'string' || !w.voiceText.trim()) continue;
     if (!voices.has(w.charId)) voices.set(w.charId, new Map());
-    voices.get(w.charId).set(w.voiceTitle, clean(w.voiceText));
+    voices.get(w.charId).set(w.voiceTitle, w.voiceText.trim());
   }
   const index = {};
   for (const [id, entry] of Object.entries(handbookData?.handbookDict || {})) {
     if (!/^char_\d+_[a-z0-9]+$/i.test(id)) continue;
-    const stories = [];
-    let basicInfo = '', resume = '';
+    const record = { basicInfo: '', resume: '', clinicalAnalysis: '', stories: [], promotionRecords: [], voiceLines: [] };
     for (const row of Array.isArray(entry?.storyTextAudio) ? entry.storyTextAudio : []) {
-      const text = (Array.isArray(row?.stories) ? row.stories : []).map(s => clean(s?.storyText)).join(' ').trim();
+      const title = row?.storyTitle;
+      const text = (Array.isArray(row?.stories) ? row.stories : []).map(s => s?.storyText?.trim()).filter(Boolean).join('\n\n');
       if (!text) continue;
-      if (row.storyTitle === '基础档案' && !basicInfo) {
-        basicInfo = [...text.matchAll(/【(代号|性别|战斗经验|出身地|种族|矿石病感染情况)】([^【]*)/g)]
-          .map(m => m[1] + '：' + m[2].trim()).join(' · ');
-      }
-      if (row.storyTitle === '客观履历' && !resume) resume = excerpt(text, 300);
-      if (/^(档案资料[一二三四]|升变档案)/.test(row.storyTitle)) {
-        stories.push(text.replace(/【权限记录】/g, '').trim());
+      const field = new Map([['基础档案','basicInfo'],['客观履历','resume'],['临床诊断分析','clinicalAnalysis']]).get(title);
+      if (field) record[field] = [record[field], text].filter(Boolean).join('\n\n');
+      else if (/^(档案资料|升变档案)/.test(title)) record.stories.push({ title, text });
+      else if (/^晋升记录/.test(title)) record.promotionRecords.push({ title, text });
+    }
+    for (const [category, titles] of Object.entries(categories)) {
+      for (const title of titles) {
+        const text = voices.get(id)?.get(title);
+        if (text) record.voiceLines.push({ title, category, text });
       }
     }
-    const budget = Math.floor(321 / (stories.length || 1)) - 1;
-    const storySummary = stories.map(s => excerpt(s, budget)).join(' ');
-    const voiceLines = [];
-    let remaining = 300;
-    for (const title of titles) {
-      const line = voices.get(id)?.get(title);
-      if (!line || voiceLines.includes(line)) continue;
-      const sample = excerpt(line, Math.min(100, remaining));
-      voiceLines.push(sample);
-      remaining -= sample.length;
-      if (voiceLines.length === 7 || remaining < 10) break;
-    }
-    if (basicInfo || resume || storySummary || voiceLines.length) index[id] = { basicInfo, resume, storySummary, voiceLines };
+    if (Object.values(record).some(v => v.length)) index[id] = { ...record, starterPrompts: starters(record) };
   }
   return index;
 }
@@ -82,72 +84,82 @@ async function download(name, key, mirror, fetchImpl) {
   }
 }
 
-function readCache(file) {
+function readCache(file, notes = false) {
   try {
     const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-    const isMap = value => value && typeof value === 'object' && !Array.isArray(value);
-    if (data?.version !== 1 || !isMap(data.index) || !isMap(data.customNotes)) return;
-    if (data.updatedAt && !Object.keys(data.index).length) return;
-    if (!Object.values(data.customNotes).every(note => typeof note === 'string')) return;
+    if (notes) return data?.customNotes && Object.values(data.customNotes).every(n => typeof n === 'string')
+      ? data.customNotes : null;
+    if (![1, 2].includes(data?.version) || !data.index || (data.updatedAt && !Object.keys(data.index).length)) return;
     if (Object.values(data.index).every(item => Array.isArray(item?.voiceLines) &&
-        item.voiceLines.every(line => typeof line === 'string'))) return data;
+        item.voiceLines.every(line => typeof (data.version === 1 ? line : line?.text) === 'string'))) return data;
   } catch (error) {
     if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
+  }
+}
+
+function install(file, data) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = file + '.tmp';
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(data), { flush: true });
+    fs.renameSync(tmp, file);
+    try {
+      fs.copyFileSync(file, tmp);
+      fs.renameSync(tmp, file + '.bak');
+    } catch (error) { console.warn('档案备份失败', error.message); }
+  } finally {
+    fs.rmSync(tmp, { force: true });
   }
 }
 
 class LoreStore {
   constructor(file, fetchImpl = globalThis.fetch) {
     this.file = file;
+    this.notesFile = path.join(path.dirname(file), 'operator-lore-notes.json');
     this.fetchImpl = fetchImpl;
     this.syncPromise = null;
-    this.data = readCache(file) || readCache(file + '.bak') ||
-      { version: 1, index: {}, updatedAt: null, customNotes: {} };
-  }
-
-  save(data) {
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    const tmp = this.file + '.tmp';
-    try {
-      fs.writeFileSync(tmp, JSON.stringify(data), { flush: true });
-      fs.renameSync(tmp, this.file);
-      this.data = data;
-    } finally {
-      fs.rmSync(tmp, { force: true });
-    }
-    // Keep a last-good copy including the most recent user edits.
-    try {
-      fs.copyFileSync(this.file, tmp);
-      fs.renameSync(tmp, this.file + '.bak');
-    } catch (error) {
-      console.warn('档案备份失败', error.message);
+    this.v2UpgradeTried = false;
+    this.data = readCache(file) || readCache(file + '.bak') || { version: 2, index: {}, updatedAt: null };
+    this.notes = readCache(this.notesFile, true) || readCache(this.notesFile + '.bak', true);
+    if (!this.notes) {
+      this.notes = this.data.customNotes || {};
+      if (this.data.version === 1) install(this.notesFile, { customNotes: this.notes });
     }
   }
 
   getOperatorLore(id, type) {
     const charId = resolveLoreCharId(id, type);
     const record = this.data.index[charId];
-    return { charId, hasLore: !!record, basicInfo: '', resume: '', storySummary: '', voiceLines: [],
-      ...record, customNote: this.data.customNotes[charId] || '' };
+    const result = { charId, hasLore: !!record, basicInfo: '', resume: '', clinicalAnalysis: '',
+      stories: [], promotionRecords: [], voiceLines: [], ...record, customNote: this.notes[charId] || '' };
+    if (this.data.version === 1) {
+      result.voiceLines = result.voiceLines.map(text => ({ text, category: '旧版', title: '台词' }));
+      if (result.storySummary) result.stories = [{ title: '故事节选', text: result.storySummary }];
+    }
+    result.starterPrompts ||= starters(result);
+    return result;
   }
 
   setCustomNote(charId, note) {
     if (!/^char_\d{3,4}_[a-z0-9]+$/i.test(charId) || typeof note !== 'string' || note.length > 500) {
       throw new Error('请检查干员与补充内容（最多 500 字）。');
     }
-    const customNotes = { ...this.data.customNotes };
+    const customNotes = { ...this.notes };
     if (note.trim()) customNotes[charId] = note.trim();
     else delete customNotes[charId];
-    this.save({ ...this.data, customNotes });
+    install(this.notesFile, { customNotes });
+    this.notes = customNotes;
   }
 
   async prepareLore(id, type, startSync, timeoutMs = 6000) {
-    if (!this.data.updatedAt && !this.syncPromise && resolveLoreCharId(id, type)) {
+    const needsSync = !this.data.updatedAt || (this.data.version < 2 && !this.v2UpgradeTried);
+    if (needsSync && !this.syncPromise && resolveLoreCharId(id, type)) {
+      this.v2UpgradeTried = true;
       let timer;
       try {
         await Promise.race([startSync(), new Promise(resolve => { timer = setTimeout(resolve, timeoutMs); })]);
       } catch (error) {
-        console.warn('暂用内置世界观', error.message);
+        console.warn('档案同步失败，继续使用本地资料', error.message);
       } finally {
         clearTimeout(timer);
       }
@@ -163,7 +175,9 @@ class LoreStore {
       ]).then(([book, words]) => {
         const index = distillLoreIndex(book, words);
         if (!Object.keys(index).length) throw new Error('未找到有效干员档案。');
-        this.save({ ...this.data, index, updatedAt: Date.now() });
+        const data = { version: 2, index, updatedAt: Date.now() };
+        install(this.file, data);
+        this.data = data;
       }).finally(() => { this.syncPromise = null; });
     }
     return this.syncPromise;
