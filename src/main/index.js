@@ -44,6 +44,7 @@ protocol.registerSchemesAsPrivileged([
 let manager;
 let settingsWindow = null;
 let tray = null;
+let restarting = false;
 let checkUpdates;
 let configStore = null;
 const { LoreStore } = require('./loreStore');
@@ -275,6 +276,15 @@ function buildContextMenu(id) {
       click: () => checkUpdates(true),
     },
     { type: 'separator' },
+    {
+      label: '重启软件',
+      click: () => {
+        if (restarting) return;
+        restarting = true;
+        app.relaunch();
+        app.quit();
+      },
+    },
     {
       label: '❌ 退出 ArkMates',
       click: () => app.quit(),

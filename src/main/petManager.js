@@ -293,7 +293,7 @@ class PetManager {
   get active() { return this.instances.get(this.store.data.activePetId); }
   getByWebContents(wc) {
     if (!wc) return undefined;
-    return [...this.instances.values()].find(i => i.petWindow.webContents === wc);
+    return [...this.instances.values()].find(i => !i.petWindow.isDestroyed() && i.petWindow.webContents === wc);
   }
 
   initFromConfig() {

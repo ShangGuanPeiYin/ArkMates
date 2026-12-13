@@ -290,9 +290,10 @@
     if (!skin.downloaded && status) status.textContent = '下载中…';
     try {
       const target = currentCfg.activePetId;
+      const controls = petSettings(currentCfg, window.arkPet);
       const saved = await skinSelection.deploy(skin, {
         downloadOperator: window.arkPet.downloadOperator,
-        updateConfig: patch => create ? window.arkPet.addPet(patch) : window.arkPet.updatePet(target, patch),
+        updateConfig: create ? controls.add : controls.replace,
       });
       if (!create && saved.activePetId !== target) {
         await loadPreviewOperator(saved.operatorId);
@@ -594,6 +595,7 @@
     let cursor = 0;
     function appendPage(size) {
       const fragment = document.createDocumentFragment();
+      const controls = petSettings(currentCfg, window.arkPet);
       for (const group of items.slice(cursor, cursor + size)) {
         const rarity = getRarityMeta(group.sortTags, group.type);
         const selected = group.skins.some(s => s.id === currentCfg?.operatorId && s.downloaded);
@@ -630,12 +632,16 @@
         sub.append(description, stars);
         card.append(row, sub);
         card.addEventListener('click', () => deploySkin(skin, card));
+        if (!controls.selected) {
+          fragment.append(card);
+          continue;
+        }
         const wrap = document.createElement('div');
         wrap.className = 'op-deploy';
         const add = document.createElement('button');
         add.className = 'op-add';
         add.textContent = '+ 新建部署';
-        add.disabled = skin.unavailable || currentCfg.pets.length >= 8;
+        add.disabled = skin.unavailable || !controls.canAdd;
         add.addEventListener('click', () => deploySkin(skin, add, true));
         wrap.append(card, add);
         fragment.append(wrap);
@@ -799,10 +805,10 @@
   function renderClick() {
     const global = scope.value === 'defaults';
     const enemy = previewGroup?.type === 'Enemy';
-    const audio = selectedPet().audio;
-    const override = !audio.followGlobal && audio;
+    const controls = petSettings(currentCfg, window.arkPet);
+    const override = controls.clickOverride(previewGroup?.baseId);
     document.querySelector('#click-title .scope').classList.toggle('shared', global);
-    document.querySelector('#click-title .scope').textContent = global ? '全局共享' : petLabel(selectedPet());
+    document.querySelector('#click-title .scope').textContent = global ? '全局共享' : petLabel(controls.selected);
     const value = { ...currentCfg.audio.defaults, ...(!global && override) };
     scope.options[0].textContent = '当前桌宠 · ' + (previewGroup?.name || currentCfg.operatorId);
     document.getElementById('click-state').textContent = global ? '未单独设置的桌宠共用'
@@ -839,7 +845,11 @@
   });
   function saveClick(patch) {
     if (scope.value === 'defaults') saveAudio({ defaults: patch });
-    else editPet({ audio: patch });
+    else if (previewGroup) {
+      audioPreview.cancelClick();
+      petSettings(currentCfg, window.arkPet).saveClick(previewGroup.baseId, patch)
+        .then(() => flashSaved()).catch(report);
+    }
   }
 
 
@@ -852,7 +862,7 @@
     slider.addEventListener('input', () => showClickVolume(slider));
     slider.addEventListener('change', () => saveClick({ [slider.name]: slider.valueAsNumber / 100 }));
   }
-  resetClick.addEventListener('click', () => editPet({ audio: { followGlobal: true } }));
+  resetClick.addEventListener('click', () => saveClick(null));
   document.getElementById('click-preview').addEventListener('click', () => {
     const values = clickValues();
     if (previewGroup?.type === 'Enemy') values.clickVoiceEnabled = false;
@@ -924,14 +934,13 @@
   const petName = document.getElementById('pet-name');
   const petAdd = document.getElementById('pet-add');
   const names = new Map();
-  const selectedPet = () => currentCfg.pets.find(p => p.id === currentCfg.activePetId);
   const petTitle = pet => pet.name || names.get(pet.operatorId) || pet.operatorId;
-  const petLabel = pet => '当前桌宠 · ' + petTitle(pet);
+  const petLabel = pet => pet ? '当前桌宠 · ' + petTitle(pet) : '当前桌宠';
   const report = err => flashSaved(err.message);
   function editPet(patch) {
     return window.arkPet.updatePet(currentCfg.activePetId, patch).then(() => flashSaved()).catch(report);
   }
-  petAdd.onclick = () => window.arkPet.addPet({}).catch(report);
+  petAdd.onclick = () => petSettings(currentCfg, window.arkPet).add({}).catch(report);
   petName.onchange = () => editPet({ name: petName.value.trim() });
   const flags = {
     'pet-alerts': ['monitors', 'receiveAlerts'],
@@ -944,14 +953,16 @@
 
   function renderSquad() {
     const { pets, activePetId } = currentCfg;
-    const selected = selectedPet();
-    petAdd.disabled = pets.length >= 8;
+    const { selected, canAdd, slotNumber } = petSettings(currentCfg, window.arkPet);
+    petAdd.disabled = !canAdd;
+    for (const el of document.querySelectorAll('.squad, .slot-head, .pet-options')) el.classList.toggle('hidden', !selected);
+    for (const badge of document.querySelectorAll('.pet-scope')) badge.textContent = petLabel(selected);
+    if (!selected) return;
     document.getElementById('pet-count').textContent = '(' + pets.length + '/8)';
-    document.getElementById('pet-slot').textContent = 'SLOT ' + String(pets.indexOf(selected) + 1).padStart(2, '0');
+    document.getElementById('pet-slot').textContent = 'SLOT ' + slotNumber(selected);
     if (document.activeElement !== petName || petName.dataset.id !== selected.id) petName.value = selected.name;
     petName.dataset.id = selected.id;
     for (const [id, [group, key]] of Object.entries(flags)) document.getElementById(id).checked = selected[group][key];
-    for (const badge of document.querySelectorAll('.pet-scope')) badge.textContent = petLabel(selected);
     const rows = pets.map(pet => {
       if (!names.has(pet.operatorId)) {
         names.set(pet.operatorId, pet.operatorId);
@@ -975,7 +986,12 @@
         row.append(btn);
         return btn;
       }
-      action(petTitle(pet), '编辑 ' + petTitle(pet), 'selectPet').setAttribute('aria-pressed', String(pet.id === activePetId));
+      const number = document.createElement('span');
+      number.className = 'squad-number';
+      number.textContent = slotNumber(pet);
+      const select = action(petTitle(pet), '编辑 ' + number.textContent + ' · ' + petTitle(pet), 'selectPet');
+      select.prepend(number);
+      select.setAttribute('aria-pressed', String(pet.id === activePetId));
       action('', pet.visible ? '隐藏' : '显示', 'togglePetVisible').className = 'eye';
       action('⧉', '复制此桌宠', 'duplicatePet', pets.length >= 8);
       action('×', '移除此桌宠', 'removePet', pets.length === 1);
@@ -991,7 +1007,7 @@
     const previous = currentCfg;
     currentCfg = cfg;
     renderSquad();
-    if (previous && (previous.activePetId !== cfg.activePetId || previous.pets.length !== cfg.pets.length)) {
+    if (previous && (previous.activePetId !== cfg.activePetId || previous.pets?.length !== cfg.pets?.length)) {
       audioPreview.cancelClick();
       renderOperators(opSearch.value, true);
       if (deploying && previous.operatorId !== cfg.operatorId) loadPreviewOperator(cfg.operatorId).catch(report);
@@ -1844,6 +1860,7 @@
   (async () => {
     const cfg = await initialConfig;
     syncForm(cfg);
+    document.querySelector('.shell').inert = false;
     if (location.hash === '#memory') showMemory();
     if (location.hash === '#lore') showLore();
     await refreshCatalogMeta();

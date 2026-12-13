@@ -2081,6 +2081,8 @@ select.field-input option {
   border-radius: 50%; background: var(--prts-ink-3);
 }
 .online button:first-child::before { background: var(--signal-live); }
+.squad-number { margin-right: 7px; font: 600 12px var(--font-mono); color: var(--prts-ink-2); }
+.squad-row.selected .squad-number { color: #006998; }
 .squad-row button:hover, .op-add:hover { background: var(--rhodes-cyan-soft); color: var(--rhodes-cyan-hover); }
 .squad-row button:last-child:hover { color: var(--signal-danger); }
 .squad button:disabled, .op-add:disabled { cursor: default; opacity: .35; }

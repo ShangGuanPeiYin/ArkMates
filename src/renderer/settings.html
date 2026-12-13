@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="./settings.css" />
 </head>
 <body>
-  <div class="shell">
+  <div class="shell" inert>
     <!-- Left Sidebar with Live Spine Preview -->
     <aside class="sidebar" aria-label="终端导航与干员预览">
       <div class="brand">
@@ -26,7 +26,7 @@
       <!-- Live Operator Dossier Preview Stage -->
       <section class="squad" aria-label="已部署队列">
         <div class="squad-head"><strong><small>SQUAD</small> 已部署 <span id="pet-count"></span></strong>
-          <button id="pet-add" class="btn-primary btn-sm">+ 添加桌宠</button>
+          <button id="pet-add" class="btn-primary btn-sm" disabled>+ 添加桌宠</button>
         </div>
         <div id="pet-list"></div>
       </section>
@@ -874,6 +874,7 @@
   <script src="../../node_modules/pixi.js/dist/pixi.min.js"></script>
   <script src="../../node_modules/pixi-spine/dist/pixi-spine.js"></script>
   <script src="./skinSelection.js"></script>
+  <script src="./petSettings.js"></script>
   <script src="./renderQuality.js"></script>
   <script src="./audioPlayer.js"></script>
   <script src="./chatGuide.js"></script>

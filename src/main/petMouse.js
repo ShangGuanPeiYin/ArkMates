@@ -1,3 +1,5 @@
+const { createInputRepair } = require('./petInputWin');
+
 function hitsRegion(point, bounds, zoom, regions) {
   // Electron screen and content bounds are both DIP. DOM rects are CSS pixels.
   const dx = point.x - bounds.x;
@@ -9,7 +11,7 @@ function hitsRegion(point, bounds, zoom, regions) {
     x >= left && x < right && y >= top && y < bottom);
 }
 
-function createPetMouse(win, screen) {
+function createPetMouse(win, screen, repairInput = createInputRepair(win)) {
   let regions = [];
   let dragging = false;
   let guideEnabled = false;
@@ -26,6 +28,8 @@ function createPetMouse(win, screen) {
       const zoom = win.webContents.getZoomFactor();
       hit = hitsRegion(point, bounds, zoom, regions) || hitsRegion(point, bounds, zoom, guideRegions);
     }
+    // Occlusion can change with the pointer still over the same pet.
+    if (hit) repairInput?.();
     if (ignoring === !hit) return;
     win.setIgnoreMouseEvents(!hit);
     ignoring = !hit;

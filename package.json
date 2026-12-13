@@ -1,7 +1,7 @@
 {
   "name": "ark-ai-pet",
   "productName": "ArkMates",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "ArkMates — 明日方舟干员 桌面伴侣，支持本地 Spine 渲染与 Antigravity / Codex / DSH 对话完成提醒",
   "main": "src/main/index.js",
   "scripts": {
@@ -119,6 +119,7 @@
   },
   "dependencies": {
     "electron-updater": "6.8.11",
+    "koffi": "3.5.0",
     "pixi-spine": "^4.0.6",
     "pixi.js": "^7.4.3",
     "semver": "7.7.4"

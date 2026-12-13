@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { createPetMouse, hitsRegion } = require('../src/main/petMouse');
+const { createInputRepair } = require('../src/main/petInputWin');
 
 const bounds = { x: 0, y: 996, width: 2560, height: 420 };
 const body = [100, 200, 220, 390];
@@ -16,7 +17,7 @@ test('DIP coordinates, negative monitor origin, zoom and clipped edges', () => {
   assert.equal(hit(-2436, 1246), false);
 });
 
-function setup(t) {
+function setup(t, repairInput) {
   const calls = [];
   const point = { x: 150, y: 1250 };
   const win = Object.assign(new EventEmitter(), {
@@ -26,7 +27,7 @@ function setup(t) {
     webContents: Object.assign(new EventEmitter(), { getZoomFactor: () => 1 }),
     setIgnoreMouseEvents: (...args) => calls.push(args),
   });
-  const mouse = createPetMouse(win, { getCursorScreenPoint: () => point });
+  const mouse = createPetMouse(win, { getCursorScreenPoint: () => point }, repairInput);
   t.after(() => win.emit('closed'));
   return { win, mouse, calls, point };
 }
@@ -69,4 +70,58 @@ test('drag stays interactive outside the band until release or renderer loss', t
   mouse.setDragging(true);
   win.webContents.emit('render-process-gone');
   assert.deepEqual(calls, [[false], [true], [false], [true]]);
+});
+
+test('a stationary hit rechecks input after occlusion, leaving the pet stops repairs', t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let checks = 0;
+  const { mouse, calls, point } = setup(t, () => checks++);
+  mouse.update([body]);
+  assert.equal(checks, 1);
+  t.mock.timers.tick(20);
+  assert.equal(checks, 2);
+  point.x = 0;
+  t.mock.timers.tick(100);
+  assert.equal(checks, 2);
+  assert.deepEqual(calls, [[false], [true]]);
+});
+
+test('Windows repairs only the hidden Chromium input child without activating the band', () => {
+  const handle = Buffer.alloc(8);
+  handle.writeBigUInt64LE(123n);
+  let visible = false, child = 42, extra = 0;
+  const calls = [];
+  const win = {
+    getNativeWindowHandle: () => handle, isDestroyed: () => false,
+    isVisible: () => true, isMinimized: () => false,
+    webContents: { isDestroyed: () => false, isLoadingMainFrame: () => false },
+  };
+  const repair = createInputRepair(win, {
+    find(parent, after, name) {
+      assert.equal(parent, 123n);
+      assert.equal(name, 'Chrome_RenderWidgetHostHWND');
+      return after ? extra : child;
+    },
+    visible: () => visible,
+    show(...args) { calls.push(args); visible = true; },
+  });
+  repair();
+  repair();
+  assert.deepEqual(calls, [[42, 4]]);
+  visible = false;
+  child = 0;
+  repair();
+  child = 43;
+  extra = 44;
+  repair();
+  extra = 0;
+  win.webContents.isLoadingMainFrame = () => true;
+  repair();
+  win.webContents.isLoadingMainFrame = () => false;
+  win.isVisible = () => false;
+  repair();
+  win.isVisible = () => true;
+  assert.deepEqual(calls, [[42, 4]]);
+  repair();
+  assert.deepEqual(calls, [[42, 4], [43, 4]]);
 });

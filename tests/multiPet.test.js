@@ -89,6 +89,15 @@ test('repeat deployment, sender routing, drag, visibility, guide and cleanup', t
   assert.throws(() => manager.removePet(first.id), /至少/);
 });
 
+test('late mouse IPC during shutdown skips destroyed windows', t => {
+  const manager = fixture(t);
+  const win = manager.active.petWindow;
+  const sender = win.webContents;
+  win.destroy();
+  Object.defineProperty(win, 'webContents', { get() { throw new Error('Object has been destroyed'); } });
+  assert.equal(manager.getByWebContents(sender), undefined);
+});
+
 test('same operator copies retain isolated settings and audio inheritance across restart', t => {
   const manager = fixture(t);
   const first = manager.active.id;
