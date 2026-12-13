@@ -2,16 +2,16 @@
   <img src="./assets/icon.png" alt="ArkMates" width="96" height="96" />
   <h1>ArkMates</h1>
   <p><strong>AI 任务完成时，让《明日方舟》干员提醒你。</strong></p>
-  <p>v1.4.5 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.4.6 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.5/ArkMates-Setup-1.4.5.exe">Windows 安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.5/ArkMates-1.4.5-win-x64.zip">Windows 便携版</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.5/ArkMates-1.4.5-linux-amd64.deb">Ubuntu DEB</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.5/ArkMates-1.4.5-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.5/ArkMates-1.4.5-mac-arm64.dmg">macOS arm64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.5/ArkMates-1.4.5-mac-arm64.zip">arm64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.5/ArkMates-1.4.5-mac-x64.dmg">macOS x64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.5/ArkMates-1.4.5-mac-x64.zip">x64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.6/ArkMates-Setup-1.4.6.exe">Windows 安装版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.6/ArkMates-1.4.6-win-x64.zip">Windows 便携版</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.6/ArkMates-1.4.6-linux-amd64.deb">Ubuntu DEB</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.6/ArkMates-1.4.6-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.6/ArkMates-1.4.6-mac-arm64.dmg">macOS arm64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.6/ArkMates-1.4.6-mac-arm64.zip">arm64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.6/ArkMates-1.4.6-mac-x64.dmg">macOS x64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.6/ArkMates-1.4.6-mac-x64.zip">x64 ZIP</a> ·
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
   </p>
 </div>
@@ -36,6 +36,8 @@
 
 关掉设置窗口后，桌宠会继续运行。双击系统托盘图标即可重新打开设置，右键干员或托盘图标可退出应用。
 
+**v1.4.6 更新**　在线素材下载使用系统代理设置，内置下载源支持自动重试和换源。重新下载时会检查缓存，补下空文件、错误页和文件头无效的 PNG。批量下载显示成功、跳过、失败数量及首个错误原因。
+
 **v1.4.5 更新**　新增首次启动 4 步交互式新手引导（含素材库配置、桌面互动速览、提醒实测与 AI 对话模型配置说明），左侧边栏支持随时重看，聊天窗未配置模型时支持一键直达模型配置弹窗。
 
 **v1.4.4 更新**　新增 Ubuntu 与 macOS 安装包，支持 macOS 和 Linux X11 前台窗口检测与切换。
@@ -55,9 +57,13 @@
 
 ![干员选择、服装预览和两路独立音量](./assets/screenshots/settings-operators.png)
 
-**素材库管理** 默认收起。点击右上角的「素材库管理」，可以选择目录、同步目录、切换下载源，或使用「下载热门(5)」「全部下载」。默认下载源为 jsDelivr，也可选 GitHub Raw 或自定义镜像。
+**素材库管理** 默认收起。点击右上角的「素材库管理」，可以选择目录、同步目录、切换下载源，或使用「下载热门(5)」「全部下载」。
 
-单个模型按文件显示进度，批量下载按模型显示进度。收起管理区后仍可在搜索框上方点击「停止下载」，下次下载会跳过已完成的文件。
+- **内置下载源** 默认先用 jsDelivr，也可优先选择 GitHub Raw。遇到网络中断、超时或 HTTP 5xx 时会短暂等待并重试一次。内置源仍不可用或内容校验失败时，会尝试另一个源。
+- **自定义镜像** 请填写以 `http://` 或 `https://` 开头的仓库根地址，根目录中应包含 `models_data.json`。选择自定义镜像后只请求该镜像，地址无效时会显示错误。
+- **排查失败** 在搜索框上方查看错误原因。超时或连接失败时请检查网络和系统代理，出现 EACCES 或 EPERM 时请检查素材目录写入权限。同步收到空索引或无有效模型的索引时会保留原目录。
+
+单个模型按文件显示进度，批量下载按模型显示进度。收起管理区后仍可在搜索框上方点击「停止下载」，停止后不会继续重试。再次下载会跳过校验通过的文件。请在下载结束或停止后再同步或切换目录。
 
 已有素材库时，可从「素材库管理」点击「选择目录」切换根目录。文件名中的 `#`、`?` 等特殊字符和无扩展名的 Spine JSON 骨骼文件由程序处理，无需手动改名。
 
@@ -238,7 +244,8 @@ ArkMates/
 │   │   ├── chatWindow.js           # 独立对话窗、停靠避让、尺寸与置顶
 │   │   ├── chatShortcut.js         # 对话总开关与热键联动、注册和注销
 │   │   ├── assetCatalog.js         # 本地与云端索引、骨骼格式识别与贴图路径处理
-│   │   ├── assetDownloader.js      # 目录同步、单个模型的文件进度、取消与批量缓存
+│   │   ├── assetDownloader.js      # 系统代理请求、双向换源、取消、原子写入与批量统计
+│   │   ├── assetValidation.js      # 索引条目、目录边界、文件内容与本地缓存校验
 │   │   ├── audioCache.js           # 音频按需缓存、语种回退、通知音解析和路径校验
 │   │   ├── configStore.js          # 默认配置、持久化与旧配置迁移
 │   │   ├── llmClient.js            # OpenAI 兼容 SSE、连接测试与记忆整理
@@ -272,7 +279,7 @@ ArkMates/
 | 测试文件 | 覆盖范围 |
 | :--- | :--- |
 | [audioCache.test.js](./tests/audioCache.test.js) | 双源下载与去重、中日配回退、独立音量默认值与裁剪、换装继承、零音量跳过、工具覆盖、本地文件安全、连点取消和合成音降级 |
-| [assets.test.js](./tests/assets.test.js) | 素材索引、特殊字符与无后缀骨骼、镜像选择、单个与批量下载、文件进度、取消重试与缓存跳过 |
+| [assets.test.js](./tests/assets.test.js) | 请求注入、双向换源、超时与取消、自定义镜像、空索引保护、特殊字符与无后缀骨骼、目录越界、坏缓存修复、写入失败清理、批量失败统计与错误原因 |
 | [monitors.test.js](./tests/monitors.test.js) | 配置持久化、默认值合并及三种 AI 工具的状态识别 |
 | [walk.test.js](./tests/walk.test.js) | 步幅与动画同步、亚像素位置、巡逻边界、拖拽落地、阻尼回升、越界归位与中断 |
 | [walkGuide.test.js](./tests/walkGuide.test.js) | [巡逻标尺](./src/main/walkGuide.js) 的跨屏坐标、四种拖拽、键盘微调、穿透与退出清理 |

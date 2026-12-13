@@ -27,7 +27,9 @@ function fixture(t) {
   function download(id) {
     const dir = catalog.getEntry(id).modelDir;
     fs.mkdirSync(dir, { recursive: true });
-    for (const file of Object.values(assetList)) fs.writeFileSync(path.join(dir, file), '');
+    for (const file of Object.values(assetList)) {
+      fs.writeFileSync(path.join(dir, file), file.endsWith('.png') ? Buffer.from('89504e470d0a1a0a', 'hex') : 'fixture');
+    }
     catalog.refreshEntryStatus(id);
   }
   return { catalog, download };

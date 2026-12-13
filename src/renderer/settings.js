@@ -291,9 +291,10 @@
     try {
       currentCfg = await skinSelection.deploy(skin, window.arkPet);
       await Promise.all([
-        skin.downloaded ? loadPreviewOperator(skin.id) : refreshCatalogMeta(),
+        skin.downloaded ? loadPreviewOperator(skin.id) : refreshCatalogMeta({ strictPreview: true }),
         renderOperators(opSearch.value, true),
       ]);
+      if (!previewSpine || loadedPreviewId !== skin.id) throw new Error('未能加载所选服装预览');
       flashSaved('已部署 ' + previewName.textContent + ' · ' + skin.skinLabel);
     } catch (err) {
       flashSaved('切换失败：' + err.message);
@@ -393,7 +394,7 @@
     btnToggleAssets.classList.toggle('active', expanded);
   });
 
-  async function refreshCatalogMeta() {
+  async function refreshCatalogMeta({ strictPreview = false } = {}) {
     const meta = await window.arkPet.getCatalogMeta();
     lastCatalogMeta = meta;
     const hasIndex = Boolean(meta && meta.hasIndex);
@@ -410,22 +411,28 @@
     btnDlStarter.disabled = !hasIndex || Boolean(meta?.isDownloading);
     btnDlAll.disabled = !hasIndex || Boolean(meta?.isDownloading);
     if (meta?.downloadProgress) renderDownloadProgress(meta.downloadProgress);
-    await loadPreviewOperator(currentCfg.operatorId).catch(err => flashSaved(err.message));
+    try {
+      await loadPreviewOperator(currentCfg.operatorId);
+    } catch (err) {
+      if (strictPreview) throw err;
+      flashSaved(err.message);
+    }
     updateOnboardingStatus();
     return meta;
   }
 
   async function handlePickFolder() {
     const res = await window.arkPet.pickAssetFolder();
-    if (res?.canceled) return;
+    if (res?.canceled) return res;
     if (!res?.ok) {
       flashSaved(res?.error || '所选目录无效');
-      return;
+      return res;
     }
     loadedPreviewId = null;
     await refreshCatalogMeta();
     await renderOperators(opSearch.value);
     flashSaved('已切换本地素材目录');
+    return res;
   }
 
   async function handleSyncIndex(triggerBtn) {
@@ -441,11 +448,12 @@
       });
       if (!res?.ok) {
         flashSaved(`目录同步失败：${res?.error || '请尝试切换下载源'}`);
-        return;
+        return res;
       }
       await refreshCatalogMeta();
       await renderOperators(opSearch.value);
       flashSaved(`目录同步完成（共 ${res.meta?.totalCount || 0} 个模型）`);
+      return res;
     } finally {
       if (triggerBtn) {
         triggerBtn.disabled = false;
@@ -454,20 +462,19 @@
     }
   }
 
+  function batchMessage(result) {
+    if (result.cancelled) return `已停止下载（已处理 ${result.completed}/${result.total}）`;
+    const title = result.failed ? (result.succeeded ? '部分下载失败' : '下载失败') : '下载完成';
+    const counts = `成功 ${result.succeeded}，跳过 ${result.skipped}，失败 ${result.failed}`;
+    return `${title}（${counts}）${result.errorSummary ? '：' + result.errorSummary : ''}`;
+  }
+
   async function handleBatchDownload(mode) {
-    btnDlStarter.disabled = true;
-    btnDlAll.disabled = true;
+    btnDlStarter.disabled = btnDlAll.disabled = true;
     const res = await window.arkPet.downloadBatch(mode);
-    if (!res?.ok) {
-      flashSaved(`下载失败：${res?.error || '请检查网络或切换下载源'}`);
-    } else if (res.result?.cancelled) {
-      flashSaved(`已停止下载（已完成 ${res.result.completed}/${res.result.total}）`);
-    } else {
-      const failNote = res.result?.failed ? `，失败 ${res.result.failed} 个` : '';
-      flashSaved(`下载完成（共 ${res.result?.total || 0} 个${failNote}）`);
-    }
     await refreshCatalogMeta();
     await renderOperators(opSearch.value);
+    flashSaved(res?.result ? batchMessage(res.result) : `下载失败：${res?.error || '请检查网络或切换下载源'}`);
   }
 
   btnOnboardSync.addEventListener('click', () => handleSyncIndex(btnOnboardSync));
@@ -513,20 +520,26 @@
     dlProgressWrap.classList.remove('hidden');
     dlProgressFill.style.width = `${pct}%`;
     btnDlCancel.classList.toggle('hidden', !downloading);
-    btnDlStarter.disabled = btnDlAll.disabled = downloading;
+    btnDlStarter.disabled = btnDlAll.disabled = downloading || !lastCatalogMeta?.hasIndex;
+    for (const button of [btnOnboardSync, btnOnboardFolder, btnPickFolder, btnSyncIndex, onboardActSync, onboardActFolder]) {
+      button.disabled = downloading;
+    }
     if (downloading) {
       const cur = p.currentName ? ` · ${p.currentName}` : '';
       const unit = p.mode === 'single' ? ' 个文件' : '';
       dlProgressText.textContent = `已处理 ${p.completed} / ${p.total}${unit} (${pct}%)${cur}`;
       return;
     }
-    if (p.phase === 'cancelled') {
-      dlProgressText.textContent = `已停止（已完成 ${p.completed} / ${p.total}）`;
+    if (p.succeeded !== undefined) {
+      dlProgressText.textContent = batchMessage(p);
+    } else if (p.phase === 'cancelled') {
+      dlProgressText.textContent = `已停止（已处理 ${p.completed} / ${p.total}）`;
     } else if (p.phase === 'failed') {
-      dlProgressText.textContent = '下载失败，请检查网络或切换下载源';
+      dlProgressText.textContent = '下载失败：' + (p.errorSummary || '请检查网络或切换下载源');
     } else {
-      dlProgressText.textContent = `下载完成：${p.completed} / ${p.total}${p.failed ? `（失败 ${p.failed}）` : ''}`;
+      dlProgressText.textContent = `下载完成：${p.completed} / ${p.total}`;
     }
+    if (p.failed || p.phase === 'failed') return;
     progressHideTimer = setTimeout(() => dlProgressWrap.classList.add('hidden'), 2800);
   }
 
@@ -1813,17 +1826,18 @@
 
   onboardActSync.addEventListener('click', async () => {
     onboardAssetsFeedback.textContent = '正在从云端同步干员目录…';
-    await handleSyncIndex(onboardActSync);
+    const res = await handleSyncIndex(onboardActSync);
     updateOnboardingStatus();
-    onboardAssetsFeedback.textContent = lastCatalogMeta?.hasIndex
+    onboardAssetsFeedback.textContent = res?.ok
       ? `目录已同步（共 ${lastCatalogMeta.totalCount} 个模型），关闭引导后在列表中点干员即可部署。`
-      : '目录同步未完成，可稍后在「素材库管理」中切换下载源重试。';
+      : res?.error || '目录同步未完成，可稍后在「素材库管理」中切换下载源重试。';
   });
 
   onboardActFolder.addEventListener('click', async () => {
-    await handlePickFolder();
+    const res = await handlePickFolder();
     updateOnboardingStatus();
-    if (lastCatalogMeta?.hasIndex) {
+    if (res?.error) onboardAssetsFeedback.textContent = res.error;
+    if (res?.ok) {
       onboardAssetsFeedback.textContent = `已加载本地目录（${lastCatalogMeta.downloadedCount} 个本地模型）。`;
     }
   });

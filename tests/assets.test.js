@@ -24,6 +24,8 @@ function makeTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 
+const PNG = Buffer.from('89504e470d0a1a0a', 'hex');
+
 const MOCK_INDEX = {
   storageDirectory: {
     Operator: 'models',
@@ -123,7 +125,7 @@ test('AssetCatalog indexes cloud-only and partial-local operators accurately', (
   fs.mkdirSync(amiyaDir, { recursive: true });
   fs.writeFileSync(path.join(amiyaDir, 'build_char_002_amiya.atlas'), 'atlas-data');
   fs.writeFileSync(path.join(amiyaDir, 'build_char_002_amiya.skel'), 'skel-data');
-  fs.writeFileSync(path.join(amiyaDir, 'build_char_002_amiya.png'), 'png-data');
+  fs.writeFileSync(path.join(amiyaDir, 'build_char_002_amiya.png'), PNG);
 
   assert.equal(catalog.refreshEntryStatus('002_amiya'), true);
   assert.equal(catalog.getCatalogMeta().downloadedCount, 1);
@@ -150,7 +152,7 @@ test('AssetDownloader syncs index, downloads single & batch operators, and skips
     }
     if (req.url.startsWith('/models/')) {
       res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
-      res.end(`MOCK_BINARY:${req.url}`);
+      res.end(req.url.endsWith('.png') ? PNG : `MOCK_BINARY:${req.url}`);
       return;
     }
     res.writeHead(404);
@@ -204,7 +206,7 @@ test('single downloads report file progress and support cancellation and resume'
   const entry = catalog.getEntry('002_amiya');
   const controller = new AbortController();
   const events = [];
-  const fetch = t.mock.method(global, 'fetch', async () => new Response('fixture'));
+  const fetch = t.mock.method(global, 'fetch', async url => new Response(url.endsWith('.png') ? PNG : 'fixture'));
 
   await assert.rejects(downloadOperatorAssets(entry, dir, {
     signal: controller.signal,
@@ -221,4 +223,186 @@ test('single downloads report file progress and support cancellation and resume'
   await downloadOperatorAssets(entry, dir);
   assert.equal(fetch.mock.callCount(), 3);
   assert.equal(catalog.refreshEntryStatus(entry.id), true);
+});
+
+function tempAssets(t) {
+  const dir = makeTempDir('arkmates-素材-');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+const custom = { mirror: 'custom', customBaseUrl: 'https://mirror.example.com' };
+
+test('injected fetch retries 503 then falls back in either direction', async t => {
+  const root = tempAssets(t);
+  for (const [mirror, alternate] of [['jsdelivr', 'github'], ['github', 'jsdelivr']]) {
+    const urls = [];
+    const result = await downloadCatalogIndex(root, {
+      mirror,
+      fetchImpl: async (url, opts) => {
+        urls.push(url);
+        assert.ok(opts.signal);
+        if (url.startsWith(resolveBaseUrl(mirror))) return new Response(null, { status: 503 });
+        return Response.json(MOCK_INDEX);
+      },
+    });
+    assert.equal(result.baseUrl, resolveBaseUrl(alternate));
+    assert.deepEqual(urls, [mirror, mirror, alternate].map(m => resolveBaseUrl(m) + '/models_data.json'));
+  }
+});
+
+test('invalid custom mirrors never send a request', async t => {
+  const root = tempAssets(t);
+  let calls = 0;
+  for (const customBaseUrl of ['', '  ', 'not a URL', 'ftp://mirror.example.com', 'file:///tmp']) {
+    await assert.rejects(downloadCatalogIndex(root, {
+      mirror: 'custom', customBaseUrl, fetchImpl: async () => { calls++; },
+    }), /自定义镜像/);
+  }
+  assert.equal(calls, 0);
+});
+
+test('invalid indexes do not overwrite the last usable catalog', async t => {
+  const root = tempAssets(t);
+  const dest = path.join(root, 'models_data.json');
+  fs.writeFileSync(dest, JSON.stringify(MOCK_INDEX));
+  for (const data of [{}, [], null, { fake: {} }, { '../bad': MOCK_INDEX.data['002_amiya'] }]) {
+    await assert.rejects(downloadCatalogIndex(root, { ...custom, fetchImpl: async () => Response.json({ data }) }));
+    assert.deepEqual(JSON.parse(fs.readFileSync(dest)), MOCK_INDEX);
+  }
+});
+
+test('empty, HTML, invalid PNG and blank atlas responses cannot replace cached assets', async t => {
+  const root = tempAssets(t);
+  const dir = path.join(root, 'models', 'test');
+  fs.mkdirSync(dir, { recursive: true });
+  for (const [file, body, type, reason] of [
+    ['a.skel', '', '', /为空/],
+    ['a.skel', 'error', 'text/html; charset=utf-8', /HTML/],
+    ['a.skel', ' \n<!DOCTYPE html>', '', /HTML/],
+    ['a.atlas', '\uFEFF<HTML lang="zh">', '', /HTML/],
+    ['a.png', 'not a PNG', '', /PNG/],
+    ['a.atlas', ' \n\t', '', /图集/],
+  ]) {
+    const dest = path.join(dir, file);
+    fs.writeFileSync(dest, 'original');
+    await assert.rejects(downloadOperatorAssets({ id: 'test', allFiles: [file] }, root, {
+      ...custom, force: true, fetchImpl: async () => new Response(body, { headers: { 'Content-Type': type } }),
+    }), reason);
+    assert.equal(fs.readFileSync(dest, 'utf8'), 'original');
+  }
+});
+
+test('cached zero bytes, HTML and bad PNG are repaired even with a stale downloaded flag', async t => {
+  const root = tempAssets(t);
+  fs.writeFileSync(path.join(root, 'models_data.json'), JSON.stringify(MOCK_INDEX));
+  const catalog = new AssetCatalog(root);
+  const entry = catalog.getEntry('002_amiya');
+  fs.mkdirSync(entry.modelDir, { recursive: true });
+  fs.writeFileSync(entry.pngPath, PNG);
+  fs.writeFileSync(entry.atlasPath, 'atlas');
+  fs.writeFileSync(entry.skelPath, '');
+  assert.equal(catalog.refreshEntryStatus(entry.id), false);
+  fs.writeFileSync(entry.atlasPath, '<html>');
+  fs.writeFileSync(entry.pngPath, 'bad');
+  entry.downloaded = true;
+  let calls = 0;
+  const result = await downloadOperatorBatch([entry], root, {
+    ...custom, fetchImpl: async url => {
+      calls++;
+      return new Response(url.endsWith('.png') ? PNG : 'fixture');
+    },
+  });
+  assert.equal(calls, 3);
+  assert.equal(result.succeeded, 1);
+  assert.equal(catalog.refreshEntryStatus(entry.id), true);
+});
+
+test('all failed batches report HTTP error, partial success retains counts and reason', async t => {
+  const root = tempAssets(t);
+  const entries = ['one', 'two'].map(id => ({ id, allFiles: ['a.skel'] }));
+  for (const partial of [false, true]) {
+    const events = [];
+    const result = await downloadOperatorBatch(entries, root, {
+      ...custom,
+      fetchImpl: async url => partial && url.includes('/one/') ?
+        new Response('ok') : new Response(null, { status: 403 }),
+      onProgress: event => events.push(event),
+    });
+    assert.equal(result.phase, partial ? 'done' : 'failed');
+    assert.equal(result.succeeded, partial ? 1 : 0);
+    assert.equal(result.failed, partial ? 1 : 2);
+    assert.equal(result.completed, 2);
+    assert.match(result.errorSummary, /HTTP 403/);
+    assert.equal(events.at(-1).errorSummary, result.errorSummary);
+    assert.equal(events.at(-1).phase, result.phase);
+  }
+});
+
+test('timeout retries once, user cancellation interrupts backoff without switching source', async t => {
+  const root = tempAssets(t);
+  let calls = 0;
+  await assert.rejects(downloadCatalogIndex(root, {
+    ...custom, timeoutMs: 10,
+    fetchImpl: (_, { signal }) => new Promise((resolve, reject) => {
+      calls++;
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    }),
+  }), /超时/);
+  assert.equal(calls, 2);
+  const controller = new AbortController();
+  calls = 0;
+  await assert.rejects(downloadCatalogIndex(root, {
+    signal: controller.signal,
+    fetchImpl: async () => {
+      calls++;
+      setImmediate(() => controller.abort());
+      throw new Error('connection reset');
+    },
+  }), /abort/i);
+  assert.equal(calls, 1);
+});
+
+test('sibling with shared path prefix is rejected and failed rename leaves no temp file', async t => {
+  const root = tempAssets(t);
+  const options = { ...custom, fetchImpl: async () => new Response('data') };
+  await assert.rejects(downloadOperatorAssets({
+    id: 'x', subDir: '../cache-other', allFiles: ['a.skel'],
+  }, path.join(root, 'cache'), options), /escapes/);
+  const modelDir = path.join(root, 'models', 'x');
+  fs.mkdirSync(path.join(modelDir, 'a.skel'), { recursive: true });
+  await assert.rejects(downloadOperatorAssets({ id: 'x', allFiles: ['a.skel'] }, root, options));
+  assert.deepEqual(fs.readdirSync(modelDir), ['a.skel']);
+});
+
+test('permission failure is reported without retrying the network or leaving staging files', async t => {
+  const root = tempAssets(t);
+  let requests = 0;
+  const rename = t.mock.method(fs, 'renameSync', () => {
+    throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+  });
+  const result = await downloadOperatorBatch([{ id: 'x', allFiles: ['a.skel'] }], root, {
+    fetchImpl: async () => { requests++; return new Response('fixture'); },
+  });
+  rename.mock.restore();
+  assert.equal(result.phase, 'failed');
+  assert.match(result.errorSummary, /EACCES/);
+  assert.equal(requests, 1);
+  assert.deepEqual(fs.readdirSync(path.join(root, 'models', 'x')), []);
+});
+
+test('an HTML page on the primary mirror triggers asset fallback and reuses the working mirror', async t => {
+  const root = tempAssets(t);
+  const urls = [];
+  await downloadOperatorAssets({ id: 'skin #1', allFiles: ['a.atlas', 'a.skel'] }, root, {
+    fetchImpl: async url => {
+      urls.push(url);
+      return new Response(urls.length === 1 ? '<html>' : 'fixture');
+    },
+  });
+  assert.deepEqual(urls, [
+    resolveBaseUrl('jsdelivr') + '/models/skin%20%231/a.atlas',
+    resolveBaseUrl('github') + '/models/skin%20%231/a.atlas',
+    resolveBaseUrl('github') + '/models/skin%20%231/a.skel',
+  ]);
 });

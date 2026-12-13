@@ -630,16 +630,41 @@ function registerIpc() {
     });
     return result.canceled ? null : customAudioPath(result.filePaths[0]);
   });
-  ipcMain.handle('config:update', (_e, patch) => applyConfigPatch(patch));
+  ipcMain.handle('config:update', (_e, patch) => {
+    if (activeDownloadController && Object.hasOwn(patch, 'arkPetsRoot') &&
+        patch.arkPetsRoot !== configStore.getAll().arkPetsRoot) {
+      throw new Error('素材任务进行中，请稍后切换目录');
+    }
+    return applyConfigPatch(patch);
+  });
+
+  // Lock before opening the folder dialog too, so no download can start while it is open.
+  const fetchImpl = (url, opts) => net.fetch(url, opts);
+  function catalogTask(channel, task) {
+    ipcMain.handle(channel, async (_event, ...args) => {
+      if (activeDownloadController) {
+        return { ok: false, error: '正在下载素材、同步或选择目录，请稍后再试' };
+      }
+      const controller = new AbortController();
+      activeDownloadController = controller;
+      try {
+        return await task(controller, ...args);
+      } catch (err) {
+        return { ok: false, error: controller.signal.aborted ? '已停止下载' : String(err.message || err) };
+      } finally {
+        activeDownloadController = null;
+      }
+    });
+  }
 
   ipcMain.handle('catalog:meta', () => ({
     ...catalog.getCatalogMeta(),
     defaultCacheRoot: getDefaultCacheRoot(),
-    isDownloading: Boolean(activeDownloadController),
+    isDownloading: Boolean(downloadProgress),
     downloadProgress,
   }));
 
-  ipcMain.handle('catalog:pick-folder', async () => {
+  catalogTask('catalog:pick-folder', async (controller) => {
     const parentWin = settingsWindow && !settingsWindow.isDestroyed() ? settingsWindow : undefined;
     const res = await dialog.showOpenDialog(parentWin, {
       title: '选择 ArkPets / Ark-Models 素材根目录（需包含 models_data.json）',
@@ -655,43 +680,36 @@ function registerIpc() {
         error: '所选文件夹中未找到 models_data.json，请选择完整的 ArkPets 或 Ark-Models 根目录。',
       };
     }
+    controller.signal.throwIfAborted();
     applyConfigPatch({ arkPetsRoot: chosen });
     return { ok: true, meta: catalog.getCatalogMeta() };
   });
 
-  ipcMain.handle('catalog:sync-index', async (_e, opts = {}) => {
+  catalogTask('catalog:sync-index', async (controller, opts = {}) => {
     const cfg = configStore.getAll();
     const mirror = opts.mirror || cfg.assetSource?.mirror || 'jsdelivr';
     const customBaseUrl = opts.customBaseUrl ?? cfg.assetSource?.customBaseUrl ?? '';
     const targetRoot = cfg.arkPetsRoot || getDefaultCacheRoot();
 
-    try {
-      await downloadCatalogIndex(targetRoot, { mirror, customBaseUrl });
-      const patch = { assetSource: { mirror, customBaseUrl } };
-      if (!cfg.arkPetsRoot) {
-        patch.arkPetsRoot = targetRoot;
-      }
-      applyConfigPatch(patch);
-      catalog.setRoot(targetRoot);
-      return { ok: true, meta: catalog.getCatalogMeta() };
-    } catch (err) {
-      return { ok: false, error: String(err.message || err) };
-    }
+    await downloadCatalogIndex(targetRoot, { mirror, customBaseUrl, fetchImpl, signal: controller.signal });
+    const patch = { assetSource: { mirror, customBaseUrl } };
+    if (!cfg.arkPetsRoot) patch.arkPetsRoot = targetRoot;
+    else catalog.load();
+    applyConfigPatch(patch);
+    return { ok: true, meta: catalog.getCatalogMeta() };
   });
 
-  ipcMain.handle('catalog:download-operator', async (_e, id) => {
-    if (activeDownloadController) return { ok: false, error: '当前已有下载任务正在进行中' };
+  catalogTask('catalog:download-operator', async (controller, id) => {
     const entry = catalog.getEntry(id);
     if (!entry) {
       return { ok: false, error: '干员不存在于当前目录索引中' };
     }
     const cfg = configStore.getAll();
     const targetRoot = catalog.arkPetsRoot || cfg.arkPetsRoot || getDefaultCacheRoot();
-    const controller = new AbortController();
-    activeDownloadController = controller;
-    let progress;
+    let progress = { mode: 'single' };
     try {
       await downloadOperatorAssets(entry, targetRoot, {
+        fetchImpl,
         signal: controller.signal,
         onProgress: p => {
           progress = { ...p, mode: 'single' };
@@ -708,17 +726,12 @@ function registerIpc() {
       return { ok: true, meta: catalog.getCatalogMeta() };
     } catch (err) {
       const cancelled = controller.signal.aborted;
-      broadcastDownloadProgress({ ...progress, phase: cancelled ? 'cancelled' : 'failed' });
+      broadcastDownloadProgress({ ...progress, phase: cancelled ? 'cancelled' : 'failed', errorSummary: err.message });
       return { ok: false, error: cancelled ? '已停止下载' : String(err.message || err) };
-    } finally {
-      activeDownloadController = null;
     }
   });
 
-  ipcMain.handle('catalog:download-batch', async (_e, mode = 'starter') => {
-    if (activeDownloadController) {
-      return { ok: false, error: '当前已有下载任务正在进行中' };
-    }
+  catalogTask('catalog:download-batch', async (controller, mode = 'starter') => {
     const cfg = configStore.getAll();
     const targetRoot = catalog.arkPetsRoot || cfg.arkPetsRoot || getDefaultCacheRoot();
     if (!catalog.hasIndex) {
@@ -735,10 +748,9 @@ function registerIpc() {
       }
     }
 
-    const controller = new AbortController();
-    activeDownloadController = controller;
     try {
       const result = await downloadOperatorBatch(entries, targetRoot, {
+        fetchImpl,
         mirror: cfg.assetSource?.mirror || 'jsdelivr',
         customBaseUrl: cfg.assetSource?.customBaseUrl || '',
         concurrency: mode === 'all' ? 5 : 3,
@@ -749,12 +761,13 @@ function registerIpc() {
       if (petWindow && !petWindow.isDestroyed()) {
         petWindow.webContents.send('config:changed', configStore.getAll(), true);
       }
+      if (result.phase === 'failed') {
+        return { ok: false, result, error: `${result.failed} 个模型下载失败：${result.errorSummary}` };
+      }
       return { ok: true, result, meta: catalog.getCatalogMeta() };
     } catch (err) {
-      broadcastDownloadProgress({ ...downloadProgress, phase: 'failed', mode });
+      broadcastDownloadProgress({ ...downloadProgress, phase: 'failed', mode, errorSummary: err.message });
       return { ok: false, error: String(err.message || err) };
-    } finally {
-      activeDownloadController = null;
     }
   });
 

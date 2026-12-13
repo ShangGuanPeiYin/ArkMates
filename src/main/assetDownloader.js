@@ -1,202 +1,186 @@
 const fs = require('fs');
 const path = require('path');
+const { randomUUID } = require('node:crypto');
+const { setTimeout: delay, setImmediate: yieldLoop } = require('node:timers/promises');
+const {
+  assertSafeRelativeFile, resolveModelDir, validateIndex, validateAsset, validCachedAsset,
+} = require('./assetValidation');
 
 const MIRROR_PRESETS = {
   jsdelivr: 'https://cdn.jsdelivr.net/gh/isHarryh/Ark-Models@main',
   github: 'https://raw.githubusercontent.com/isHarryh/Ark-Models/main',
 };
 
-const DEFAULT_TIMEOUT_MS = 25000;
-
 function resolveBaseUrl(mirror = 'jsdelivr', customBaseUrl = '') {
-  if (mirror === 'custom' && customBaseUrl && customBaseUrl.trim()) {
-    return customBaseUrl.trim().replace(/\/+$/, '');
+  if (mirror !== 'custom') return mirror === 'github' ? MIRROR_PRESETS.github : MIRROR_PRESETS.jsdelivr;
+  const raw = String(customBaseUrl || '').trim();
+  if (/^https?:\/\/[^/]/i.test(raw) && URL.canParse(raw)) {
+    const url = new URL(raw);
+    if (!url.search && !url.hash && !url.username && !url.password) {
+      return url.href.replace(/\/+$/, '');
+    }
   }
-  return MIRROR_PRESETS[mirror] || MIRROR_PRESETS.jsdelivr;
+  throw new Error('请填写有效的自定义镜像地址（以 http:// 或 https:// 开头的仓库根目录）');
 }
 
-function assertSafeRelativeFile(fileName) {
-  if (!fileName || typeof fileName !== 'string') {
-    throw new Error('Invalid asset file name');
-  }
-  if (fileName.includes('..') || path.isAbsolute(fileName) || /[\\/]/.test(fileName)) {
-    throw new Error(`Unsafe asset file name: ${fileName}`);
-  }
-  return fileName;
-}
-
-function encodePathSegments(relPath) {
-  return relPath
-    .split('/')
-    .filter(Boolean)
-    .map((seg) => encodeURIComponent(seg))
-    .join('/');
-}
-
-async function fetchBuffer(url, { timeoutMs = DEFAULT_TIMEOUT_MS, signal } = {}) {
+async function fetchBuffer(url, { timeoutMs = 25000, signal, fetchImpl = globalThis.fetch }) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(new Error(`Timeout after ${timeoutMs}ms`)), timeoutMs);
-  const onExternalAbort = () => controller.abort(signal.reason || new Error('Aborted'));
-
-  if (signal) {
-    if (signal.aborted) {
-      clearTimeout(timer);
-      throw new Error('Download cancelled');
-    }
-    signal.addEventListener('abort', onExternalAbort, { once: true });
-  }
-
+  const timer = setTimeout(() => controller.abort(new Error(`请求超时（${timeoutMs}ms）`)), timeoutMs);
+  const cancel = () => controller.abort(signal.reason);
+  signal?.addEventListener('abort', cancel, { once: true });
   try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        'User-Agent': 'ArkMates/1.0',
-      },
-    });
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status} for ${url}`);
+    signal?.throwIfAborted();
+    const res = await fetchImpl(url, { signal: controller.signal });
+    const html = /text\/html/i.test(res.headers?.get?.('content-type') || '');
+    if (!res.ok || html) {
+      res.body?.cancel?.()?.catch(() => {});
+      const error = new Error(res.ok ? '收到 HTML 错误页' : `HTTP ${res.status}`);
+      error.retryable = !res.ok && (res.status >= 500 || [408, 429].includes(res.status));
+      throw error;
     }
-    const arr = await res.arrayBuffer();
-    return Buffer.from(arr);
+    const buffer = Buffer.from(await res.arrayBuffer());
+    controller.signal.throwIfAborted();
+    return buffer;
+  } catch (err) {
+    controller.signal.throwIfAborted();
+    throw err;
   } finally {
     clearTimeout(timer);
-    if (signal) {
-      signal.removeEventListener('abort', onExternalAbort);
-    }
+    signal?.removeEventListener('abort', cancel);
   }
 }
 
-async function writeFileAtomic(targetPath, buffer) {
-  const dir = path.dirname(targetPath);
-  fs.mkdirSync(dir, { recursive: true });
-  const tmpPath = `${targetPath}.tmp-${process.pid}-${Date.now()}`;
-  fs.writeFileSync(tmpPath, buffer);
-  fs.renameSync(tmpPath, targetPath);
+function describeError(err) {
+  const detail = err.cause?.code || err.cause?.message;
+  return detail ? `${err.message} (${detail})` : String(err.message || err);
 }
 
-/**
- * Download models_data.json into targetRoot atomically.
- */
-async function downloadCatalogIndex(targetRoot, options = {}) {
-  const baseUrl = resolveBaseUrl(options.mirror, options.customBaseUrl);
-  const url = `${baseUrl}/models_data.json`;
-  const buf = await fetchBuffer(url, {
-    timeoutMs: options.timeoutMs || 35000,
-    signal: options.signal,
-  });
+// Keep the last working source first for the remaining files of this operation.
+function createSource(options) {
+  const { mirror, customBaseUrl, signal } = options;
+  const primary = resolveBaseUrl(mirror, customBaseUrl);
+  const sources = mirror === 'custom' ? [primary] :
+    [primary, mirror === 'github' ? MIRROR_PRESETS.jsdelivr : MIRROR_PRESETS.github];
+  let preferred = primary;
 
-  // Validate JSON before replacing local index
-  const parsed = JSON.parse(buf.toString('utf8'));
-  if (!parsed || typeof parsed !== 'object' || !parsed.data) {
-    throw new Error('Downloaded models_data.json has invalid structure');
-  }
-
-  const destPath = path.join(path.resolve(targetRoot), 'models_data.json');
-  await writeFileAtomic(destPath, buf);
-  return { destPath, baseUrl, count: Object.keys(parsed.data).length };
-}
-
-/**
- * Download all Spine asset files (.atlas, .skel, .png) for one catalog entry.
- */
-async function downloadOperatorAssets(entry, targetRoot, options = {}) {
-  if (!entry || !entry.id || !Array.isArray(entry.allFiles) || entry.allFiles.length === 0) {
-    throw new Error('Invalid operator catalog entry');
-  }
-
-  const baseUrl = resolveBaseUrl(options.mirror, options.customBaseUrl);
-  const subDir = entry.subDir || (entry.type === 'Enemy' ? 'models_enemies' : 'models');
-  const rootAbs = path.resolve(targetRoot);
-  const modelDir = path.resolve(rootAbs, subDir, entry.id);
-
-  if (!modelDir.startsWith(rootAbs)) {
-    throw new Error('Resolved model directory escapes target root');
-  }
-
-  fs.mkdirSync(modelDir, { recursive: true });
-
-  for (const [completed, rawFile] of entry.allFiles.entries()) {
-    options.signal?.throwIfAborted();
-    options.onProgress?.({ completed, total: entry.allFiles.length, currentName: entry.name });
-    const fileName = assertSafeRelativeFile(rawFile);
-    const destPath = path.join(modelDir, fileName);
-    if (!options.force && fs.existsSync(destPath) && fs.statSync(destPath).size > 0) {
-      continue;
-    }
-    const url = `${baseUrl}/${encodePathSegments(`${subDir}/${entry.id}/${fileName}`)}`;
-    const buf = await fetchBuffer(url, {
-      timeoutMs: options.timeoutMs || DEFAULT_TIMEOUT_MS,
-      signal: options.signal,
-    });
-    await writeFileAtomic(destPath, buf);
-  }
-
-  return { id: entry.id, modelDir };
-}
-
-/**
- * Download a batch of entries with bounded concurrency, skipping already-downloaded ones.
- */
-async function downloadOperatorBatch(entries, targetRoot, options = {}) {
-  const concurrency = Math.max(1, Math.min(8, Number(options.concurrency) || 4));
-  const onProgress = typeof options.onProgress === 'function' ? options.onProgress : () => {};
-  const signal = options.signal;
-
-  const total = entries.length;
-  let completed = 0;
-  let skipped = 0;
-  let failed = 0;
-  let cursor = 0;
-
-  onProgress({ phase: 'downloading', completed, total, skipped, failed, currentName: '' });
-
-  async function worker() {
-    while (cursor < total) {
-      if (signal && signal.aborted) return;
-      const idx = cursor++;
-      const entry = entries[idx];
-      if (!entry) continue;
-
-      if (!options.force && entry.downloaded) {
-        skipped++;
-        completed++;
-        onProgress({ phase: 'downloading', completed, total, skipped, failed, currentName: entry.name });
-        continue;
-      }
-
-      try {
-        await downloadOperatorAssets(entry, targetRoot, {
-          mirror: options.mirror,
-          customBaseUrl: options.customBaseUrl,
-          timeoutMs: options.timeoutMs,
-          signal,
-          force: options.force,
-        });
-      } catch (err) {
-        if (signal && signal.aborted) return;
-        failed++;
-      } finally {
-        if (!signal || !signal.aborted) {
-          completed++;
-          onProgress({ phase: 'downloading', completed, total, skipped, failed, currentName: entry.name });
+  return async (relativePath, validate) => {
+    const errors = [];
+    const order = [preferred, ...sources.filter(url => url !== preferred)];
+    for (const baseUrl of order) {
+      const url = `${baseUrl}/${relativePath}`;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        signal?.throwIfAborted();
+        let buffer;
+        try {
+          buffer = await fetchBuffer(url, options);
+          signal?.throwIfAborted();
+          const value = validate(buffer);
+          preferred = baseUrl;
+          return { buffer, baseUrl, value };
+        } catch (err) {
+          signal?.throwIfAborted();
+          // Invalid content goes directly to the other source. Only retry transport errors.
+          if (!buffer && attempt === 0 && err.retryable !== false) {
+            await delay(200, undefined, { signal });
+            continue;
+          }
+          errors.push(`${new URL(baseUrl).host}：${describeError(err)}`);
+          break;
         }
       }
     }
+    throw new Error(errors.join('；'));
+  };
+}
+
+function writeFileAtomic(targetPath, buffer) {
+  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+  const tmpPath = `${targetPath}.tmp-${randomUUID()}`;
+  try {
+    fs.writeFileSync(tmpPath, buffer, { flag: 'wx' });
+    fs.renameSync(tmpPath, targetPath);
+  } finally {
+    fs.rmSync(tmpPath, { force: true });
+  }
+}
+
+async function downloadCatalogIndex(targetRoot, options = {}) {
+  const source = createSource({ timeoutMs: 35000, ...options });
+  const { buffer, baseUrl, value: count } = await source('models_data.json', validateIndex);
+  options.signal?.throwIfAborted();
+  const destPath = path.join(path.resolve(targetRoot), 'models_data.json');
+  writeFileAtomic(destPath, buffer);
+  return { destPath, baseUrl, count };
+}
+
+async function downloadOperatorAssets(entry, targetRoot, options = {}, source = createSource(options)) {
+  if (!entry?.id || !Array.isArray(entry.allFiles) || !entry.allFiles.length) {
+    throw new Error('Invalid operator catalog entry');
+  }
+  options.signal?.throwIfAborted();
+  const subDir = entry.subDir || (entry.type === 'Enemy' ? 'models_enemies' : 'models');
+  const modelDir = resolveModelDir(targetRoot, subDir, entry.id);
+  const files = entry.allFiles.map(assertSafeRelativeFile);
+  // A junction inside the chosen root can otherwise redirect an atomic write outside it.
+  let parent = path.resolve(targetRoot);
+  for (const segment of [...subDir.split('/'), entry.id]) {
+    parent = path.join(parent, segment);
+    if (fs.lstatSync(parent, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      throw new Error(`素材路径不能经过符号链接：${parent}`);
+    }
+  }
+  let skipped = true;
+  for (const [completed, fileName] of files.entries()) {
+    options.onProgress?.({ completed, total: files.length, currentName: entry.name });
+    options.signal?.throwIfAborted();
+    const destPath = path.join(modelDir, fileName);
+    if (!options.force && validCachedAsset(destPath)) continue;
+    const relativePath = [...subDir.split('/'), entry.id, fileName].map(encodeURIComponent).join('/');
+    const { buffer } = await source(relativePath, data => validateAsset(fileName, data));
+    options.signal?.throwIfAborted();
+    writeFileAtomic(destPath, buffer);
+    skipped = false;
+  }
+  return { id: entry.id, modelDir, skipped };
+}
+
+async function downloadOperatorBatch(entries, targetRoot, options = {}) {
+  const concurrency = Math.max(1, Math.min(8, Number(options.concurrency) || 4));
+  const { signal, onProgress, ...rest } = options;
+  const source = createSource(options);
+  const stats = { total: entries.length, completed: 0, succeeded: 0, skipped: 0, failed: 0, errorSummary: '' };
+  let cursor = 0;
+  function progress(currentName = '') {
+    onProgress?.({ ...stats, phase: 'downloading', currentName });
   }
 
-  const workers = Array.from({ length: Math.min(concurrency, Math.max(1, total)) }, () => worker());
-  await Promise.all(workers);
+  async function worker() {
+    while (cursor < entries.length && !signal?.aborted) {
+      const entry = entries[cursor++];
+      try {
+        // Recheck files even when a previous catalog scan marked the entry as downloaded.
+        const result = await downloadOperatorAssets(entry, targetRoot, { ...rest, signal }, source);
+        if (result.skipped) stats.skipped++;
+        else stats.succeeded++;
+      } catch (err) {
+        if (signal?.aborted) return;
+        stats.failed++;
+        stats.errorSummary ||= describeError(err);
+      }
+      stats.completed++;
+      progress(entry?.name);
+      // Cached entries still involve synchronous disk reads. Let Electron handle cancel events.
+      if (stats.completed % 20 === 0) await yieldLoop();
+    }
+  }
 
-  const cancelled = Boolean(signal && signal.aborted);
-  onProgress({
-    phase: cancelled ? 'cancelled' : 'done',
-    completed,
-    total,
-    skipped,
-    failed,
-    currentName: '',
-  });
-  return { total, completed, skipped, failed, cancelled };
+  progress();
+  await Promise.all(Array.from({ length: Math.min(concurrency, entries.length) }, worker));
+  const cancelled = Boolean(signal?.aborted);
+  const phase = cancelled ? 'cancelled' : stats.failed && !stats.succeeded ? 'failed' : 'done';
+  const result = { ...stats, phase, cancelled };
+  onProgress?.({ ...result, currentName: '' });
+  return result;
 }
 
 module.exports = {

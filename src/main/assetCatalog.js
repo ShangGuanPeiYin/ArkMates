@@ -1,11 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 
-function toFileArray(val) {
-  if (Array.isArray(val)) return val.filter((v) => typeof v === 'string' && v.trim());
-  if (typeof val === 'string' && val.trim()) return [val.trim()];
-  return [];
-}
+const { modelFiles, resolveModelDir, validCachedAsset } = require('./assetValidation');
 
 class AssetCatalog {
   /**
@@ -15,11 +11,6 @@ class AssetCatalog {
    */
   constructor(arkPetsRoot = '') {
     this.arkPetsRoot = arkPetsRoot ? path.resolve(arkPetsRoot) : '';
-    this.storageDirectory = {
-      Operator: 'models',
-      Enemy: 'models_enemies',
-      DynIllust: 'models_illust',
-    };
     this.hasIndex = false;
     this.versionDesc = '';
     this.items = [];
@@ -34,7 +25,7 @@ class AssetCatalog {
   }
 
   _checkEntryDownloaded(modelDir, allFiles) {
-    return allFiles.every((file) => fs.existsSync(path.join(modelDir, file)));
+    return allFiles.length > 0 && allFiles.every((file) => validCachedAsset(path.join(modelDir, file)));
   }
 
   _listExistingDirs(subDir) {
@@ -65,14 +56,13 @@ class AssetCatalog {
 
     let raw;
     try {
-      raw = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+      raw = JSON.parse(fs.readFileSync(metaPath, 'utf8').replace(/^\uFEFF/, ''));
     } catch {
       return;
     }
 
-    if (raw.storageDirectory && typeof raw.storageDirectory === 'object') {
-      this.storageDirectory = { ...this.storageDirectory, ...raw.storageDirectory };
-    }
+    if (!raw || typeof raw !== 'object') return;
+    this.storageDirectory = { Operator: 'models', Enemy: 'models_enemies', DynIllust: 'models_illust', ...raw.storageDirectory };
     this.versionDesc = typeof raw.gameDataVersionDescription === 'string'
       ? raw.gameDataVersionDescription.replace(/\s+/g, ' ').trim()
       : '';
@@ -89,20 +79,20 @@ class AssetCatalog {
     const groupItems = [];
     const data = raw.data || {};
     for (const [id, entry] of Object.entries(data)) {
+      if (!entry || typeof entry !== 'object') continue;
       const type = entry.type || 'Operator';
       if (type !== 'Operator' && type !== 'Enemy') {
         continue;
       }
       const subDir = this.storageDirectory[type] || (type === 'Enemy' ? 'models_enemies' : 'models');
-      const modelDir = path.join(this.arkPetsRoot, subDir, id);
-      const assetList = entry.assetList || {};
-
-      const atlasFiles = toFileArray(assetList['.atlas']);
-      const skelFiles = [
-        ...toFileArray(assetList['.skel']),
-        ...toFileArray(assetList['.json']),
-      ];
-      const pngFiles = toFileArray(assetList['.png']);
+      let modelDir, files;
+      try {
+        modelDir = resolveModelDir(this.arkPetsRoot, subDir, id);
+        files = modelFiles(entry.assetList || {});
+      } catch {
+        continue;
+      }
+      const { atlas: atlasFiles, skeleton: skelFiles, png: pngFiles } = files;
 
       const atlasFile = atlasFiles[0];
       const atlasStem = atlasFile ? atlasFile.replace(/\.atlas$/i, '') : '';
@@ -112,7 +102,7 @@ class AssetCatalog {
       const pngFile = pngFiles[0];
 
       // Some enemies are catalog-only. Never feed incomplete records to the downloader.
-      const unavailable = !atlasFile || !skelFile || !pngFile;
+      const unavailable = !files.complete;
       if (unavailable && type !== 'Enemy') continue;
 
       const item = {
