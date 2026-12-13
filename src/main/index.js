@@ -16,7 +16,8 @@ const { MonitorManager } = require('./monitors/monitorManager');
 const { isToolFocused, focusToolWindow } = require('./windowHelper');
 const { createWalkGuide } = require('./walkGuide');
 const { createPetMouse } = require('./petMouse');
-const { createPetBandWindow, showPetWindow, setPetChatFocusable } = require('./petWindow');
+const { createPetBandWindow, showPetWindow } = require('./petWindow');
+const { createChatWindow } = require('./chatWindow');
 const { chatWithPet, consolidateMemory, testConnection } = require('./llmClient');
 const { MemoryStore, resolveThreadKey } = require('./memoryStore');
 
@@ -307,10 +308,23 @@ function openSettingsWindow(showMemory = false) {
   });
 }
 
+let chatWindow;
+let petBody;
+
+function getChatAnchor() {
+  const workArea = getPetBandWorkArea();
+  const center = petActorScreenX + PET_WIN_W / 2;
+  const bottom = petBandY + PET_WIN_H - 24;
+  const height = Math.round(260 * configStore.getAll().scale);
+  const petRect = petBody ? {
+    left: workArea.x + petBody[0], top: petBandY + petBody[1],
+    right: workArea.x + petBody[2], bottom: petBandY + petBody[3],
+  } : { left: center - height / 2, top: bottom - height, right: center + height / 2, bottom };
+  return { workArea, petRect };
+}
+
 function toggleChat() {
-  if (petWindow && !petWindow.isDestroyed()) {
-    petWindow.webContents.send('pet:toggle-chat');
-  }
+  chatWindow?.toggle();
 }
 
 function buildContextMenu() {
@@ -389,6 +403,7 @@ function applyConfigPatch(patch) {
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.webContents.send('config:changed', next);
   }
+  chatWindow?.send('config:changed', next);
   if (prev.operatorId !== next.operatorId || patch.arkPetsRoot) broadcastLore();
   if (prev.operatorId !== next.operatorId || prev.ai.memoryScope !== next.ai.memoryScope) {
     broadcastMemoryUpdate();
@@ -407,12 +422,14 @@ function loreStatus() {
   return {
     synced: !!updatedAt, operatorCount: Object.keys(index).length, updatedAt,
     syncing: !!loreStore.syncPromise,
-    currentOperator: { name: entry?.name || operatorId, ...loreStore.getOperatorLore(operatorId, entry?.type) },
+    currentOperator: { name: entry?.name || operatorId, skinLabel: entry?.skinLabel, ...loreStore.getOperatorLore(operatorId, entry?.type) },
   };
 }
 
 function broadcastLore() {
-  if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.webContents.send('lore:updated', loreStatus());
+  const status = loreStatus();
+  chatWindow?.send('lore:updated', status);
+  if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.webContents.send('lore:updated', status);
 }
 
 function syncLore() {
@@ -431,6 +448,7 @@ function getActiveMemory() {
 
 function broadcastMemoryUpdate() {
   const snapshot = getActiveMemory();
+  chatWindow?.send('memory:updated', snapshot);
   for (const win of [petWindow, settingsWindow]) {
     if (win && !win.isDestroyed()) win.webContents.send('memory:updated', snapshot);
   }
@@ -474,6 +492,7 @@ function getPomodoroState() {
 
 function broadcastPomodoroState() {
   const st = getPomodoroState();
+  chatWindow?.send('reminder:pomodoro-state', st);
   if (petWindow && !petWindow.isDestroyed()) {
     petWindow.webContents.send('reminder:pomodoro-state', st);
   }
@@ -673,13 +692,17 @@ function registerIpc() {
     };
   });
 
-  ipcMain.on('pet:hit-regions', (event, regions, handles) => {
-    if (event.sender === petWindow?.webContents) petMouse.update(regions, handles);
+  ipcMain.on('pet:hit-regions', (event, regions, handles, body) => {
+    if (event.sender !== petWindow?.webContents) return;
+    petBody = Array.isArray(body) && body.length === 4 && body.every(Number.isFinite) ? body : null;
+    petMouse.update(regions, handles);
   });
 
-  ipcMain.on('pet:set-focusable', (_e, focusable) => {
-    setPetChatFocusable(petWindow, Boolean(focusable));
-  });
+  ipcMain.on('chat:toggle', toggleChat);
+  ipcMain.on('chat:close', () => chatWindow.close());
+  ipcMain.on('chat:redock', () => chatWindow.redock());
+  ipcMain.on('chat:set-always-on-top', (_event, flag) => chatWindow.setAlwaysOnTop(flag));
+  ipcMain.handle('chat:get-state', () => chatWindow.getState());
 
   ipcMain.handle('pet:get-actor-pos', () => buildActorPosPayload({ x: petActorScreenX, vx: 0, immediate: true }));
 
@@ -869,6 +892,7 @@ function registerIpc() {
     // A reset during the request must not resurrect cleared messages.
     if (!memoryStore.hasMessage(key, user.id)) return;
     memoryStore.appendMessage(key, { role: 'assistant', content: reply, operatorId, operatorName });
+    if (petWindow && !petWindow.isDestroyed()) petWindow.webContents.send('pet:react');
     broadcastMemoryUpdate();
     if (cfg.ai.autoMemory !== false && configStore.getAll().ai.autoMemory !== false) {
       void runConsolidation(key, cfg);
@@ -968,6 +992,10 @@ app.whenReady().then(() => {
       configStore.update({ windowX, windowY });
     },
   });
+  chatWindow = createChatWindow(BrowserWindow, {
+    configStore, getAnchor: getChatAnchor,
+    setPaused: active => walkController.setPauseReason('chat', active),
+  });
   walkController.start();
   walkGuide = createWalkGuide({
     controller: walkController,
@@ -1050,7 +1078,10 @@ app.whenReady().then(() => {
   }
 });
 
-app.on('before-quit', () => walkGuide?.stop());
+app.on('before-quit', () => {
+  chatWindow?.quit();
+  walkGuide?.stop();
+});
 
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();

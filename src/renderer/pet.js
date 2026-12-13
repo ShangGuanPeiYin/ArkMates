@@ -13,15 +13,6 @@
   const alertDetail = document.getElementById('alert-detail');
   const alertClose = document.getElementById('alert-close');
 
-  const chatPanel = document.getElementById('chat-panel');
-  const chatOpName = document.getElementById('chat-op-name');
-  const chatMessages = document.getElementById('chat-messages');
-  const chatForm = document.getElementById('chat-form');
-  const chatInput = document.getElementById('chat-input');
-  const btnPomo = document.getElementById('btn-pomo');
-  const btnSettings = document.getElementById('btn-settings');
-  const btnChatClose = document.getElementById('btn-chat-close');
-
   const app = new PIXI.Application({
     width: ACTOR_W,
     height: ACTOR_H,
@@ -61,12 +52,6 @@
   let targetReceivedAt = performance.now();
   let lastGlideFrameAt = performance.now();
   let glideRafId = null;
-
-  const chatMemory = document.getElementById('chat-memory');
-  const chatSend = document.getElementById('chat-send');
-  let memory = null;
-  let sendingKey = null;
-  let chatError = '';
 
   function clampNum(v, min, max) {
     return Math.max(min, Math.min(max, v));
@@ -272,7 +257,6 @@
       return;
     }
 
-    chatOpName.textContent = `${assets.name} · 罗德岛助手`;
 
     try {
       const resource = await PIXI.Assets.load(assets.skelUrl);
@@ -343,118 +327,26 @@
     window.arkPet.setWalkPause('alert', false);
   }
 
-  function timeLabel(date) {
-    const today = new Date();
-    const yesterday = new Date(today);
-    yesterday.setDate(today.getDate() - 1);
-    const pad = (n) => String(n).padStart(2, '0');
-    let day = `${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-    if (date.toDateString() === today.toDateString()) day = '今天';
-    if (date.toDateString() === yesterday.toDateString()) day = '昨天';
-    return `${day} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-  }
-
-  let chatRows = new Map();
-
-  function renderChat(forceBottom = false) {
-    if (!memory) return;
-    const { messages, threadKey, stats } = memory;
-    chatMemory.textContent = `记忆 ${stats.factCount}`;
-    chatMemory.setAttribute('aria-label', `管理长期记忆，已有 ${stats.factCount} 条`);
-    chatMemory.title = `${threadKey === 'global' ? '全局共享' : memory.operatorName} · 历史消息 ${stats.messageCount} 条 · 点击管理长期记忆`;
-    const follow = forceBottom || chatMessages.scrollHeight - chatMessages.clientHeight - chatMessages.scrollTop <= 24;
-    const rows = new Map();
-    function append(key, className, text) {
-      const div = chatRows.get(key) || document.createElement('div');
-      if (div.className !== className) div.className = className;
-      if (div.textContent !== text) div.textContent = text;
-      rows.set(key, div);
-    }
-    if (!messages.length) {
-      append('welcome', 'msg pet', `${config?.ai?.userNickname || '博士'}，我在呢。今天过得怎么样？`);
-    }
-    let previous;
-    const visibleMessages = messages.length > 200 ? messages.slice(-200) : messages;
-    for (const message of visibleMessages) {
-      const date = new Date(message.timestamp);
-      if (!previous || date - previous > 1800000 || date.toDateString() !== previous.toDateString()) {
-        append('time:' + message.id, 'chat-time', timeLabel(date));
-      }
-      append('msg:' + message.id, message.role === 'user' ? 'msg user' : 'msg pet', message.content);
-      previous = date;
-    }
-    if (sendingKey === threadKey) append('thinking', 'msg pet thinking', '正在思考…');
-    if (chatError) append('error', 'msg pet error', chatError);
-    for (const [key, row] of chatRows) {
-      if (!rows.has(key)) row.remove();
-    }
-    let cursor = chatMessages.firstElementChild;
-    for (const row of rows.values()) {
-      if (row !== cursor) chatMessages.insertBefore(row, cursor);
-      else cursor = cursor.nextElementSibling;
-    }
-    chatRows = rows;
-    positionOverlay();
-    if (follow) chatMessages.scrollTop = chatMessages.scrollHeight;
-  }
-
-  function syncMemory(snapshot) {
-    const reset = snapshot.threadKey !== memory?.threadKey || !snapshot.messages.length;
-    if (reset) chatError = '';
-    memory = snapshot;
-    renderChat(reset);
-  }
-
-  async function refreshMemory() {
-    const before = memory;
-    const snapshot = await window.arkPet.getMemory();
-    if (before === memory) syncMemory(snapshot);
-  }
-
-  window.arkPet.onMemoryUpdated(syncMemory);
-  chatMemory.addEventListener('click', () => window.arkPet.openSettings('memory'));
   new ResizeObserver(positionOverlay).observe(topOverlay);
 
-  function toggleChatPanel(forceOpen) {
-    const willOpen = typeof forceOpen === 'boolean' ? forceOpen : chatPanel.classList.contains('hidden');
-    if (willOpen) {
-      chatPanel.classList.remove('hidden');
-      window.arkPet.setWalkPause('chat', true);
-      window.arkPet.setFocusable(true);
-      requestAnimationFrame(() => {
-        positionOverlay();
-        chatMessages.scrollTop = chatMessages.scrollHeight;
-        publishHitRegions();
-      });
-      void refreshMemory();
-      setTimeout(() => chatInput.focus(), 60);
-    } else {
-      chatPanel.classList.add('hidden');
-      window.arkPet.setWalkPause('chat', false);
-      window.arkPet.setFocusable(false);
-      // A click on the close button can leave the pointer over empty space.
-      publishHitRegions();
-    }
-  }
-
-  function petRect() {
+  function petRectangles() {
     if (!spineObj) return null;
     const b = spineObj.getBounds();
-    const pad = 10;
     // Clip to the actual canvas, including the landing animation.
     const stage = stageWrap.getBoundingClientRect();
     const sx = stage.width / ACTOR_W;
     const sy = stage.height / ACTOR_H;
-    return [
+    const rect = pad => [
       stage.left + Math.max(0, b.x - pad) * sx,
       stage.top + Math.max(0, b.y - pad) * sy,
       stage.left + Math.min(ACTOR_W, b.x + b.width + pad) * sx,
       stage.top + Math.min(ACTOR_H, b.y + b.height + pad) * sy,
     ];
+    return { hit: rect(10), body: rect(0) };
   }
 
   function isPointOverPet(x, y) {
-    const r = petRect();
+    const r = petRectangles()?.hit;
     return r && x >= r[0] && y >= r[1] && x < r[2] && y < r[3];
   }
 
@@ -556,17 +448,17 @@
 
   let previousRegions = '';
   function publishHitRegions() {
-    const pet = petRect();
+    const { hit: pet, body } = petRectangles() || {};
     const regions = pet ? [pet] : [];
     // display:none (including a hidden ancestor) yields an empty client rect.
-    for (const el of [...statusList.querySelectorAll('.status-pill'), pomodoroPill, alertBubble, chatPanel]) {
+    for (const el of [...statusList.querySelectorAll('.status-pill'), pomodoroPill, alertBubble]) {
       const r = el.getBoundingClientRect();
       if (r.width && r.height) regions.push([r.left, r.top, r.right, r.bottom]);
     }
-    const key = JSON.stringify([regions, guideHandles]);
+    const key = JSON.stringify([regions, guideHandles, body]);
     if (key === previousRegions) return;
     previousRegions = key;
-    window.arkPet.setHitRegions(regions, guideHandles);
+    window.arkPet.setHitRegions(regions, guideHandles, body);
   }
 
   // Sample the displayed pose independently of mouse events and the glide loop.
@@ -630,7 +522,8 @@
 
   stageWrap.addEventListener('dblclick', (e) => {
     if (isPointOverPet(e.clientX, e.clientY)) {
-      toggleChatPanel();
+      publishHitRegions();
+      window.arkPet.toggleChat();
     }
   });
 
@@ -662,51 +555,6 @@
     }
   });
 
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !chatPanel.classList.contains('hidden')) {
-      toggleChatPanel(false);
-    }
-  });
-
-  btnChatClose.addEventListener('click', () => toggleChatPanel(false));
-  btnSettings.addEventListener('click', () => window.arkPet.openSettings());
-
-  btnPomo.addEventListener('click', async () => {
-    const st = await window.arkPet.getPomodoroState();
-    if (st.active) {
-      await window.arkPet.stopPomodoro();
-    } else {
-      await window.arkPet.startPomodoro();
-    }
-  });
-
-  chatForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const text = chatInput.value.trim();
-    if (!text || sendingKey || !memory) return;
-    sendingKey = memory.threadKey;
-    chatError = '';
-    chatInput.disabled = chatSend.disabled = true;
-    chatInput.value = '';
-    renderChat(true);
-    playAnim('move', true);
-    try {
-      await window.arkPet.askPet({ message: text });
-      playAnim('interact', false, true);
-    } catch (err) {
-      if (memory.threadKey === sendingKey) {
-        chatError = String(err.message || err).replace(/^Error invoking remote method .*?: Error: /, '');
-        if (!config?.ai?.enabled || !config?.ai?.apiKey || !config?.ai?.apiBase) chatInput.value = text;
-      }
-      playAnim('idle', true);
-    } finally {
-      sendingKey = null;
-      chatInput.disabled = chatSend.disabled = false;
-      renderChat();
-      if (!chatPanel.classList.contains('hidden')) chatInput.focus();
-    }
-  });
-
   // Subscribe to main-process events
   window.arkPet.onActorPos(syncActorPos);
   window.arkPet.onPetLanded(({ impactSpeed }) => {
@@ -727,7 +575,6 @@
       walkFacing = null;
     }
     config = nextCfg;
-    if (!memory?.messages.length) renderChat();
     if (opChanged || rootChanged) {
       await loadOperator(config.operatorId, rootChanged);
     } else {
@@ -841,7 +688,7 @@
     }
   });
 
-  window.arkPet.onToggleChat(() => toggleChatPanel());
+  window.arkPet.onPetReact(() => playAnim('interact', false, true));
 
   // Initial boot
   (async () => {
@@ -850,7 +697,6 @@
       const initPos = await window.arkPet.getActorPos();
       syncActorPos(initPos);
     }
-    void refreshMemory();
     await loadOperator(config.operatorId);
   })();
 })();

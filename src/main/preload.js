@@ -1,5 +1,11 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+function subscribe(channel, cb) {
+  const handler = (_event, data) => cb(data);
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+}
+
 contextBridge.exposeInMainWorld('arkPet', {
   getConfig: () => ipcRenderer.invoke('config:get'),
   updateConfig: (patch) => ipcRenderer.invoke('config:update', patch),
@@ -25,8 +31,7 @@ contextBridge.exposeInMainWorld('arkPet', {
     return () => ipcRenderer.removeListener('catalog:download-progress', handler);
   },
 
-  setHitRegions: (regions, handles) => ipcRenderer.send('pet:hit-regions', regions, handles),
-  setFocusable: (focusable) => ipcRenderer.send('pet:set-focusable', focusable),
+  setHitRegions: (regions, handles, body) => ipcRenderer.send('pet:hit-regions', regions, handles, body),
   moveWindowBy: (dx, dy) => ipcRenderer.send('pet:move-by', dx, dy),
   saveWindowPos: () => ipcRenderer.send('pet:save-pos'),
   getActorPos: () => ipcRenderer.invoke('pet:get-actor-pos'),
@@ -95,11 +100,14 @@ contextBridge.exposeInMainWorld('arkPet', {
     ipcRenderer.on('reminder:trigger', handler);
     return () => ipcRenderer.removeListener('reminder:trigger', handler);
   },
-  onToggleChat: (cb) => {
-    const handler = () => cb();
-    ipcRenderer.on('pet:toggle-chat', handler);
-    return () => ipcRenderer.removeListener('pet:toggle-chat', handler);
-  },
+  toggleChat: () => ipcRenderer.send('chat:toggle'),
+  closeChat: () => ipcRenderer.send('chat:close'),
+  redockChat: () => ipcRenderer.send('chat:redock'),
+  setChatAlwaysOnTop: flag => ipcRenderer.send('chat:set-always-on-top', flag),
+  getChatState: () => ipcRenderer.invoke('chat:get-state'),
+  onChatState: cb => subscribe('chat:state', cb),
+  onChatFocus: cb => subscribe('chat:focus-input', cb),
+  onPetReact: cb => subscribe('pet:react', cb),
 
   startPomodoro: () => ipcRenderer.invoke('reminder:start-pomodoro'),
   stopPomodoro: () => ipcRenderer.invoke('reminder:stop-pomodoro'),

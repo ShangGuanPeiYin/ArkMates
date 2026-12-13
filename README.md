@@ -2,7 +2,7 @@
   <img src="./assets/icon.png" alt="ArkMates Logo" width="104" height="104" />
   <h1>ArkMates</h1>
   <p><strong>让《明日方舟》干员在桌面上帮你看着 AI 任务</strong></p>
-  <p>v1.2.8 · Windows x64 · Electron + PixiJS + Spine</p>
+  <p>v1.2.9 · Windows x64 · Electron + PixiJS + Spine</p>
   <p><a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">下载 Windows 版</a></p>
 </div>
 
@@ -12,7 +12,12 @@
 
 双击干员可以和你配置的模型聊天，也可以从对话窗启动番茄钟。干员平时沿任务栏散步，你可以把它拖到另一块屏幕，或只让它在桌面一角活动。**工具监测、巡逻和专注提醒都无需配置模型或 API Key。**
 
-## v1.2.8 更新亮点
+## v1.2.9 更新亮点
+
+- **独立浮动对话窗**。双击干员，窗口优先停在头顶上方 16 像素处，上方空间不足时改停在更宽的一侧。极窄屏幕会优先保证窗口完整可见，可能与干员部分重叠。
+- **自由缩放与置顶**。拖动标题栏移动窗口，拖动边缘或四角缩放。窗口默认 380 × 480，最小 320 × 300，记住上次的尺寸和图钉状态。点击「回到干员旁」可重新停靠。
+
+### 干员档案与记忆
 
 - **干员档案与台词**。使用干员口吻时，当前干员会结合泰拉背景、个人经历、原版台词和所穿时装回应。可在「04 番茄钟与对话」查看档案，为每位干员单独补充相处设定。
 - **换装延续记忆**。按干员独立记录时，同一干员的服装和阿米娅的升变形态共享各自的本体线程。异格干员和不同敌方单位仍各自独立。
@@ -26,7 +31,7 @@
 
 ## 界面预览
 
-素材管理和工具监测截图保留了旧版侧栏。v1.2.8 中对应的入口是「01 干员与素材」和「03 AI 工具监测」。
+素材管理和工具监测截图保留了旧版侧栏。v1.2.9 中对应的入口是「01 干员与素材」和「03 AI 工具监测」。
 
 ### 桌面干员与 AI 多工具实时状态浮层
 
@@ -84,6 +89,8 @@ ArkMates 在本机只读检查会话和日志，按工具汇总运行状态。
 
 双击干员或按 `Alt + Shift + Space` 打开或收起对话，按 `Esc` 收起。全局热键默认开启，可在「设置 → 04 番茄钟与对话」中随时开关。关闭后立即释放组合键，右键菜单也会隐藏热键提示，双击和菜单入口仍可用。
 
+输入框会随内容自动增高到四行。按 `Enter` 发送，`Shift + Enter` 换行，中文输入法选词时不会发送。可选中复制最近 200 条消息。点击标题栏的「记忆」可管理长期记忆。
+
 首次使用时，点击「配置模型」，选择服务商预设或填写兼容 OpenAI Chat Completions 的接口地址、模型名和 API Key。可先用「测试连接」验证草稿，再点「保存配置」。配置完成后，主页面只显示连接摘要，可直接测试已保存的配置或点击「修改模型配置」。
 
 - **云端预设**包括 DeepSeek Flash（`deepseek-flash`）、DeepSeek Pro（`deepseek-v4-pro`）、Gemini、通义千问和 OpenAI。
@@ -109,6 +116,7 @@ ArkMates 在本机只读检查会话和日志，按工具汇总运行状态。
 
 ### 3. 专注节奏与桌面陪伴
 
+- **对话陪伴**打开独立对话窗时暂停巡逻，干员回复后会做一次互动动作。关闭或按 Esc 隐藏窗口并解除聊天暂停，再次打开时会重新停靠在干员旁。
 - **番茄钟**默认专注 25 分钟，可在设置、右键菜单或对话窗中启动和停止。倒计时显示在干员头顶，到点后干员会做出互动动作并提醒休息。
 - **喝水 / 休息提醒**默认关闭。开启后按设定间隔提醒，默认每 45 分钟一次。
 - **空闲散步与工作巡逻**默认开启。空闲时干员走走停停，AI 工具运行时沿设定区间往返。可以单独关闭工作时巡逻。拖拽、互动、打开对话或显示提醒气泡时，干员会暂停脚步。
@@ -133,10 +141,10 @@ ArkMates 在本机只读检查会话和日志，按工具汇总运行状态。
 
 ### 方式一：直接下载安装包（推荐普通用户，无需安装 Node.js）
 
-前往 [GitHub Releases](https://github.com/ShangGuanPeiYin/ArkMates/releases/latest) 选择 Windows x64 构建。以 v1.2.8 为例：
+前往 [GitHub Releases](https://github.com/ShangGuanPeiYin/ArkMates/releases/latest) 选择 Windows x64 构建。以 v1.2.9 为例：
 
-- **安装版** `ArkMates-Setup-1.2.8.exe` 可选择安装目录，并创建桌面和开始菜单快捷方式。
-- **便携版** `ArkMates-1.2.8-win-x64.zip` 解压后直接运行 `ArkMates.exe`。
+- **安装版** `ArkMates-Setup-1.2.9.exe` 可选择安装目录，并创建桌面和开始菜单快捷方式。
+- **便携版** `ArkMates-1.2.9-win-x64.zip` 解压后直接运行 `ArkMates.exe`。
 
 ### 方式二：从源码运行（开发者）
 
@@ -173,13 +181,15 @@ npm start
 | 点击运行中胶囊 / 完成气泡 | 直接切回对应的 AI 工具窗口 |
 | 右键干员 / 右键托盘图标 | 呼出菜单（对话、番茄钟、锁定、提示音、设置、退出） |
 | 双击系统托盘图标 | 打开 PRTS 设置终端 |
-| `Esc` | 收起快捷对话面板 |
+| `Enter` / `Shift + Enter` | 发送消息 / 插入换行 |
+| 图钉 / 回到干员旁 | 切换窗口置顶 / 重新停靠 |
+| `Esc` | 隐藏独立对话窗 |
 
 ---
 
 ## 项目结构
 
-主进程负责监测、计时和运动计算，通过 `preload.js` 提供的 IPC 接口与桌宠、设置两个窗口通信。行走时，主进程发送位置、速度和边界，渲染端用 `requestAnimationFrame` 逐帧平滑移动整个干员图层，无需逐帧搬动原生窗口。
+主进程负责监测、计时和运动计算，通过 `preload.js` 提供的 IPC 接口与桌宠、对话窗和设置终端通信。行走时，主进程发送位置、速度和边界，渲染端用 `requestAnimationFrame` 逐帧平滑移动整个干员图层，无需逐帧搬动原生窗口。
 
 ```text
 ArkMates/
@@ -190,10 +200,11 @@ ArkMates/
 ├── src/
 │   ├── main/
 │   │   ├── index.js                # 应用入口、窗口与托盘、IPC、计时和素材协议
-│   │   ├── petWindow.js            # 透明跑道窗口的首次显示、鼠标穿透与对话焦点
+│   │   ├── petWindow.js            # 透明跑道的首次显示与鼠标穿透
 │   │   ├── petMouse.js             # 系统指针轮询、交互区域命中与拖拽锁定
 │   │   ├── walkController.js       # 水平线巡逻、重力落地、阻尼上浮与越界自主归位
 │   │   ├── walkGuide.js            # 桌面巡逻标尺、交互滑轨同步与拖拽保存
+│   │   ├── chatWindow.js           # 独立对话窗、停靠避让、尺寸与置顶
 │   │   ├── chatShortcut.js         # 全局对话热键注册、注销与菜单文案同步
 │   │   ├── assetCatalog.js         # 本地与云端索引、骨骼格式识别与贴图路径处理
 │   │   ├── assetDownloader.js      # 目录同步、按需下载与批量缓存
@@ -205,10 +216,12 @@ ArkMates/
 │   │   ├── windowHelper.js         # Windows 前台窗口检测与切换
 │   │   └── preload.js              # 主进程与渲染进程之间的接口
 │   └── renderer/
-│       ├── pet.*                   # Spine 画布、同层移动、状态胶囊、提醒与对话
+│       ├── pet.*                   # Spine 画布、同层移动、状态胶囊与提醒
+│       ├── chat.*                  # 对话消息、标题栏工具和多行输入
 │       ├── skinSelection.js        # 服装选择优先级、翻页与按需下载部署
 │       └── settings.*              # PRTS 设置终端、单行服装栏与双端巡逻滑轨
 ├── tests/                          # Node.js 单元测试，覆盖范围见下节
+│   ├── chatWindow.test.js          # 对话窗口停靠与生命周期
 │   ├── petMouse.test.js            # 指针命中与穿透切换
 │   ├── lore.test.js                # 档案提炼、同步恢复与角色上下文
 │   ├── walkGuide.test.js           # 标尺几何、编辑与拖拽联动
@@ -241,6 +254,7 @@ npm start   # 启动 ArkMates
 | [petWindow.test.js](./tests/petWindow.test.js) | 透明窗口生命周期、首次绘制、托盘与重复启动、对话焦点 |
 | [petMouse.test.js](./tests/petMouse.test.js) | [petMouse.js](./src/main/petMouse.js) 的跨屏坐标、缩放、静止指针命中、浮层间隙、拖拽锁定与释放 |
 | [llmConnection.test.js](./tests/llmConnection.test.js) | 模拟接口验证模型解析、连接耗时、DeepSeek 禁用思考、缺失密钥、HTTP 错误与超时 |
+| [chatWindow.test.js](./tests/chatWindow.test.js) | 顶部与侧面避让、多屏与窄屏、尺寸记忆、置顶和巡逻暂停恢复 |
 | [chatShortcut.test.js](./tests/chatShortcut.test.js) | 热键默认值、注册与注销、快捷键冲突和异常处理 |
 
 **技术栈**：Electron 36.9.5 · PixiJS 7 · pixi-spine 4

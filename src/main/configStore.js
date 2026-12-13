@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 
 const DEFAULT_CONFIG = {
+  chatWindow: { width: 380, height: 480, alwaysOnTop: true },
   operatorId: '002_amiya',
   arkPetsRoot: '',
   assetSource: {
@@ -86,7 +87,15 @@ function normalizeConfig(config) {
   const ai = { ...DEFAULT_CONFIG.ai, ...config.ai };
   ai.model = resolveModel(ai.apiBase, ai.model).model;
   if (ai.persona === 'companion') ai.persona = 'arknights';
-  return { ...config, ai };
+  const chat = config.chatWindow || {};
+  const size = (value, min, fallback) => Number.isFinite(value)
+    ? Math.max(min, Math.min(8192, Math.round(value))) : fallback;
+  const chatWindow = {
+    width: size(chat.width, 320, DEFAULT_CONFIG.chatWindow.width),
+    height: size(chat.height, 300, DEFAULT_CONFIG.chatWindow.height),
+    alwaysOnTop: chat.alwaysOnTop !== false,
+  };
+  return { ...config, ai, chatWindow };
 }
 
 class ConfigStore {

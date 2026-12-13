@@ -43,41 +43,6 @@
         <div id="alert-title" class="alert-title">任务已完成</div>
         <div id="alert-detail" class="alert-detail">点击气泡切回对应窗口</div>
       </div>
-
-      <section id="chat-panel" class="hidden" aria-label="干员快捷对话">
-        <div id="chat-header" class="chat-header">
-          <div class="chat-title-wrap">
-            <span class="chat-signal" aria-hidden="true"></span>
-            <span id="chat-op-name">阿米娅</span>
-          </div>
-          <div class="chat-actions">
-            <button id="chat-memory" type="button" class="mini-btn" aria-label="管理长期记忆">记忆 0</button>
-            <button id="btn-pomo" type="button" class="mini-btn" title="开关番茄钟" aria-label="开关番茄钟">
-              <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="8" cy="9" r="5" />
-                <path d="M8 6.3V9l1.7 1.1M6.3 2.2h3.4" />
-              </svg>
-            </button>
-            <button id="btn-settings" type="button" class="mini-btn" title="打开 PRTS 设置终端" aria-label="打开 PRTS 设置终端">
-              <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="8" cy="8" r="2.2" />
-                <path d="M8 2.2v1.4M8 12.4v1.4M2.2 8h1.4M12.4 8h1.4M3.9 3.9l1 1M11.1 11.1l1 1M12.1 3.9l-1 1M4.9 11.1l-1 1" />
-              </svg>
-            </button>
-            <button id="btn-chat-close" type="button" class="mini-btn" title="收起对话面板" aria-label="收起对话面板">
-              <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
-                <path d="M4 4l8 8M12 4l-8 8" />
-              </svg>
-            </button>
-          </div>
-        </div>
-        <div id="chat-messages" role="log" aria-live="polite"></div>
-        <form id="chat-form">
-          <label class="sr-only" for="chat-input">向干员发送消息</label>
-          <input id="chat-input" name="chatMessage" type="text" placeholder="输入指令或消息… (Enter 发送)" autocomplete="off" />
-          <button type="submit" id="chat-send">发送</button>
-        </form>
-      </section>
     </div>
 
       <div id="stage-wrap"></div>
