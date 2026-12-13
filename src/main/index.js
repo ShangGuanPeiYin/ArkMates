@@ -4,7 +4,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { ConfigStore } = require('./configStore');
 const { AudioCache, AUDIO_EXTENSIONS, audioRoot, cachePath, customAudioPath } = require('./audioCache');
-const { syncChatShortcut, chatMenuLabel } = require('./chatShortcut');
+const { chatShortcutEnabled, syncChatShortcut, chatMenuLabel } = require('./chatShortcut');
 const {
   AssetCatalog,
   rewriteAtlasTextureUrls,
@@ -355,14 +355,15 @@ function getChatAnchor() {
 }
 
 function toggleChat() {
-  chatWindow?.toggle();
+  if (configStore.getAll().ai.chatEnabled) chatWindow?.toggle();
 }
 
 function buildContextMenu() {
   const cfg = configStore.getAll();
   return Menu.buildFromTemplate([
     {
-      label: chatMenuLabel(cfg.ai.shortcutEnabled !== false),
+      visible: cfg.ai.chatEnabled,
+      label: chatMenuLabel(chatShortcutEnabled(cfg.ai)),
       click: toggleChat,
     },
     {
@@ -417,8 +418,12 @@ function applyConfigPatch(patch) {
     }
   }
 
-  if (prev.ai.shortcutEnabled !== next.ai.shortcutEnabled) {
-    syncChatShortcut(globalShortcut, next.ai.shortcutEnabled !== false, toggleChat);
+  if (prev.ai.chatEnabled && !next.ai.chatEnabled) {
+    chatWindow?.close();
+    conversations?.cancelRequest();
+  }
+  if (chatShortcutEnabled(prev.ai) !== chatShortcutEnabled(next.ai)) {
+    syncChatShortcut(globalShortcut, chatShortcutEnabled(next.ai), toggleChat);
   }
   if (patch.arkPetsRoot && patch.arkPetsRoot !== prev.arkPetsRoot) {
     catalog.setRoot(next.arkPetsRoot);
@@ -1129,7 +1134,7 @@ app.whenReady().then(() => {
     openSettingsWindow();
   }
 
-  syncChatShortcut(globalShortcut, cfg.ai.shortcutEnabled !== false, toggleChat);
+  syncChatShortcut(globalShortcut, chatShortcutEnabled(cfg.ai), toggleChat);
 
   if (process.argv.includes('--smoke-test')) {
     const errors = [];

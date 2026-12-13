@@ -132,3 +132,19 @@ test('native close hides, crash and quit each release the walk pause once', t =>
   windows[1].destroy();
   assert.deepEqual(pauses, [true, false, true, false, true, false]);
 });
+
+test('disabled chat cannot create or reopen a window, even from a stale toggle', t => {
+  const { configStore, chat, windows, pauses } = setup(t);
+  configStore.update({ ai: { chatEnabled: false } });
+  chat.open();
+  chat.toggle();
+  assert.equal(windows.length, 0);
+  configStore.update({ ai: { chatEnabled: true, doubleClickChat: false } });
+  chat.toggle();
+  assert.ok(chat.isVisible());
+  configStore.update({ ai: { chatEnabled: false } });
+  chat.close();
+  chat.toggle();
+  assert.equal(chat.isVisible(), false);
+  assert.deepEqual(pauses, [true, false]);
+});

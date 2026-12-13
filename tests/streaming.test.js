@@ -114,3 +114,11 @@ test('broken stream keeps partial for UI retry, never commits a failed turn',asy
   assert.equal(events.at(-1).data.partial,'片段');
   assert.equal(thread().messages.length,0);
 });
+
+test('disabled chat refuses new and regenerated turns before contacting the model', t => {
+  const { service, cfg, thread } = setup(t, assert.fail);
+  cfg.ai.chatEnabled = false;
+  assert.throws(() => service.sendMessage({ message: '你好' }), /快捷对话已关闭/);
+  assert.throws(() => service.regenerateLast(), /快捷对话已关闭/);
+  assert.deepEqual(thread().messages, []);
+});

@@ -56,6 +56,8 @@ const DEFAULT_CONFIG = {
   },
   ai: {
     enabled: false,
+    chatEnabled: true,
+    doubleClickChat: true,
     shortcutEnabled: true,
     provider: 'deepseek',
     apiBase: 'https://api.deepseek.com/v1',
@@ -147,6 +149,9 @@ function normalizeAudio(audio) {
 
 function normalizeConfig(config) {
   const ai = { ...DEFAULT_CONFIG.ai, ...config.ai };
+  for (const key of ['chatEnabled', 'doubleClickChat', 'shortcutEnabled']) {
+    if (typeof ai[key] !== 'boolean') ai[key] = DEFAULT_CONFIG.ai[key];
+  }
   for (const [key, values] of Object.entries({
     memoryScope: ['hybrid', 'global', 'per-operator'], replyStyle: ['concise', 'natural', 'detailed'],
     loreBudget: ['compact', 'balanced', 'full'],

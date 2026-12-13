@@ -524,12 +524,11 @@
           <div class="page-head-text">
             <div class="section-code" translate="no">// 04 FOCUS &amp; COMMS</div>
             <h1>专注提醒与快捷对话</h1>
-            <p class="page-desc">双击桌面干员或从托盘右键菜单打开快捷对话<span id="ai-shortcut-hint">，也可按 <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> 呼出</span></p>
           </div>
         </header>
 
         <div class="panel">
-          <h2 class="panel-title">番茄钟与久坐喝水提醒</h2>
+          <h2 class="panel-title">专注提醒</h2>
           <div class="pomo-row">
             <div class="pomo-field">
               <label for="cfg-pomo-min">专注时长</label>
@@ -540,22 +539,16 @@
             <div class="pomo-badge" id="pomo-status-text" role="status" aria-live="polite">未启动</div>
           </div>
 
-          <div class="toggle-grid section-gap-top">
+          <div class="water-row section-gap-top">
             <label class="toggle-row">
-              <div class="toggle-copy">
-                <div class="toggle-title">开启定时喝水 / 休息提醒</div>
-                <div class="toggle-sub">周期性由干员弹出气泡关心你的状态</div>
-              </div>
+              <span class="toggle-title">定时喝水提醒</span>
               <span class="switch">
-                <input id="cfg-water-enabled" name="waterEnabled" type="checkbox" />
+                <input id="cfg-water-enabled" aria-controls="water-interval" name="waterEnabled" type="checkbox" />
                 <span class="slider" aria-hidden="true"></span>
               </span>
             </label>
-            <div class="toggle-row static-row">
-              <div class="toggle-copy">
-                <label class="toggle-title" for="cfg-water-min">提醒间隔时长</label>
-                <div class="toggle-sub">建议 30 ~ 60 分钟一次</div>
-              </div>
+            <div class="toggle-row static-row hidden" id="water-interval">
+              <label class="toggle-title" for="cfg-water-min">提醒间隔时长</label>
               <div class="pomo-field">
                 <input id="cfg-water-min" name="waterMinutes" class="num-input" type="number" inputmode="numeric" min="5" max="180" value="45" />
                 <span class="unit-label">分钟</span>
@@ -564,136 +557,162 @@
           </div>
         </div>
 
-        <div class="panel">
-          <h2 class="panel-title">快捷呼出与模型连接</h2>
-          <label class="toggle-row">
-            <span class="toggle-copy">
-              <span class="toggle-title">启用全局快捷对话热键 (Alt + Shift + Space)</span>
-              <span class="toggle-sub">关闭后将注销系统全局快捷键，仍可双击桌面干员或右键托盘打开对话</span>
-            </span>
-            <span class="switch">
-              <input id="ai-shortcut-enabled" name="shortcutEnabled" type="checkbox" />
-              <span class="slider" aria-hidden="true"></span>
-            </span>
-          </label>
-
-          <div class="connection-row">
-            <div class="connection-info">
-              <strong id="ai-summary">尚未配置对话模型</strong>
-              <span id="ai-detail">点击配置后即可与桌面干员聊天</span>
+        <div class="panel chat-panel">
+          <h2 class="panel-title">
+            <label class="chat-master">
+              启用 AI 快捷对话
+              <span class="switch">
+                <input id="ai-chat-enabled" name="chatEnabled" type="checkbox" aria-controls="ai-chat-body chat-options" />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+          </h2>
+          <div id="ai-chat-body" class="hidden">
+            <div class="toggle-grid">
+              <label class="toggle-row">
+                <span class="toggle-title">双击桌面干员打开对话</span>
+                <span class="switch">
+                  <input id="ai-dblclick-chat" name="doubleClickChat" type="checkbox" />
+                  <span class="slider" aria-hidden="true"></span>
+                </span>
+              </label>
+              <label class="toggle-row">
+                <span class="toggle-copy">
+                  <span class="toggle-title">启用全局快捷热键</span>
+                  <span class="toggle-sub" id="ai-shortcut-hint" translate="no">Alt + Shift + Space</span>
+                </span>
+                <span class="switch">
+                  <input id="ai-shortcut-enabled" name="shortcutEnabled" type="checkbox" />
+                  <span class="slider" aria-hidden="true"></span>
+                </span>
+              </label>
             </div>
-            <button type="button" class="btn-ghost" id="ai-test-saved" hidden>测试连接</button>
-            <button type="button" class="btn-primary" id="ai-open" disabled aria-haspopup="dialog" aria-controls="ai-dialog" aria-expanded="false">配置模型</button>
+            <div class="connection-row">
+              <div class="connection-info">
+                <strong id="ai-summary">尚未配置对话模型</strong>
+                <span id="ai-detail">点击配置后即可与桌面干员聊天</span>
+              </div>
+              <button type="button" class="btn-ghost" id="ai-test-saved" hidden>测试连接</button>
+              <button type="button" class="btn-primary" id="ai-open" disabled aria-haspopup="dialog" aria-controls="ai-dialog" aria-expanded="false">配置模型</button>
+            </div>
+            <div class="connection-feedback" id="ai-saved-feedback" role="status" aria-live="polite"></div>
           </div>
-          <div class="connection-feedback" id="ai-saved-feedback" role="status" aria-live="polite"></div>
         </div>
 
-        <div class="panel">
-          <h2 class="panel-title">干员人设与对话风格</h2>
-          <div class="form-grid">
-            <div class="form-field">
-              <label for="ai-persona">干员回复风格</label>
-              <select id="ai-persona" name="persona" class="field-input">
-                <option value="arknights">明日方舟干员口吻</option>
-                <option value="concise">简洁专业助手</option>
-              </select>
+        <div id="chat-options" class="hidden">
+          <details class="panel chat-drawer" id="panel-persona">
+            <summary>
+              <span class="panel-title">干员人设与档案</span>
+              <span class="drawer-note" id="persona-note"></span>
+            </summary>
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="ai-persona">干员回复风格</label>
+                <select id="ai-persona" name="persona" class="field-input">
+                  <option value="arknights">明日方舟干员口吻</option>
+                  <option value="concise">简洁专业助手</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="ai-style">回复篇幅</label>
+                <select id="ai-style" class="field-input">
+                  <option value="concise">简洁日常</option>
+                  <option value="natural">自然丰富（推荐）</option>
+                  <option value="detailed">详尽沉浸</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="ai-nickname">希望干员怎么称呼你</label>
+                <input id="ai-nickname" class="field-input" name="userNickname" autocomplete="off" placeholder="博士…" maxlength="32" />
+              </div>
+              <div class="form-field">
+                <label for="ai-companion-note">对话设定补充（可选）</label>
+                <input id="ai-companion-note" name="companionNote" autocomplete="off" class="field-input" maxlength="500" placeholder="工作累了多鼓励我，语气轻松自然…" />
+              </div>
             </div>
-            <div class="form-field">
-              <label for="ai-style">回复篇幅</label>
-              <select id="ai-style" class="field-input">
-                <option value="concise">简洁日常</option>
-                <option value="natural">自然丰富（推荐）</option>
-                <option value="detailed">详尽沉浸</option>
-              </select>
+            <label class="toggle-row section-gap-top">
+              <span class="toggle-copy">
+                <span class="toggle-title">启用泰拉世界观与干员官方档案</span>
+                <span class="toggle-sub">仅用于干员口吻。首次对话自动同步，当前档案与专属补充会随对话发送给所选模型。</span>
+              </span>
+              <span class="switch">
+                <input id="ai-lore-enabled" type="checkbox" />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+            <div class="connection-row" id="lore-status-row">
+              <div class="connection-info" role="status">
+                <strong id="lore-summary">正在读取档案…</strong>
+                <span id="lore-detail"></span>
+              </div>
+              <button type="button" class="btn-ghost" id="lore-open" aria-haspopup="dialog" aria-expanded="false" aria-controls="lore-dialog" disabled>查看档案</button>
+              <button type="button" class="btn-primary" id="lore-sync" disabled>同步档案库</button>
             </div>
-            <div class="form-field">
-              <label for="ai-nickname">希望干员怎么称呼你</label>
-              <input id="ai-nickname" class="field-input" name="userNickname" autocomplete="off" placeholder="博士…" maxlength="32" />
-            </div>
-            <div class="form-field">
-              <label for="ai-companion-note">对话设定补充（可选）</label>
-              <input id="ai-companion-note" name="companionNote" autocomplete="off" class="field-input" maxlength="500" placeholder="工作累了多鼓励我，语气轻松自然…" />
-            </div>
-          </div>
-          <label class="toggle-row section-gap-top">
-            <span class="toggle-copy">
-              <span class="toggle-title">启用泰拉世界观与干员官方档案</span>
-              <span class="toggle-sub">仅用于干员口吻。首次对话自动同步，当前档案与专属补充会随对话发送给所选模型。</span>
-            </span>
-            <span class="switch">
-              <input id="ai-lore-enabled" type="checkbox" />
-              <span class="slider" aria-hidden="true"></span>
-            </span>
-          </label>
-          <div class="connection-row" id="lore-status-row">
-            <div class="connection-info" role="status">
-              <strong id="lore-summary">正在读取档案…</strong>
-              <span id="lore-detail"></span>
-            </div>
-            <button type="button" class="btn-ghost" id="lore-open" aria-haspopup="dialog" aria-expanded="false" aria-controls="lore-dialog" disabled>查看档案</button>
-            <button type="button" class="btn-primary" id="lore-sync" disabled>同步档案库</button>
-          </div>
-          <button id="advanced-open" class="btn-ghost section-gap-top" aria-haspopup="dialog" aria-controls="advanced">高级对话与感知设置 ›</button>
-          <div class="connection-feedback" data-state="error" id="lore-error" role="alert"></div>
-        </div>
+            <button id="advanced-open" class="btn-ghost section-gap-top" aria-haspopup="dialog" aria-controls="advanced">高级对话与感知设置 ›</button>
+            <div class="connection-feedback" data-state="error" id="lore-error" role="alert"></div>
+          </details>
 
-        <div class="panel" id="panel-memory">
-          <h2 class="panel-title" tabindex="-1" id="memory-title">对话记录与长期记忆</h2>
-          <div class="form-field">
-            <label for="ai-memory-scope">记忆作用域</label>
-            <select id="ai-memory-scope" name="memoryScope" class="field-input">
-              <option value="hybrid">独立关系，共享博士资料（推荐）</option>
-              <option value="per-operator">完全按干员独立</option>
-              <option value="global">全局连续对话（含旧版共享记录）</option>
-            </select>
-            <span class="toggle-sub">同一干员换装仍共享记忆。旧版全局资料可在全局连续对话中查看。</span>
-          </div>
-          <label class="toggle-row section-gap-top">
-            <span class="toggle-copy">
-              <span class="toggle-title">自动提炼长期记忆</span>
-              <span class="toggle-sub">续聊时带上最近 16 条消息。更早的未整理消息累计到 10 条时，自动调用所选模型整理，不删除原文。</span>
-            </span>
-            <span class="switch">
-              <input id="ai-auto-memory" name="autoMemory" type="checkbox" />
-              <span class="slider" aria-hidden="true"></span>
-            </span>
-          </label>
-          <div class="memory-stats" role="status" aria-live="polite">
-            <strong id="memory-thread">读取中…</strong>
-            <span id="memory-count"></span>
-            <span id="fact-count"></span>
-          </div>
-          <h3>近期对话摘要</h3>
-          <p id="memory-summary" aria-live="polite"></p>
-          <h3>长期记忆</h3>
-          <div id="fact-tabs" role="group" aria-label="记忆归属">
-            <button class="btn-ghost" id="doctor-tab" aria-pressed="false">博士通用资料</button>
-            <button class="btn-ghost" id="operator-tab" aria-pressed="true">干员专属记忆</button>
-          </div>
-          <ul id="memory-list" aria-label="长期记忆条目"></ul>
-          <template id="memory-item">
-            <li>
-              <span class="memory-source"></span>
-              <span class="memory-text"></span>
-              <button class="btn-ghost memory-delete" type="button" aria-label="删除记忆">
-                <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M2 4h12M6 4V2h4v2M4 4l.6 10h6.8L12 4M6.5 6v6M9.5 6v6"/>
-                </svg>
-              </button>
-            </li>
-          </template>
-          <form id="memory-form">
-            <input class="field-input" id="memory-input" name="fact" aria-label="新增长期记忆" maxlength="500" autocomplete="off" placeholder="例如，我最近在冲刺项目，晚上 11 点提醒我早点睡…" required />
-            <button class="btn-ghost" type="submit">添加记忆</button>
-          </form>
-          <div class="memory-actions">
-            <button type="button" class="btn-primary" id="memory-digest">立即整理记忆</button>
-            <button type="button" class="btn-ghost" id="memory-open-file" title="在资源管理器中定位单个本地对话记忆文件">打开记忆文件</button>
-            <button type="button" class="btn-ghost" id="memory-clear" title="保留摘要与长期记忆">清空聊天记录</button>
-            <button type="button" class="btn-ghost" id="memory-reset" title="清空当前会话和该模式下的长期记忆，保留其他会话">重置当前记忆</button>
-          </div>
-          <div class="muted" id="memory-file-hint">全部对话、摘要和长期记忆都保存在本地的 companion-memory.json 中。小窗仅显示最近 200 条消息。清空聊天会保留摘要与长期记忆，重置将清空当前会话和干员长期记忆，其他会话与博士资料保留。</div>
-          <div id="memory-toast" role="status" aria-live="polite"></div>
+          <details class="panel chat-drawer" id="panel-memory">
+            <summary id="memory-title">
+              <span class="panel-title">对话记录与长期记忆</span>
+              <span class="drawer-note" id="memory-note"></span>
+            </summary>
+            <div class="form-field">
+              <label for="ai-memory-scope">记忆作用域</label>
+              <select id="ai-memory-scope" name="memoryScope" class="field-input">
+                <option value="hybrid">独立关系，共享博士资料（推荐）</option>
+                <option value="per-operator">完全按干员独立</option>
+                <option value="global">全局连续对话（含旧版共享记录）</option>
+              </select>
+              <span class="toggle-sub">换装沿用同一干员的记忆。</span>
+            </div>
+            <label class="toggle-row section-gap-top">
+              <span class="toggle-copy">
+                <span class="toggle-title">自动提炼长期记忆</span>
+                <span class="toggle-sub">保留最近 16 条消息，更早的消息每满 10 条交由所选模型整理。</span>
+              </span>
+              <span class="switch">
+                <input id="ai-auto-memory" name="autoMemory" type="checkbox" />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+            <div class="memory-stats" role="status" aria-live="polite">
+              <strong id="memory-thread">读取中…</strong>
+              <span id="memory-count"></span>
+              <span id="fact-count"></span>
+            </div>
+            <h3>近期对话摘要</h3>
+            <p id="memory-summary" aria-live="polite"></p>
+            <h3>长期记忆</h3>
+            <div id="fact-tabs" role="group" aria-label="记忆归属">
+              <button class="btn-ghost" id="doctor-tab" aria-pressed="false">博士通用资料</button>
+              <button class="btn-ghost" id="operator-tab" aria-pressed="true">干员专属记忆</button>
+            </div>
+            <ul id="memory-list" aria-label="长期记忆条目"></ul>
+            <template id="memory-item">
+              <li>
+                <span class="memory-source"></span>
+                <span class="memory-text"></span>
+                <button class="btn-ghost memory-delete" type="button" aria-label="删除记忆">
+                  <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2 4h12M6 4V2h4v2M4 4l.6 10h6.8L12 4M6.5 6v6M9.5 6v6"/>
+                  </svg>
+                </button>
+              </li>
+            </template>
+            <form id="memory-form">
+              <input class="field-input" id="memory-input" name="fact" aria-label="新增长期记忆" maxlength="500" autocomplete="off" placeholder="例如，我最近在冲刺项目，晚上 11 点提醒我早点睡…" required />
+              <button class="btn-ghost" type="submit">添加记忆</button>
+            </form>
+            <div class="memory-actions">
+              <button type="button" class="btn-primary" id="memory-digest">立即整理记忆</button>
+              <button type="button" class="btn-ghost" id="memory-open-file" title="在资源管理器中定位单个本地对话记忆文件">打开记忆文件</button>
+              <button type="button" class="btn-ghost" id="memory-clear" title="保留摘要与长期记忆">清空聊天记录</button>
+              <button type="button" class="btn-ghost" id="memory-reset" title="清空当前会话和该模式下的长期记忆，保留其他会话">重置当前记忆</button>
+            </div>
+            <div class="muted" id="memory-file-hint">记录保存在本机。清空聊天会保留摘要与记忆，重置会清除当前会话和干员记忆。</div>
+            <div id="memory-toast" role="status" aria-live="polite"></div>
+          </details>
         </div>
       </section>
     </main>

@@ -16,6 +16,7 @@ class ConversationService {
     if (this.active) throw new Error('上一条回复仍在生成。');
     const cfg = this.config();
     const { operatorId, ai } = cfg;
+    if (ai.chatEnabled === false) throw new Error('AI 快捷对话已关闭。');
     if (!ai.enabled || !ai.apiBase?.trim() || !ai.apiKey?.trim()) throw new Error('请在设置的「番茄钟与对话」配置模型。');
     const entry = this.entry(operatorId);
     const base = resolveOperatorBaseId(operatorId, entry?.type);

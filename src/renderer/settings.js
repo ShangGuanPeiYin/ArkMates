@@ -72,11 +72,17 @@
   const btnPomoToggle = document.getElementById('btn-pomo-toggle');
   const pomoStatusText = document.getElementById('pomo-status-text');
   const cfgWaterEnabled = document.getElementById('cfg-water-enabled');
+  const waterInterval = document.getElementById('water-interval');
   const cfgWaterMin = document.getElementById('cfg-water-min');
 
   const aiBase = document.getElementById('ai-base');
   const aiShortcutEnabled = document.getElementById('ai-shortcut-enabled');
-  const aiShortcutHint = document.getElementById('ai-shortcut-hint');
+  const aiChatEnabled = document.getElementById('ai-chat-enabled');
+  const aiDoubleClick = document.getElementById('ai-dblclick-chat');
+  const chatBody = document.getElementById('ai-chat-body');
+  const chatOptions = document.getElementById('chat-options');
+  const personaPanel = document.getElementById('panel-persona');
+  const memoryPanel = document.getElementById('panel-memory');
   const aiKey = document.getElementById('ai-key');
   const aiModel = document.getElementById('ai-model');
   const aiPersona = document.getElementById('ai-persona');
@@ -900,6 +906,7 @@
 
     cfgPomoMin.value = cfg.reminders?.pomodoroMinutes || 25;
     cfgWaterEnabled.checked = Boolean(cfg.reminders?.waterEnabled);
+    waterInterval.classList.toggle('hidden', !cfgWaterEnabled.checked);
     cfgWaterMin.value = cfg.reminders?.waterMinutes || 45;
 
     syncPreferences(cfg.ai);
@@ -1203,14 +1210,27 @@
       else if (document.activeElement !== el) el.value = ai[key] ?? '';
     }
     for (const key of sensors) document.getElementById('ctx-' + key).checked = !!ai.context?.[key];
+    aiChatEnabled.checked = ai.chatEnabled !== false;
+    aiDoubleClick.checked = ai.doubleClickChat !== false;
     aiShortcutEnabled.checked = ai.shortcutEnabled !== false;
-    aiShortcutHint.hidden = !aiShortcutEnabled.checked;
+    chatBody.classList.toggle('hidden', !aiChatEnabled.checked);
+    chatOptions.classList.toggle('hidden', !aiChatEnabled.checked);
+    if (!aiChatEnabled.checked) {
+      personaPanel.open = memoryPanel.open = false;
+      pendingMemory = pendingLore = false;
+    }
     aiPersona.value = ai.persona || 'arknights';
     if (document.activeElement !== aiNickname) aiNickname.value = ai.userNickname || '博士';
     if (document.activeElement !== aiCompanionNote) aiCompanionNote.value = ai.companionNote || '';
     aiMemoryScope.value = ai.memoryScope || 'hybrid';
     loreEnabled.checked = ai.loreEnabled !== false;
     aiAutoMemory.checked = ai.autoMemory !== false;
+    const style = { concise: '简洁', natural: '自然', detailed: '详尽' }[ai.replyStyle];
+    const scope = { hybrid: '共享博士资料', 'per-operator': '干员独立', global: '全局共享' }[ai.memoryScope];
+    document.getElementById('persona-note').textContent =
+      [ai.persona === 'concise' ? '专业助手' : '干员口吻', style].join(' · ');
+    document.getElementById('memory-note').textContent =
+      [scope, aiAutoMemory.checked ? '自动提炼' : '手动整理'].join(' · ');
     syncConnection(ai);
   }
 
@@ -1242,6 +1262,8 @@
     const el = document.getElementById('ctx-' + key);
     savePreference(el, 'context', () => ({ [key]: el.checked }));
   }
+  savePreference(aiChatEnabled, 'chatEnabled', () => aiChatEnabled.checked);
+  savePreference(aiDoubleClick, 'doubleClickChat', () => aiDoubleClick.checked);
   savePreference(aiShortcutEnabled, 'shortcutEnabled', () => aiShortcutEnabled.checked);
   savePreference(aiPersona, 'persona', () => aiPersona.value);
   savePreference(aiNickname, 'userNickname', () => aiNickname.value.trim() || '博士');
@@ -1290,6 +1312,8 @@
   function showLore() {
     if (advanced.open) advanced.close();
     document.querySelector('.nav-btn[data-tab="assistant"]').click();
+    if (!aiChatEnabled.checked) return;
+    personaPanel.open = true;
     if (!currentLore) { pendingLore = true; return; }
     pendingLore = false;
     loreOpen.scrollIntoView({ block: 'center' });
@@ -1646,8 +1670,13 @@
       return;
     }
     document.querySelector('.nav-btn[data-tab="assistant"]').click();
+    if (!aiChatEnabled.checked) {
+      aiChatEnabled.focus();
+      return;
+    }
+    memoryPanel.open = true;
     document.getElementById('memory-title').focus({ preventScroll: true });
-    document.getElementById('panel-memory').scrollIntoView({ block: 'start' });
+    memoryPanel.scrollIntoView({ block: 'start' });
   }
 
   window.arkPet.onShowMemory(showMemory);

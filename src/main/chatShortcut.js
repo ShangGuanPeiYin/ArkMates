@@ -1,5 +1,9 @@
 const ACCELERATOR = 'Alt+Shift+Space';
 
+function chatShortcutEnabled(ai) {
+  return ai.chatEnabled !== false && ai.shortcutEnabled !== false;
+}
+
 function syncChatShortcut(globalShortcut, enabled, toggleChat) {
   if (!enabled) {
     globalShortcut.unregister(ACCELERATOR);
@@ -20,4 +24,4 @@ function chatMenuLabel(enabled) {
   return enabled ? `💬 打开快捷对话 (${ACCELERATOR})` : '💬 打开快捷对话';
 }
 
-module.exports = { syncChatShortcut, chatMenuLabel };
+module.exports = { chatShortcutEnabled, syncChatShortcut, chatMenuLabel };

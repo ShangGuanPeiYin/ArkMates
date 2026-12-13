@@ -513,6 +513,7 @@
   });
 
   stageWrap.addEventListener('dblclick', (e) => {
+    if (!config?.ai.chatEnabled || !config.ai.doubleClickChat) return;
     if (isPointOverPet(e.clientX, e.clientY)) {
       publishHitRegions();
       player.cancelClick();

@@ -117,7 +117,7 @@ function createChatWindow(BrowserWindow, { configStore, getAnchor, setPaused, re
     });
   }
   function open() {
-    if (quitting) return;
+    if (quitting || configStore.getAll().ai.chatEnabled === false) return;
     if (!alive()) build();
     else redock();
     win.show();
