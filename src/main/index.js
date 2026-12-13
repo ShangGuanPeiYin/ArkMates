@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { ConfigStore } = require('./configStore');
+const { createUpdateChecker, isWindowsInstall } = require('./updates');
 const { AudioCache, AUDIO_EXTENSIONS, audioRoot, cachePath, customAudioPath } = require('./audioCache');
 const { chatShortcutEnabled, syncChatShortcut, chatMenuLabel } = require('./chatShortcut');
 const {
@@ -46,6 +47,7 @@ let petWindow = null;
 let petMouse = null;
 let settingsWindow = null;
 let tray = null;
+let checkUpdates;
 let configStore = null;
 const { LoreStore } = require('./loreStore');
 let loreStore = null;
@@ -382,6 +384,10 @@ function buildContextMenu() {
     {
       label: '⚙️ 打开设置与切换干员',
       click: () => openSettingsWindow(),
+    },
+    {
+      label: '检查更新',
+      click: () => checkUpdates(true),
     },
     { type: 'separator' },
     {
@@ -1023,6 +1029,15 @@ app.whenReady().then(() => {
     fs.copyFileSync(legacyCfgPath, cfgPath);
   }
   configStore = new ConfigStore(cfgPath);
+  checkUpdates = createUpdateChecker({
+    current: app.getVersion(), configStore,
+    installed: isWindowsInstall(app.isPackaged, process.platform, process.execPath),
+    fetchRelease: (url, options) => net.fetch(url, options),
+    show: options => dialog.showMessageBox(options),
+    open: url => shell.openExternal(url),
+    getUpdater: () => require('electron-updater').autoUpdater,
+    status: text => tray?.setToolTip(text),
+  });
   const cfg = configStore.getAll();
 
   const effectiveRoot = resolveInitialAssetsRoot(cfg.arkPetsRoot);
@@ -1158,6 +1173,8 @@ app.whenReady().then(() => {
   }
 
   syncChatShortcut(globalShortcut, chatShortcutEnabled(cfg.ai), toggleChat);
+
+  if (!isSmokeTest) void checkUpdates(false);
 
   if (process.argv.includes('--smoke-test')) {
     const errors = [];

@@ -44,6 +44,7 @@ const DEFAULT_CONFIG = {
     speedMultiplier: 1.0,
   },
   openSettingsOnStart: true,
+  ignoredUpdateVersion: '',
   onboarding: {
     completed: false,
     version: 1,

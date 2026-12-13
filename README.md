@@ -2,16 +2,16 @@
   <img src="./assets/icon.png" alt="ArkMates" width="96" height="96" />
   <h1>ArkMates</h1>
   <p><strong>AI 任务完成时，让《明日方舟》干员提醒你。</strong></p>
-  <p>v1.4.6 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.5.0 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.6/ArkMates-Setup-1.4.6.exe">Windows 安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.6/ArkMates-1.4.6-win-x64.zip">Windows 便携版</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.6/ArkMates-1.4.6-linux-amd64.deb">Ubuntu DEB</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.6/ArkMates-1.4.6-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.6/ArkMates-1.4.6-mac-arm64.dmg">macOS arm64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.6/ArkMates-1.4.6-mac-arm64.zip">arm64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.6/ArkMates-1.4.6-mac-x64.dmg">macOS x64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.4.6/ArkMates-1.4.6-mac-x64.zip">x64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.0/ArkMates-Setup-1.5.0.exe">Windows 安装版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.0/ArkMates-1.5.0-win-x64.zip">Windows 便携版</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.0/ArkMates-1.5.0-linux-amd64.deb">Ubuntu DEB</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.0/ArkMates-1.5.0-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.0/ArkMates-1.5.0-mac-arm64.dmg">macOS arm64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.0/ArkMates-1.5.0-mac-arm64.zip">arm64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.0/ArkMates-1.5.0-mac-x64.dmg">macOS x64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.5.0/ArkMates-1.5.0-mac-x64.zip">x64 ZIP</a> ·
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
   </p>
 </div>
@@ -35,6 +35,11 @@
 4. **按需配置 AI 对话。** 工具监测、桌面巡逻、点击互动和番茄钟都不需要 API Key。如果想和干员聊天，需在「04 番茄钟与对话」点击「配置模型」，填写你自己的模型 API Key（或连接本地 Ollama）。
 
 关掉设置窗口后，桌宠会继续运行。双击系统托盘图标即可重新打开设置，右键干员或托盘图标可退出应用。
+
+**v1.5.0 更新**　每次启动时检查 GitHub 最新正式版。发现新版本才弹窗。选择「下次启动提醒」会保留提示，选择「忽略此版本」后，直到有更新的版本才会再次提醒。右键干员或托盘图标选择「检查更新」，随时可以查看已忽略的版本。
+
+- **Windows 安装版** 点「自动更新」即可下载本次更新的完整 Setup 安装包。可以在托盘图标上查看进度或在弹窗中取消。SHA-512 校验通过后桌宠会退出，安装并重新启动。请先保存正在编辑的内容。下载或校验失败时可改用发布页。
+- **Windows 便携版、Ubuntu、macOS 和源码启动** 选择「前往发布页」自行更新。v1.4.6 及更早的安装版需先手动升级一次。
 
 **v1.4.6 更新**　在线素材下载使用系统代理设置，内置下载源支持自动重试和换源。重新下载时会检查缓存，补下空文件、错误页和文件头无效的 PNG。批量下载显示成功、跳过、失败数量及首个错误原因。
 
@@ -185,13 +190,15 @@
 | 拖动干员 | 移动位置，可跨屏拖动。锁定桌面位置后不可拖动 |
 | 双击干员或按 `Alt + Shift + Space` | 打开或收起快捷对话，两个入口可独立关闭 |
 | 点击运行状态胶囊或完成气泡 | 切回对应的 AI 工具 |
-| 右键干员或托盘图标 | 打开菜单，可启动番茄钟、锁定位置、调整提示音或退出 |
+| 右键干员或托盘图标 | 打开菜单，可启动番茄钟、锁定位置、调整提示音、检查更新或退出 |
 | 双击托盘图标 | 打开 PRTS 设置终端 |
 | `Enter` / `Shift + Enter` | 发送消息 / 换行 |
 | 图钉 / 回到干员旁 | 切换窗口置顶 / 重新停靠 |
 | `Esc` | 收起聊天窗或退出桌面巡逻范围编辑 |
 
 ## 数据与隐私
+
+启动和手动检查更新时会请求 GitHub Releases 的公开版本信息。自动检查失败时静默跳过，手动检查会显示结果。选择自动更新后，electron-updater 会向 GitHub 请求版本清单和安装包，清单请求包含更新器在本机生成的随机标识。
 
 **API Key、聊天记录和记忆以明文保存在本机。** 不要把整个用户数据目录上传到公开仓库或附在问题反馈中。
 
@@ -236,6 +243,7 @@ ArkMates/
 ├── scripts/launcher.cs             # 本地 Electron 启动器源码
 ├── src/
 │   ├── main/
+│   │   ├── updates.js              # 启动检查、版本忽略与 Windows 安装版更新
 │   │   ├── index.js                # 应用入口、窗口与托盘、IPC、计时和素材协议
 │   │   ├── petWindow.js            # 透明跑道的首次显示与鼠标穿透
 │   │   ├── petMouse.js             # 系统指针轮询、交互区域命中与拖拽锁定
@@ -278,6 +286,7 @@ ArkMates/
 
 | 测试文件 | 覆盖范围 |
 | :--- | :--- |
+| [updates.test.js](./tests/updates.test.js) | 正式版比较、忽略与手动检查、安装版识别、取消下载、校验失败与发布页回退 |
 | [audioCache.test.js](./tests/audioCache.test.js) | 双源下载与去重、中日配回退、独立音量默认值与裁剪、换装继承、零音量跳过、工具覆盖、本地文件安全、连点取消和合成音降级 |
 | [assets.test.js](./tests/assets.test.js) | 请求注入、双向换源、超时与取消、自定义镜像、空索引保护、特殊字符与无后缀骨骼、目录越界、坏缓存修复、写入失败清理、批量失败统计与错误原因 |
 | [monitors.test.js](./tests/monitors.test.js) | 配置持久化、默认值合并及三种 AI 工具的状态识别 |

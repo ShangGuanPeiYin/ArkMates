@@ -31,7 +31,11 @@ jobs:
           $files = @(
             "ArkMates-Setup-$version.exe"
             "ArkMates-$version-win-x64.zip"
+            "latest.yml"
           )
+          if (!(Test-Path -LiteralPath "dist/win-unpacked/resources/app-update.yml")) {
+            throw "Missing Windows updater configuration"
+          }
           foreach ($file in $files) {
             $item = Get-Item -LiteralPath "dist/$file" -ErrorAction Stop
             if (!$item.Length) { throw "Empty package $file" }
@@ -134,6 +138,10 @@ jobs:
           fail_on_unmatched_files: true
           files: packages/*
           body: |
+            ## 检查更新
+
+            启动时自动检查正式版，也可右键干员或托盘图标选择「检查更新」。Windows 安装版可选择「自动更新」下载并重启安装。v1.4.6 及更早版本需先手动升级一次。
+
             ## 下载与安装
 
             - **Windows x64** 运行 Setup 安装程序，或完整解压便携 ZIP 后启动 `ArkMates.exe`。
