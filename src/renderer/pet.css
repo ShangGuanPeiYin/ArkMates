@@ -539,6 +539,134 @@ body {
   outline-offset: 1px;
 }
 
+/* The zero-height origin sits on the operator's foot line, outside the actor transform. */
+#track-guide {
+  position: absolute;
+  inset-inline: 0;
+  bottom: var(--foot);
+  height: 0;
+  z-index: 20;
+  pointer-events: none;
+  opacity: 1;
+  font: 600 12px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  --tool-width: 202px;
+}
+#track-guide[data-mode="off"] { opacity: 0; visibility: hidden; }
+#track-guide.fading[data-mode="off"] {
+  transition: opacity 180ms ease-out, visibility 180ms;
+}
+.guide-rail {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  border-top: 1px dashed rgb(0 152 220 / 42%);
+}
+#track-guide button {
+  color: inherit;
+  font: inherit;
+  border: 0;
+  background: transparent;
+  touch-action: none;
+}
+#track-guide button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+#track-guide [data-drag="pan"] {
+  position: absolute;
+  left: var(--start);
+  width: var(--span);
+  bottom: -4px;
+  height: 26px;
+  cursor: grab;
+}
+#track-guide [data-drag="pan"]::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 3px;
+  height: 3px;
+  background: var(--rhodes-cyan);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 70%), 0 1px 4px #17243144;
+}
+#track-guide [data-drag="pan"]:active { cursor: grabbing; }
+#track-guide [data-drag="pan"]:hover::before { height: 5px; }
+#track-guide :is([data-drag="left"], [data-drag="right"]) {
+  position: absolute;
+  left: var(--start);
+  bottom: -4px;
+  width: 64px;
+  height: 64px;
+  transform: translateX(-50%);
+  cursor: ew-resize;
+}
+#track-guide [data-drag="right"] { left: calc(var(--start) + var(--span)); }
+#track-guide :is([data-drag="left"], [data-drag="right"])::before {
+  content: "";
+  position: absolute;
+  bottom: 4px;
+  left: calc(50% - 1px);
+  height: 38px;
+  width: 2px;
+  background: var(--rhodes-cyan);
+  box-shadow: 0 0 0 1px #ffffffaa;
+}
+#track-guide :is([data-drag="left"], [data-drag="right"])::after {
+  content: "";
+  position: absolute;
+  bottom: 2px;
+  left: calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+  border: 2px solid white;
+  background: var(--rhodes-cyan);
+  box-shadow: 0 1px 4px #17243155;
+}
+#track-guide [data-drag] span {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: 2px 2px auto;
+  height: 24px;
+  background: var(--prts-carbon);
+  color: white;
+  border-radius: 4px;
+  box-shadow: 0 2px 6px #17243130;
+}
+#track-guide [data-drag]:hover span,
+#track-guide [data-drag]:active span { background: var(--rhodes-cyan-hover); }
+.guide-tools {
+  position: absolute;
+  bottom: 74px;
+  left: clamp(8px, calc(var(--start) + (var(--span) - var(--tool-width)) / 2), 100% - var(--tool-width) - 8px);
+  width: var(--tool-width);
+  max-width: calc(100% - 16px);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  background: var(--rhodes-hud);
+  border: 1px solid var(--rhodes-line-strong);
+  border-radius: 6px;
+  box-shadow: 0 2px 10px #17243130;
+  color: var(--prts-ink);
+  white-space: nowrap;
+}
+#guide-readout { flex: 1; text-align: center; line-height: 24px; }
+#track-guide .guide-tools button {
+  display: none;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 3px;
+  font-family: var(--font-sans);
+  background: var(--rhodes-inset);
+  cursor: ns-resize;
+}
+#track-guide[data-mode="edit"] { --tool-width: 294px; }
+#track-guide[data-mode="edit"] :is(button, .guide-tools) { pointer-events: auto; }
+#track-guide[data-mode="edit"] .guide-tools button { display: block; }
+#track-guide .guide-tools #guide-done { background: var(--prts-carbon); color: white; cursor: pointer; }
+#track-guide .guide-tools button:hover,
+#track-guide .guide-tools #guide-done:hover { background: #0076ab; color: white; }
+
 @media (prefers-reduced-motion: reduce) {
   #stage-wrap.pet-land,
   .pulse-dot,

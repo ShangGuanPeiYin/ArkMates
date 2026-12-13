@@ -4,11 +4,13 @@ contextBridge.exposeInMainWorld('arkPet', {
   getConfig: () => ipcRenderer.invoke('config:get'),
   updateConfig: (patch) => ipcRenderer.invoke('config:update', patch),
   onConfigChanged: (cb) => {
-    const handler = (_e, cfg) => cb(cfg);
+    const handler = (_e, cfg, refreshOperator) => cb(cfg, refreshOperator);
     ipcRenderer.on('config:changed', handler);
     return () => ipcRenderer.removeListener('config:changed', handler);
   },
 
+  searchGroups: (query, tagFilter) => ipcRenderer.invoke('catalog:search-groups', query, tagFilter),
+  getOperatorGroup: id => ipcRenderer.invoke('catalog:get-group', id),
   searchOperators: (query, tagFilter) => ipcRenderer.invoke('catalog:search', query, tagFilter),
   getOperatorAssets: (id) => ipcRenderer.invoke('catalog:get', id),
   getCatalogMeta: () => ipcRenderer.invoke('catalog:meta'),
@@ -23,7 +25,7 @@ contextBridge.exposeInMainWorld('arkPet', {
     return () => ipcRenderer.removeListener('catalog:download-progress', handler);
   },
 
-  setHitRegions: (regions) => ipcRenderer.send('pet:hit-regions', regions),
+  setHitRegions: (regions, handles) => ipcRenderer.send('pet:hit-regions', regions, handles),
   setFocusable: (focusable) => ipcRenderer.send('pet:set-focusable', focusable),
   moveWindowBy: (dx, dy) => ipcRenderer.send('pet:move-by', dx, dy),
   saveWindowPos: () => ipcRenderer.send('pet:save-pos'),
@@ -39,6 +41,14 @@ contextBridge.exposeInMainWorld('arkPet', {
     return () => ipcRenderer.removeListener('pet:actor-pos', handler);
   },
   setWalkPause: (reason, active) => ipcRenderer.send('pet:walk-pause', reason, active),
+  setGuide: mode => ipcRenderer.send('walk:set-guide', mode),
+  updateGuide: (action, commit = false) => ipcRenderer.send('walk:update-guide', action, commit),
+  guideDragging: active => ipcRenderer.send('walk:guide-dragging', active),
+  onGuideState: cb => {
+    const handler = (_e, state) => cb(state);
+    ipcRenderer.on('walk:guide-state', handler);
+    return () => ipcRenderer.removeListener('walk:guide-state', handler);
+  },
   useCurrentHeightAsGround: () => ipcRenderer.invoke('walk:use-current-height'),
   snapToWalkTrack: () => ipcRenderer.invoke('walk:snap-now'),
   onWalkState: (cb) => {

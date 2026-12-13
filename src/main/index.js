@@ -14,6 +14,7 @@ const { downloadCatalogIndex, downloadOperatorAssets, downloadOperatorBatch } = 
 const { WalkController, computeTrackBounds, computeGroundOffsetFromWindowY } = require('./walkController');
 const { MonitorManager } = require('./monitors/monitorManager');
 const { isToolFocused, focusToolWindow } = require('./windowHelper');
+const { createWalkGuide } = require('./walkGuide');
 const { createPetMouse } = require('./petMouse');
 const { createPetBandWindow, showPetWindow, setPetChatFocusable } = require('./petWindow');
 const { chatWithPet, consolidateMemory, testConnection } = require('./llmClient');
@@ -43,6 +44,7 @@ const consolidatingThreads = new Set();
 let catalog = null;
 let monitorManager = null;
 let walkController = null;
+let walkGuide = null;
 
 let pomodoroTimer = null;
 let pomodoroEndAt = 0;
@@ -260,7 +262,10 @@ function createPetWindow() {
   });
   petWindow.loadFile(path.join(__dirname, '..', 'renderer', 'pet.html'));
 
+  petWindow.webContents.on('render-process-gone', () => walkGuide?.stop());
+  petWindow.webContents.on('did-start-loading', () => walkGuide?.stop());
   petWindow.on('closed', () => {
+    walkGuide?.stop();
     petMouse = null;
     petWindow = null;
   });
@@ -290,9 +295,13 @@ function openSettingsWindow(showMemory = false) {
     },
   });
 
+  settingsWindow.webContents.on('did-finish-load', () => walkGuide?.publish());
+  settingsWindow.webContents.on('did-start-loading', () => walkGuide?.stop());
+  settingsWindow.webContents.on('render-process-gone', () => walkGuide?.stop());
   settingsWindow.loadFile(path.join(__dirname, '..', 'renderer', 'settings.html'), showMemory ? { hash: 'memory' } : {});
   settingsWindow.on('closed', () => {
     settingsWindow = null;
+    walkGuide?.stop();
   });
 }
 
@@ -373,7 +382,7 @@ function applyConfigPatch(patch) {
     tray.setContextMenu(buildContextMenu());
   }
   if (petWindow && !petWindow.isDestroyed()) {
-    petWindow.webContents.send('config:changed', next);
+    petWindow.webContents.send('config:changed', next, patch.operatorId !== undefined);
   }
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.webContents.send('config:changed', next);
@@ -564,7 +573,9 @@ function registerIpc() {
         mirror: cfg.assetSource?.mirror || 'jsdelivr',
         customBaseUrl: cfg.assetSource?.customBaseUrl || '',
       });
-      catalog.refreshEntryStatus(id);
+      if (catalog.getEntry(id) !== entry || !catalog.refreshEntryStatus(id)) {
+        return { ok: false, error: '素材目录已变更或文件不完整，请重新选择服装。' };
+      }
       return { ok: true, meta: catalog.getCatalogMeta() };
     } catch (err) {
       return { ok: false, error: String(err.message || err) };
@@ -603,7 +614,7 @@ function registerIpc() {
       });
       catalog.load();
       if (petWindow && !petWindow.isDestroyed()) {
-        petWindow.webContents.send('config:changed', configStore.getAll());
+        petWindow.webContents.send('config:changed', configStore.getAll(), true);
       }
       return { ok: true, result, meta: catalog.getCatalogMeta() };
     } catch (err) {
@@ -621,6 +632,8 @@ function registerIpc() {
     return { ok: false };
   });
 
+  ipcMain.handle('catalog:search-groups', (_e, query, tagFilter) => catalog.searchGroups(query, Infinity, tagFilter));
+  ipcMain.handle('catalog:get-group', (_e, id) => catalog.getOperatorGroup(id));
   ipcMain.handle('catalog:search', (_e, query, tagFilter) => catalog.search(query, 180, tagFilter));
   ipcMain.handle('catalog:get', (_e, id) => {
     const item = catalog.getOperatorAssets(id);
@@ -635,8 +648,8 @@ function registerIpc() {
     };
   });
 
-  ipcMain.on('pet:hit-regions', (event, regions) => {
-    if (event.sender === petWindow?.webContents) petMouse.update(regions);
+  ipcMain.on('pet:hit-regions', (event, regions, handles) => {
+    if (event.sender === petWindow?.webContents) petMouse.update(regions, handles);
   });
 
   ipcMain.on('pet:set-focusable', (_e, focusable) => {
@@ -670,6 +683,8 @@ function registerIpc() {
     if (event.sender !== petWindow?.webContents) return;
     petMouse.setDragging(false);
     dragPosition = null;
+    // A drag can move the band onto a monitor with a different height limit.
+    if (settingsWindow) walkGuide.publish();
     if (walkController) {
       walkController.releaseFromDrag(true);
       return;
@@ -680,6 +695,7 @@ function registerIpc() {
   ipcMain.on('pet:walk-pause', (event, reason, active) => {
     if (reason === 'drag') {
       if (event.sender !== petWindow?.webContents) return;
+      if (active) walkGuide?.stop();
       petMouse.setDragging(Boolean(active));
       dragPosition = null;
     }
@@ -688,11 +704,30 @@ function registerIpc() {
     }
   });
 
+  ipcMain.on('walk:set-guide', (event, mode) => {
+    if (event.sender === settingsWindow?.webContents && ['off', 'preview', 'edit'].includes(mode)) {
+      walkGuide.setMode(mode);
+    } else if (event.sender === petWindow?.webContents && mode === 'off') {
+      walkGuide.stop();
+    }
+  });
+
+  ipcMain.on('walk:update-guide', (event, action, commit) => {
+    const desktop = event.sender === petWindow?.webContents;
+    if (!desktop && event.sender !== settingsWindow?.webContents) return;
+    walkGuide.update(action, commit === true, desktop);
+  });
+
+  ipcMain.on('walk:guide-dragging', (event, active) => {
+    if (event.sender === petWindow?.webContents) walkGuide.dragging(active === true);
+  });
+
   ipcMain.handle('walk:use-current-height', () => {
     if (!petWindow || petWindow.isDestroyed()) return null;
     const workArea = getPetBandWorkArea();
     const groundOffsetPx = computeGroundOffsetFromWindowY(workArea, petBandY, PET_WIN_H);
-    return applyConfigPatch({ walk: { groundOffsetPx, snapToGround: true } });
+    walkGuide.update({ type: 'height', groundOffsetPx }, true, false);
+    return configStore.getAll();
   });
 
   ipcMain.handle('walk:snap-now', () => {
@@ -888,9 +923,24 @@ app.whenReady().then(() => {
     },
   });
   walkController.start();
+  walkGuide = createWalkGuide({
+    controller: walkController,
+    mouse: petMouse,
+    getArea: getPetBandWorkArea,
+    getWalk: () => configStore.getAll().walk,
+    persist: walk => applyConfigPatch({ walk }),
+    send: state => {
+      for (const win of [petWindow, settingsWindow]) {
+        if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) {
+          win.webContents.send('walk:guide-state', state);
+        }
+      }
+    },
+  });
 
   const handleDisplayChange = () => {
     if (!petWindow || petWindow.isDestroyed()) return;
+    walkGuide.stop();
     const nextWorkArea = screen.getDisplayNearestPoint({
       x: Math.round(petActorScreenX + PET_WIN_W / 2),
       y: Math.round(petBandY + PET_WIN_H / 2),
@@ -898,6 +948,7 @@ app.whenReady().then(() => {
     syncPetBandWindow(nextWorkArea, petBandY);
     if (walkController) {
       walkController.snapToTrack(false);
+      walkGuide.publish();
     }
   };
   screen.on('display-metrics-changed', handleDisplayChange);
@@ -952,6 +1003,8 @@ app.whenReady().then(() => {
     }, 300);
   }
 });
+
+app.on('before-quit', () => walkGuide?.stop());
 
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();

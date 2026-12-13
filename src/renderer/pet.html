@@ -8,6 +8,17 @@
 </head>
 <body>
   <div id="app">
+    <div id="track-guide" data-mode="off" aria-hidden="true">
+      <div class="guide-rail" aria-hidden="true"></div>
+      <button type="button" data-drag="pan" aria-label="平移巡逻区间"></button>
+      <button type="button" data-drag="left" aria-label="拖动左边界"><span></span></button>
+      <button type="button" data-drag="right" aria-label="拖动右边界"><span></span></button>
+      <div class="guide-tools">
+        <span id="guide-readout"></span>
+        <button type="button" data-drag="height">↕ 高度</button>
+        <button type="button" id="guide-done">完成</button>
+      </div>
+    </div>
     <div id="pet-actor">
       <div id="top-overlay">
       <div id="status-list" class="hidden" role="status" aria-live="polite" aria-label="正在运行的 AI 工具"></div>

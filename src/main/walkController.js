@@ -13,6 +13,7 @@ const DEFAULT_WALK_CONFIG = {
 const BASE_NATURAL_SPEED_AT_SCALE_1 = 84;
 const GRAVITY_PX_PER_SEC2 = 1900;
 const FALL_TICK_MS = 16;
+const MAX_GROUND_OFFSET_PX = 1200;
 const FOOT_PADDING_PX = 24;
 const EDGE_MARGIN_PX = 56;
 const MIN_RANGE_SPAN_RATIO = 0.12;
@@ -37,7 +38,7 @@ function normalizeWalkConfig(raw = {}) {
     enabled: merged.enabled !== false,
     walkWhileWorking: merged.walkWhileWorking !== false,
     snapToGround: merged.snapToGround !== false,
-    groundOffsetPx: clamp(Math.round(Number(merged.groundOffsetPx) || 0), 0, 1200),
+    groundOffsetPx: clamp(Math.round(Number(merged.groundOffsetPx) || 0), 0, MAX_GROUND_OFFSET_PX),
     minXRatio: Math.round(minXRatio * 100) / 100,
     maxXRatio: Math.round(maxXRatio * 100) / 100,
     speedMultiplier: clamp(Math.round((Number(merged.speedMultiplier) || 1) * 100) / 100, 0.4, 2.5),
@@ -56,14 +57,23 @@ function computeWalkKinematics(scale = 0.75, speedMultiplier = 1.0) {
   return { naturalSpeed, speedPxPerSec, animTimeScale };
 }
 
+function trackLimits(workArea, winH) {
+  const usableLeftX = EDGE_MARGIN_PX;
+  const usableRightX = Math.max(usableLeftX + 40, workArea.width - EDGE_MARGIN_PX);
+  const baseGroundWinY = workArea.y + workArea.height - (winH - FOOT_PADDING_PX);
+  const minWinY = workArea.y - Math.round(winH * 0.45);
+  const maxGroundOffsetPx = clamp(baseGroundWinY - minWinY, 0, MAX_GROUND_OFFSET_PX);
+  return { usableLeftX, usableRightX, baseGroundWinY, maxGroundOffsetPx };
+}
+
 /**
  * Compute valid window X range and taskbar-aligned ground Y inside workArea.
  */
 function computeTrackBounds(workArea, walkCfg, winW = 360, winH = 420) {
   const cfg = normalizeWalkConfig(walkCfg);
-  const usableLeft = workArea.x + EDGE_MARGIN_PX;
-  const usableRight = Math.max(usableLeft + 40, workArea.x + workArea.width - EDGE_MARGIN_PX);
-  const span = usableRight - usableLeft;
+  const { usableLeftX, usableRightX, baseGroundWinY, maxGroundOffsetPx } = trackLimits(workArea, winH);
+  const usableLeft = workArea.x + usableLeftX;
+  const span = usableRightX - usableLeftX;
 
   const minCenterX = usableLeft + span * cfg.minXRatio;
   const maxCenterX = usableLeft + span * cfg.maxXRatio;
@@ -71,10 +81,7 @@ function computeTrackBounds(workArea, walkCfg, winW = 360, winH = 420) {
   const minWinX = Math.round(minCenterX - winW / 2);
   const maxWinX = Math.round(maxCenterX - winW / 2);
 
-  // At groundOffsetPx = 0, operator's feet (winH - FOOT_PADDING_PX) rest right on taskbar top edge.
-  const baseGroundWinY = workArea.y + workArea.height - (winH - FOOT_PADDING_PX);
-  const minWinY = workArea.y - Math.round(winH * 0.45);
-  const groundWinY = Math.round(clamp(baseGroundWinY - cfg.groundOffsetPx, minWinY, baseGroundWinY));
+  const groundWinY = Math.round(baseGroundWinY - Math.min(cfg.groundOffsetPx, maxGroundOffsetPx));
 
   return {
     minWinX,
@@ -90,6 +97,56 @@ function computeTrackBounds(workArea, walkCfg, winW = 360, winH = 420) {
 function computeGroundOffsetFromWindowY(workArea, windowY, winH = 420) {
   const baseGroundWinY = workArea.y + workArea.height - (winH - FOOT_PADDING_PX);
   return clamp(Math.round(baseGroundWinY - windowY), 0, Math.max(0, workArea.height - 120));
+}
+
+function computeTrackGuideGeometry(workArea, walkCfg, winW = 360, winH = 420) {
+  const cfg = normalizeWalkConfig(walkCfg);
+  const bounds = computeTrackBounds(workArea, cfg, winW, winH);
+  const { usableLeftX, usableRightX, maxGroundOffsetPx } = trackLimits(workArea, winH);
+  const leftX = bounds.minWinX - workArea.x + winW / 2;
+  const rightX = bounds.maxWinX - workArea.x + winW / 2;
+  return {
+    usableLeftX, usableRightX,
+    leftX, rightX, baselineBottomPx: FOOT_PADDING_PX,
+    minPct: Math.round(cfg.minXRatio * 100),
+    maxPct: Math.round(cfg.maxXRatio * 100),
+    spanPx: Math.round(rightX - leftX),
+    groundOffsetPx: bounds.baseGroundWinY - bounds.groundWinY,
+    groundWinY: bounds.groundWinY,
+    maxGroundOffsetPx,
+  };
+}
+
+// Deltas are screen DIP from pointerdown, never relative to the moving band.
+function applyTrackGuideDrag(walkCfg, workArea, action) {
+  const walk = normalizeWalkConfig(walkCfg);
+  const g = computeTrackGuideGeometry(workArea, walk);
+  const delta = Number.isFinite(action.stepPct)
+    ? action.stepPct / 100
+    : (Number.isFinite(action.dx) ? action.dx : 0) / (g.usableRightX - g.usableLeftX);
+  const ratio = (start) => Number.isFinite(action.ratio) ? action.ratio : start + delta;
+  switch (action.type) {
+    case 'left':
+      walk.minXRatio = clamp(ratio(walk.minXRatio), 0, walk.maxXRatio - MIN_RANGE_SPAN_RATIO);
+      break;
+    case 'right':
+      walk.maxXRatio = clamp(ratio(walk.maxXRatio), walk.minXRatio + MIN_RANGE_SPAN_RATIO, 1);
+      break;
+    case 'pan': {
+      const shift = clamp(Math.round((ratio(walk.minXRatio) - walk.minXRatio) * 100) / 100, -walk.minXRatio, 1 - walk.maxXRatio);
+      walk.minXRatio += shift;
+      walk.maxXRatio += shift;
+      break;
+    }
+    case 'height': {
+      const dy = Number.isFinite(action.dy) ? action.dy : 0;
+      const offset = Number.isFinite(action.groundOffsetPx) ? action.groundOffsetPx : g.groundOffsetPx - dy;
+      walk.groundOffsetPx = clamp(Math.round(offset), 0, g.maxGroundOffsetPx);
+      walk.snapToGround = true;
+      break;
+    }
+  }
+  return normalizeWalkConfig(walk);
 }
 
 class WalkController {
@@ -340,6 +397,14 @@ class WalkController {
     this._startHorizontalReturn(track);
   }
 
+  // Align the band without snapping X or losing a pending horizontal return.
+  alignGuideHeight(y) {
+    this._syncPositionFromWindow();
+    if (!this.initialized || this.posY === y) return;
+    this.posY = y;
+    this.setWindowBounds(this.posX, y, this.winW, this.winH);
+  }
+
   snapToTrack(persist = false) {
     this._syncPositionFromWindow();
     if (!this.initialized) return;
@@ -512,6 +577,8 @@ module.exports = {
   normalizeWalkConfig,
   computeWalkKinematics,
   computeTrackBounds,
+  computeTrackGuideGeometry,
+  applyTrackGuideDrag,
   computeGroundOffsetFromWindowY,
   WalkController,
 };

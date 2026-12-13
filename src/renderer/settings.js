@@ -91,7 +91,7 @@
   // Live Spine preview PIXI app
   const previewApp = new PIXI.Application({
     width: 204,
-    height: 162,
+    height: 140,
     backgroundAlpha: 0,
     antialias: true,
     resolution: window.devicePixelRatio || 1,
@@ -100,6 +100,7 @@
   previewStage.appendChild(previewApp.view);
 
   let previewSpine = null;
+  let previewBounds = null;
   let previewAnimMap = { idle: null, move: null, interact: null };
   let loadedPreviewId = null;
 
@@ -108,10 +109,12 @@
 
   function flashSaved(msg = '已保存并实时同步') {
     saveStatus.textContent = msg;
+    saveStatus.title = msg;
     if (sidebarFooter) sidebarFooter.classList.add('is-saved');
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       saveStatus.textContent = '设置自动实时生效';
+      saveStatus.title = '';
       if (sidebarFooter) sidebarFooter.classList.remove('is-saved');
     }, 1800);
   }
@@ -147,12 +150,15 @@
 
   function applyPreviewStyle() {
     if (!previewSpine || !currentCfg) return;
-    const scaleFactor = Math.max(0.24, Math.min(0.62, (currentCfg.scale || 0.75) * 0.48));
+    const { width, height } = previewApp.screen;
+    const bounds = previewBounds;
+    const fit = Math.min((height - 16) / bounds.height, (width - 16) / bounds.width);
+    const scaleFactor = Math.min(fit, Math.max(0.24, (currentCfg.scale || 0.75) * 0.42));
     const dir = currentCfg.flipX ? -1 : 1;
     previewSpine.scale.set(scaleFactor * dir, scaleFactor);
     previewSpine.alpha = Math.max(0.35, Math.min(1, Number(currentCfg.opacity) || 1));
-    previewSpine.x = previewApp.screen.width / 2;
-    previewSpine.y = previewApp.screen.height - 14;
+    previewSpine.x = width / 2 - (bounds.x + bounds.width / 2) * scaleFactor * dir;
+    previewSpine.y = height - 8 - (bounds.y + bounds.height) * scaleFactor;
   }
 
   function playPreviewAnim(kind) {
@@ -170,40 +176,115 @@
     }
   }
 
-  async function loadPreviewOperator(operatorId, itemMeta = null) {
-    if (!operatorId || operatorId === loadedPreviewId) {
-      applyPreviewStyle();
-      return;
-    }
-    const assets = await window.arkPet.getOperatorAssets(operatorId);
-    if (!assets) return;
+  const picker = document.getElementById('skin-picker');
+  const skinList = document.getElementById('skin-list');
+  const skinPosition = document.getElementById('skin-position');
+  let previewGroup = null;
+  let previewVersion = 0;
+  let deploying = false;
 
-    loadedPreviewId = assets.id;
-    previewName.textContent = assets.name;
-    previewCode.textContent = assets.appellation || assets.id;
-    previewSkin.textContent = assets.skinGroupName || '默认服装';
-    if (itemMeta) {
-      const rm = getRarityMeta(itemMeta.sortTags, itemMeta.type);
-      previewRarity.textContent = rm.stars;
-      previewRarity.style.color = rm.color;
-    }
-
-    try {
-      const resource = await PIXI.Assets.load(assets.skelUrl);
-      if (!resource || !resource.spineData) return;
-
-      if (previewSpine) {
-        previewApp.stage.removeChild(previewSpine);
-        previewSpine.destroy({ children: true });
+  function renderSkins(group, id) {
+    previewGroup = group;
+    const skins = group?.skins || [];
+    picker.hidden = skins.length < 2;
+    const focused = skinList.contains(document.activeElement);
+    skinList.replaceChildren();
+    if (picker.hidden) return;
+    skinPosition.textContent = (skins.findIndex(s => s.id === id) + 1) + ' / ' + skins.length;
+    for (const skin of skins) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'skin-chip';
+      chip.setAttribute('aria-pressed', String(skin.id === id));
+      chip.title = skin.skinLabel + (skin.downloaded ? '' : '（点击下载并部署）');
+      const label = document.createElement('span');
+      label.textContent = skin.skinLabel;
+      chip.append(label);
+      if (!skin.downloaded) {
+        const badge = document.createElement('small');
+        badge.textContent = '云端';
+        chip.append(badge);
       }
-      previewSpine = new PIXI.spine.Spine(resource.spineData);
-      previewAnimMap = resolveAnimations(previewSpine);
-      applyPreviewStyle();
-      previewApp.stage.addChild(previewSpine);
-      playPreviewAnim('idle');
-    } catch {
-      // Keep UI usable even if a specific skin fails to parse.
+      chip.addEventListener('click', () => deploySkin(skin, chip));
+      skinList.append(chip);
     }
+    const selected = skinList.querySelector('[aria-pressed="true"]');
+    selected?.scrollIntoView({ block: 'nearest' });
+    if (focused) selected?.focus({ preventScroll: true });
+  }
+
+  for (const [id, delta] of [['skin-prev', -1], ['skin-next', 1]]) {
+    document.getElementById(id).addEventListener('click', () => {
+      if (deploying || !previewGroup) return;
+      const skin = skinSelection.adjacent(previewGroup.skins, loadedPreviewId, delta);
+      const chip = skinList.children[previewGroup.skins.indexOf(skin)];
+      chip.scrollIntoView({ block: 'nearest' });
+      deploySkin(skin, chip);
+    });
+  }
+
+  async function deploySkin(skin, button) {
+    if (deploying || skin.unavailable) return;
+    if (skin.downloaded && skin.id === currentCfg.operatorId && skin.id === loadedPreviewId && previewSpine) return;
+    deploying = true;
+    const status = button.querySelector('small, .op-cloud-tag, .op-deployed-tag, .op-skin');
+    const text = status?.textContent;
+    if (!skin.downloaded) flashSaved('正在下载 ' + skin.skinLabel + '…');
+    button.setAttribute('aria-busy', 'true');
+    if (!skin.downloaded && status) status.textContent = '下载中…';
+    try {
+      currentCfg = await skinSelection.deploy(skin, window.arkPet);
+      await Promise.all([
+        skin.downloaded ? loadPreviewOperator(skin.id) : refreshCatalogMeta(),
+        renderOperators(opSearch.value, true),
+      ]);
+      flashSaved('已部署 ' + previewName.textContent + ' · ' + skin.skinLabel);
+    } catch (err) {
+      flashSaved('切换失败：' + err.message);
+    } finally {
+      if (status) status.textContent = text;
+      button.removeAttribute('aria-busy');
+      deploying = false;
+    }
+  }
+
+  async function loadPreviewOperator(operatorId) {
+    const version = ++previewVersion;
+    const assets = await window.arkPet.getOperatorAssets(operatorId);
+    if (version !== previewVersion) return;
+    const group = await window.arkPet.getOperatorGroup(assets?.id || operatorId);
+    if (version !== previewVersion) return;
+    const id = assets?.id || operatorId;
+    const skin = group?.skins.find(s => s.id === id);
+    previewName.textContent = group?.name || '未部署干员';
+    previewCode.textContent = group?.appellation || (group ? id : '请选择干员');
+    previewSkin.textContent = skin?.skinLabel || '暂无素材';
+    previewSkin.title = previewSkin.textContent;
+    const rarity = getRarityMeta(group?.sortTags, group?.type);
+    previewRarity.textContent = group ? rarity.stars : '';
+    previewRarity.style.color = rarity.color;
+    renderSkins(group, id);
+    if (assets && previewSpine && loadedPreviewId === id) return;
+
+    const resource = assets ? await PIXI.Assets.load(assets.skelUrl).catch(() => null) : null;
+    if (version !== previewVersion) return;
+    if (previewSpine) {
+      previewApp.stage.removeChild(previewSpine);
+      previewSpine.destroy({ children: true });
+      previewSpine = null;
+    }
+    loadedPreviewId = id;
+    if (!assets) return;
+    if (!resource?.spineData) throw new Error('无法读取服装预览，请检查本地素材');
+    previewSpine = new PIXI.spine.Spine(resource.spineData);
+    previewAnimMap = resolveAnimations(previewSpine);
+    previewApp.stage.addChild(previewSpine);
+    // Measure one idle pose so animated attachments cannot make the preview jitter.
+    playPreviewAnim('idle');
+    previewSpine.update(0);
+    previewBounds = previewSpine.getLocalBounds().clone();
+    applyPreviewStyle();
+    playPreviewAnim([...previewAnimBtns].find(btn => btn.classList.contains('active'))?.dataset.anim || 'idle');
   }
 
   previewAnimBtns.forEach((btn) => {
@@ -220,6 +301,10 @@
 
   navBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
+      if (btn.dataset.tab !== 'behavior') {
+        finishTrack();
+        window.arkPet.setGuide('off');
+      }
       navBtns.forEach((b) => {
         b.classList.remove('active');
         b.setAttribute('aria-selected', 'false');
@@ -251,12 +336,15 @@
     assetRootPath.textContent = meta?.root || '未配置（点击在线同步或选择本地目录）';
     assetRootPath.title = meta?.root || '';
     if (hasIndex) {
-      opCountPill.textContent = `本地就绪 ${meta.downloadedCount} / 共 ${meta.totalCount} 个`;
+      opCountPill.textContent = `${meta.operatorCount} 位干员 · 本地 ${meta.downloadedCount}/${meta.totalCount} 个模型`;
+      opCountPill.title = `索引共 ${meta.indexedCount} 条，含 ${meta.indexedCount - meta.totalCount} 条暂无素材的记录`;
     } else {
+      opCountPill.title = '';
       opCountPill.textContent = '尚未加载素材目录';
     }
     btnDlStarter.disabled = !hasIndex || Boolean(meta?.isDownloading);
     btnDlAll.disabled = !hasIndex || Boolean(meta?.isDownloading);
+    await loadPreviewOperator(currentCfg.operatorId).catch(err => flashSaved(err.message));
     return meta;
   }
 
@@ -373,108 +461,173 @@
     }
   });
 
-  async function renderOperators(query = '') {
-    const items = await window.arkPet.searchOperators(query, activeTag);
-    opList.innerHTML = '';
+  let searchVersion = 0;
+  const pageSize = 90;
 
-    if (items.length === 0) {
-      const meta = await window.arkPet.getCatalogMeta();
-      opList.innerHTML = meta?.hasIndex
-        ? '<div class="empty-state">没有找到匹配的干员或皮肤，试试清空筛选条件</div>'
-        : '<div class="empty-state">尚未加载干员目录，请先点击上方「在线获取干员目录」或「选择已有本地文件夹」</div>';
+  function skinSummary(group) {
+    const count = group.skins.length;
+    if (count === 1) return group.skins[0].skinLabel;
+    if (group.downloadedCount && group.downloadedCount < count) {
+      return '本地 ' + group.downloadedCount + '/' + count + ' 套';
+    }
+    return count + ' 套服装';
+  }
+
+  async function renderOperators(query = '', preserve = false) {
+    const version = ++searchVersion;
+    const items = await window.arkPet.searchGroups(query, activeTag);
+    if (version !== searchVersion) return;
+    const selectedIndex = items.findIndex(group => group.skins.some(s => s.id === currentCfg?.operatorId && s.downloaded));
+    if (selectedIndex > 0) items.unshift(items.splice(selectedIndex, 1)[0]);
+    const focused = preserve && opList.contains(document.activeElement);
+    const initial = preserve ? Math.max(pageSize, opList.querySelectorAll('.op-card').length) : pageSize;
+    opList.replaceChildren();
+    if (!items.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-state';
+      empty.textContent = assetOnboarding.classList.contains('hidden')
+        ? '没有找到匹配的干员或服装，试试清空筛选条件'
+        : '请先获取干员目录或选择本地素材文件夹';
+      opList.append(empty);
       return;
     }
 
-    const fragment = document.createDocumentFragment();
-    for (const item of items) {
-      const rarity = getRarityMeta(item.sortTags, item.type);
-      const isSelected = currentCfg?.operatorId === item.id && item.downloaded;
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = `op-card ${isSelected ? 'selected' : ''}`;
-      card.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
-      card.style.setProperty('--rarity-color', rarity.color);
-
-      const nameRow = document.createElement('div');
-      nameRow.className = 'op-name-row';
-      const nameEl = document.createElement('span');
-      nameEl.className = 'op-name';
-      nameEl.textContent = item.name;
-      nameRow.appendChild(nameEl);
-
-      if (isSelected) {
-        const tag = document.createElement('span');
-        tag.className = 'op-deployed-tag';
-        tag.textContent = '已部署';
-        nameRow.appendChild(tag);
-      } else if (!item.downloaded) {
-        const cloudTag = document.createElement('span');
-        cloudTag.className = 'op-cloud-tag';
-        cloudTag.textContent = '云端';
-        nameRow.appendChild(cloudTag);
-      }
-
-      const subRow = document.createElement('div');
-      subRow.className = 'op-sub';
-      const skinEl = document.createElement('span');
-      skinEl.className = 'op-skin';
-      skinEl.textContent = item.skinGroupName || '默认服装';
-      const starEl = document.createElement('span');
-      starEl.className = 'op-stars';
-      starEl.style.color = rarity.color;
-      starEl.textContent = rarity.stars === 'ENEMY' ? '敌方' : rarity.stars;
-      subRow.appendChild(skinEl);
-      subRow.appendChild(starEl);
-
-      card.appendChild(nameRow);
-      card.appendChild(subRow);
-
-      card.addEventListener('click', async () => {
-        if (!item.downloaded) {
-          card.classList.add('is-downloading');
-          const cTag = card.querySelector('.op-cloud-tag');
-          if (cTag) cTag.textContent = '下载中…';
-          const dlRes = await window.arkPet.downloadOperator(item.id);
-          card.classList.remove('is-downloading');
-          if (!dlRes?.ok) {
-            if (cTag) cTag.textContent = '云端';
-            flashSaved(`下载失败：${dlRes?.error || '请切换下载源重试'}`);
-            return;
-          }
-          item.downloaded = true;
-          if (cTag) cTag.remove();
-          await refreshCatalogMeta();
+    // Keep the full result set reachable without mounting thousands of enemy cards.
+    let cursor = 0;
+    function appendPage(size) {
+      const fragment = document.createDocumentFragment();
+      for (const group of items.slice(cursor, cursor + size)) {
+        const rarity = getRarityMeta(group.sortTags, group.type);
+        const selected = group.skins.some(s => s.id === currentCfg?.operatorId && s.downloaded);
+        const skin = skinSelection.choose(group, currentCfg?.operatorId);
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.dataset.id = group.id;
+        card.className = selected ? 'op-card selected' : 'op-card';
+        card.setAttribute('aria-pressed', String(selected));
+        card.style.setProperty('--rarity-color', rarity.color);
+        card.disabled = skin.unavailable;
+        card.title = group.name + ' · ' + (group.type === 'Enemy' ? group.id : skin.skinLabel);
+        const row = document.createElement('div');
+        row.className = 'op-name-row';
+        const name = document.createElement('span');
+        name.className = 'op-name';
+        name.textContent = group.name;
+        row.append(name);
+        if (selected || !group.downloaded) {
+          const tag = document.createElement('span');
+          tag.className = selected ? 'op-deployed-tag' : 'op-cloud-tag';
+          tag.textContent = skin.unavailable ? '暂无素材' : selected ? '已部署' : '云端';
+          row.append(tag);
         }
-
-        currentCfg = await window.arkPet.updateConfig({ operatorId: item.id });
-        document.querySelectorAll('.op-card').forEach((c) => {
-          c.classList.remove('selected');
-          c.setAttribute('aria-pressed', 'false');
-          const oldTag = c.querySelector('.op-deployed-tag');
-          if (oldTag) oldTag.remove();
-        });
-        card.classList.add('selected');
-        card.setAttribute('aria-pressed', 'true');
-        const deployedTag = document.createElement('span');
-        deployedTag.className = 'op-deployed-tag';
-        deployedTag.textContent = '已部署';
-        nameRow.appendChild(deployedTag);
-        await loadPreviewOperator(item.id, item);
-        flashSaved(`已部署干员：${item.name}`);
-      });
-      fragment.appendChild(card);
-
-      if (isSelected) {
-        loadPreviewOperator(item.id, item);
+        const sub = document.createElement('div');
+        sub.className = 'op-sub';
+        const description = document.createElement('span');
+        description.className = 'op-skin';
+        description.textContent = skinSummary(group);
+        const stars = document.createElement('span');
+        stars.className = 'op-stars';
+        stars.style.color = rarity.color;
+        stars.textContent = group.type === 'Enemy' ? '敌方' : rarity.stars;
+        sub.append(description, stars);
+        card.append(row, sub);
+        card.addEventListener('click', () => deploySkin(skin, card));
+        fragment.append(card);
       }
+      cursor += size;
+      if (cursor < items.length) {
+        const more = document.createElement('button');
+        more.type = 'button';
+        more.className = 'btn-ghost op-more';
+        more.textContent = '加载更多（剩余 ' + (items.length - cursor) + '）';
+        more.addEventListener('click', () => {
+          const next = cursor;
+          more.remove();
+          appendPage(pageSize);
+          opList.children[next].focus();
+        });
+        fragment.append(more);
+      }
+      opList.append(fragment);
     }
-    opList.appendChild(fragment);
+    appendPage(initial);
+    opList.scrollTop = 0;
+    if (focused) opList.querySelector('.selected')?.focus({ preventScroll: true });
   }
 
   opSearch.addEventListener('input', () => {
     if (searchTimer) clearTimeout(searchTimer);
     searchTimer = setTimeout(() => renderOperators(opSearch.value), 160);
   });
+
+  const trackParts = walkTrackFill.querySelectorAll('[data-part]');
+  let trackDrag = null;
+
+  function syncTrackHandles(min, max) {
+    const span = Number(cfgWalkMaxX.min);
+    for (const part of trackParts) {
+      const type = part.dataset.part;
+      const value = type === 'right' ? max : min;
+      const low = type === 'right' ? min + span : 0;
+      const high = type === 'left' ? max - span : type === 'pan' ? 100 - (max - min) : 100;
+      part.setAttribute('aria-valuemin', String(low));
+      part.setAttribute('aria-valuemax', String(high));
+      part.setAttribute('aria-valuenow', String(value));
+      part.setAttribute('aria-valuetext', type === 'pan' ? min + '% 至 ' + max + '%' : value + '%');
+    }
+  }
+
+  walkTrackFill.addEventListener('keydown', event => {
+    const type = event.target.dataset.part;
+    if (!type || trackDrag || event.altKey || event.ctrlKey || event.metaKey) return;
+    const direction = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key];
+    if (!direction && !['Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const change = direction ? { stepPct: direction * (event.shiftKey ? 5 : 1) }
+      : { ratio: event.key === 'Home' ? 0 : 1 };
+    window.arkPet.updateGuide({ type, ...change }, true);
+    flashSaved();
+  });
+
+  walkTrackFill.addEventListener('pointerdown', event => {
+    const part = event.target.closest('[data-part]');
+    if (!part || trackDrag || event.button !== 0 || !event.isPrimary) return;
+    const width = walkHorizonLine.getBoundingClientRect().width;
+    if (!width) return;
+    event.preventDefault();
+    part.focus({ preventScroll: true });
+    part.setPointerCapture(event.pointerId);
+    trackDrag = {
+      part, id: event.pointerId, type: part.dataset.part, x: event.clientX,
+      width, start: Number(part.getAttribute('aria-valuenow')), last: 0,
+    };
+    window.arkPet.setGuide('preview');
+  });
+
+  function moveTrack(event) {
+    if (!trackDrag || event.pointerId !== trackDrag.id) return;
+    // Use the original rail width and grip offset even after reaching a clamp.
+    const delta = Math.round((event.clientX - trackDrag.x) * 100 / trackDrag.width);
+    if (delta === trackDrag.last) return;
+    trackDrag.last = delta;
+    window.arkPet.updateGuide({ type: trackDrag.type, ratio: (trackDrag.start + delta) / 100 });
+  }
+
+  function finishTrack(event) {
+    if (!trackDrag || (event && event.pointerId !== trackDrag.id)) return;
+    if (event?.type === 'pointerup') moveTrack(event);
+    const { part, id } = trackDrag;
+    trackDrag = null;
+    if (part.hasPointerCapture(id)) part.releasePointerCapture(id);
+    window.arkPet.updateGuide(null, true);
+    flashSaved();
+  }
+
+  window.addEventListener('pointermove', moveTrack, true);
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    window.addEventListener(type, finishTrack, true);
+  }
+  window.addEventListener('blur', () => finishTrack());
 
   function renderWalkVisuals(walk, scale = 0.75) {
     const minPct = Math.round((walk?.minXRatio ?? 0) * 100);
@@ -484,6 +637,7 @@
     const naturalPx = Math.round(84 * (Number(scale) || 0.75));
     const actualPx = Math.max(18, Math.round(naturalPx * mult));
 
+    syncTrackHandles(minPct, maxPct);
     cfgWalkMinX.value = minPct;
     valWalkMinX.textContent = `${minPct}%`;
     cfgWalkMaxX.value = maxPct;
@@ -491,14 +645,13 @@
     valWalkRange.textContent = `${minPct}% — ${maxPct}%`;
     walkTrackFill.style.left = `${minPct}%`;
     walkTrackFill.style.width = `${Math.max(0, maxPct - minPct)}%`;
-    if (walkHorizonLine) {
-      const heightPct = Math.min(82, Math.round((offsetPx / 600) * 82));
-      walkHorizonLine.style.bottom = `${heightPct}%`;
-    }
+    const level = Math.min(1, offsetPx / Math.max(1, Number(cfgWalkHeight.max)));
+    walkHorizonLine.style.bottom = `calc((100% - 36px) * ${level})`;
 
     walkPresetBtns.forEach((b) => {
       const match = Number(b.dataset.min) === minPct && Number(b.dataset.max) === maxPct;
       b.classList.toggle('active', match);
+      b.setAttribute('aria-pressed', String(match));
     });
 
     cfgWalkHeight.value = offsetPx;
@@ -573,13 +726,37 @@
     flashSaved();
   });
 
-  walkPresetBtns.forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const minXRatio = Number(btn.dataset.min) / 100;
-      const maxXRatio = Number(btn.dataset.max) / 100;
-      currentCfg = await window.arkPet.updateConfig({ walk: { minXRatio, maxXRatio } });
-      renderWalkVisuals(currentCfg.walk, currentCfg.scale);
-      flashSaved(`巡逻区间已设为 ${btn.textContent}`);
+  const guideButton = document.getElementById('btn-walk-guide');
+  let guideMode = 'off';
+  window.arkPet.onGuideState(({ mode, geometry, walk }) => {
+    const editing = mode === 'edit';
+    if (guideMode !== mode) {
+      guideButton.setAttribute('aria-pressed', String(editing));
+      guideButton.textContent = editing ? '完成桌面调整' : '在桌面调整范围';
+      guideMode = mode;
+    }
+    cfgWalkHeight.max = geometry.maxGroundOffsetPx;
+    renderWalkVisuals(walk, currentCfg?.scale);
+  });
+
+  guideButton.addEventListener('click', () => {
+    window.arkPet.setGuide(guideMode === 'edit' ? 'off' : 'edit');
+  });
+  window.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && (trackDrag || guideMode !== 'off')) {
+      finishTrack();
+      window.arkPet.setGuide('off');
+    }
+  });
+
+  walkPresetBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      window.arkPet.updateGuide({
+        type: 'preset',
+        minXRatio: Number(btn.dataset.min) / 100,
+        maxXRatio: Number(btn.dataset.max) / 100,
+      }, true);
+      flashSaved('巡逻区间已设为 ' + btn.textContent);
     });
   });
 
@@ -588,44 +765,19 @@
     flashSaved('已归位到水平线与巡逻区间');
   });
 
-  cfgWalkMinX.addEventListener('input', async () => {
-    let minPct = Number(cfgWalkMinX.value);
-    let maxPct = Number(cfgWalkMaxX.value);
-    if (maxPct - minPct < 12) {
-      maxPct = Math.min(100, minPct + 12);
-      minPct = Math.max(0, maxPct - 12);
-    }
-    currentCfg = await window.arkPet.updateConfig({
-      walk: { minXRatio: minPct / 100, maxXRatio: maxPct / 100 },
+  for (const [slider, type] of [[cfgWalkMinX, 'left'], [cfgWalkMaxX, 'right'], [cfgWalkHeight, 'height']]) {
+    slider.addEventListener('input', () => {
+      const value = Number(slider.value);
+      window.arkPet.updateGuide(type === 'height' ? { type, groundOffsetPx: value } : { type, ratio: value / 100 });
     });
-    renderWalkVisuals(currentCfg.walk, currentCfg.scale);
-    flashSaved();
-  });
-
-  cfgWalkMaxX.addEventListener('input', async () => {
-    let minPct = Number(cfgWalkMinX.value);
-    let maxPct = Number(cfgWalkMaxX.value);
-    if (maxPct - minPct < 12) {
-      minPct = Math.max(0, maxPct - 12);
-      maxPct = Math.min(100, minPct + 12);
-    }
-    currentCfg = await window.arkPet.updateConfig({
-      walk: { minXRatio: minPct / 100, maxXRatio: maxPct / 100 },
+    slider.addEventListener('change', () => {
+      window.arkPet.updateGuide(null, true);
+      flashSaved();
     });
-    renderWalkVisuals(currentCfg.walk, currentCfg.scale);
-    flashSaved();
-  });
+  }
 
-  cfgWalkHeight.addEventListener('input', async () => {
-    const groundOffsetPx = Number(cfgWalkHeight.value) || 0;
-    currentCfg = await window.arkPet.updateConfig({ walk: { groundOffsetPx, snapToGround: true } });
-    renderWalkVisuals(currentCfg.walk, currentCfg.scale);
-    flashSaved();
-  });
-
-  btnGroundTaskbar.addEventListener('click', async () => {
-    currentCfg = await window.arkPet.updateConfig({ walk: { groundOffsetPx: 0, snapToGround: true } });
-    renderWalkVisuals(currentCfg.walk, currentCfg.scale);
+  btnGroundTaskbar.addEventListener('click', () => {
+    window.arkPet.updateGuide({ type: 'height', groundOffsetPx: 0 }, true);
     flashSaved('已贴紧任务栏水平线');
   });
 
@@ -1135,7 +1287,6 @@
     if (location.hash === '#memory') showMemory();
     await refreshCatalogMeta();
     await renderOperators('');
-    await loadPreviewOperator(cfg.operatorId);
     updatePomoUI(await window.arkPet.getPomodoroState());
   })();
 })();

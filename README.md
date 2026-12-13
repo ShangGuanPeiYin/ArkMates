@@ -2,7 +2,7 @@
   <img src="./assets/icon.png" alt="ArkMates Logo" width="104" height="104" />
   <h1>ArkMates</h1>
   <p><strong>让《明日方舟》干员在桌面上帮你看着 AI 任务</strong></p>
-  <p>v1.2.5 · Windows x64 · Electron + PixiJS + Spine</p>
+  <p>v1.2.6 · Windows x64 · Electron + PixiJS + Spine</p>
   <p><a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">下载 Windows 版</a></p>
 </div>
 
@@ -12,14 +12,14 @@
 
 双击干员可以和你配置的模型聊天，也可以从对话窗启动番茄钟。干员平时沿任务栏散步，你可以把它拖到另一块屏幕，或只让它在桌面一角活动。**工具监测、巡逻和专注提醒都无需配置模型或 API Key。**
 
-## v1.2.5 更新亮点
+## v1.2.6 更新亮点
 
-- **桌宠点击与拖拽**。针对 Edge 等以提升权限或特殊方式启动的浏览器上方点击穿透问题，[主进程](./src/main/petMouse.js) 独立轮询系统指针位置，结合干员与浮层的实际区域判断命中。即使鼠标静止，干员走到指针下方时也能切换到可点击状态。
-- **04 番茄钟与对话**。模型接口配置移入独立弹窗，支持预设高亮、密钥显示切换和连接测试。干员人设与长期记忆策略分卡显示，修改后自动保存。
+- **桌面实时巡逻标尺**。在「02 行为与巡逻」调节左右边界、高度滑块或选择预设，干员脚下会出现 PRTS 青色标尺。预览时鼠标可穿透，停止操作约 1.6 秒后标尺自动淡出。点击「在桌面调整范围」，可直接拖动左右标桩、平移整段轨道或拉动高度手柄。设置页的双端滑轨会同步更新。
+- **右侧选干员，左侧换服装**。本次验证的素材库中，977 个干员模型合并为 441 张干员卡片。异格干员和各个敌方单位独立显示。左侧预览台可用箭头翻页或直接点选服装，同名款式会标明区别，例如阿米娅的「默认服装」和「默认服装 · 升变」。选择云端服装时只下载该套素材。
 
 ## 界面预览
 
-素材管理和工具监测截图保留了旧版侧栏。v1.2.5 中对应的入口是「01 干员与素材」和「03 AI 工具监测」。
+素材管理和工具监测截图保留了旧版侧栏。v1.2.6 中对应的入口是「01 干员与素材」和「03 AI 工具监测」。
 
 ### 桌面干员与 AI 多工具实时状态浮层
 
@@ -31,7 +31,7 @@
 
 ### PRTS 终端 — 干员部署与素材管理
 
-按中文名、英文代号或时装名搜索，也可以筛选已下载模型、干员、时装、星级和敌方单位。左侧预览台可切换待机、移动和互动动作。
+可按中文名、英文代号、服装名或模型 ID 搜索，按已下载、有时装、星级或单位类型筛选。搜索命中具体服装时，点击干员卡片即可直达该款。左侧预览台可切换待机、移动和互动动作。
 
 <div align="center">
   <img src="./assets/screenshots/settings-operators.png" alt="ArkMates PRTS 干员部署与素材管理界面" width="820" />
@@ -40,6 +40,8 @@
 ### PRTS 终端 — 行为与水平线巡逻
 
 在「行为与巡逻」里，轨迹图会随设置实时更新。默认水平线贴着任务栏上沿，可调节离任务栏的高度，选择全屏、左侧、中间或右侧，也可以按百分比设置左右边界。巡逻步速范围为自然步速的 `0.4×` 至 `2.5×`，Spine `Move` 动画会随步速调整。
+
+在设置页示意图上拖动两端调整边界，拖动青色轨道平移整个区间。聚焦手柄后用方向键微调 1%，按住 Shift 调整 5%。桌面编辑时干员会暂停行走，点击「完成」或按 Esc 即可退出。
 
 拖到巡逻区外松手时，干员会先回到水平线，再转身走回区内。想让它停在自己选的位置，可以关闭水平线吸附和自主行走，或在放好后锁定位置。
 
@@ -116,10 +118,10 @@ ArkMates 在本机只读检查会话和日志，按工具汇总运行状态。
 
 ### 方式一：直接下载安装包（推荐普通用户，无需安装 Node.js）
 
-前往 [GitHub Releases](https://github.com/ShangGuanPeiYin/ArkMates/releases/latest) 选择 Windows x64 构建。以 v1.2.5 为例：
+前往 [GitHub Releases](https://github.com/ShangGuanPeiYin/ArkMates/releases/latest) 选择 Windows x64 构建。以 v1.2.6 为例：
 
-- **安装版** `ArkMates-Setup-1.2.5.exe` 可选择安装目录，并创建桌面和开始菜单快捷方式。
-- **便携版** `ArkMates-1.2.5-win-x64.zip` 解压后直接运行 `ArkMates.exe`。
+- **安装版** `ArkMates-Setup-1.2.6.exe` 可选择安装目录，并创建桌面和开始菜单快捷方式。
+- **便携版** `ArkMates-1.2.6-win-x64.zip` 解压后直接运行 `ArkMates.exe`。
 
 ### 方式二：从源码运行（开发者）
 
@@ -176,6 +178,7 @@ ArkMates/
 │   │   ├── petWindow.js            # 透明跑道窗口的首次显示、鼠标穿透与对话焦点
 │   │   ├── petMouse.js             # 系统指针轮询、交互区域命中与拖拽锁定
 │   │   ├── walkController.js       # 水平线巡逻、重力落地、阻尼上浮与越界自主归位
+│   │   ├── walkGuide.js            # 桌面巡逻标尺、交互滑轨同步与拖拽保存
 │   │   ├── chatShortcut.js         # 全局对话热键注册、注销与菜单文案同步
 │   │   ├── assetCatalog.js         # 本地与云端索引、骨骼格式识别与贴图路径处理
 │   │   ├── assetDownloader.js      # 目录同步、按需下载与批量缓存
@@ -187,9 +190,12 @@ ArkMates/
 │   │   └── preload.js              # 主进程与渲染进程之间的接口
 │   └── renderer/
 │       ├── pet.*                   # Spine 画布、同层移动、状态胶囊、提醒与对话
-│       └── settings.*              # PRTS 设置终端、动作预览与巡逻示意图
+│       ├── skinSelection.js        # 服装选择优先级、翻页与按需下载部署
+│       └── settings.*              # PRTS 设置终端、服装预览与双端巡逻滑轨
 ├── tests/                          # Node.js 单元测试，覆盖范围见下节
 │   ├── petMouse.test.js            # 指针命中与穿透切换
+│   ├── walkGuide.test.js           # 标尺几何、编辑与拖拽联动
+│   ├── operatorGroups.test.js      # 干员分组、服装检索与切换
 │   └── llmConnection.test.js       # 模型接口连接测试
 ├── package.json                    # 依赖、运行脚本与 Windows 打包配置
 └── 启动方舟桌宠.vbs                 # 从源码静默启动
@@ -211,6 +217,8 @@ npm start   # 启动 ArkMates
 | [assets.test.js](./tests/assets.test.js) | 素材索引、特殊字符与无后缀骨骼、镜像选择、单个与批量下载、缓存跳过 |
 | [monitors.test.js](./tests/monitors.test.js) | 配置持久化、默认值合并及三种 AI 工具的状态识别 |
 | [walk.test.js](./tests/walk.test.js) | 步幅与动画同步、亚像素位置、巡逻边界、拖拽落地、阻尼回升、越界归位与中断 |
+| [walkGuide.test.js](./tests/walkGuide.test.js) | [巡逻标尺](./src/main/walkGuide.js) 的跨屏坐标、四种拖拽、键盘微调、穿透与退出清理 |
+| [operatorGroups.test.js](./tests/operatorGroups.test.js) | 干员聚合、异格与敌方区分、同名服装消歧、检索及[服装切换](./src/renderer/skinSelection.js)与下载失败保护 |
 | [memory.test.js](./tests/memory.test.js) | 配置迁移、持久化记忆与恢复、按干员隔离历史、摘要整理、DeepSeek 及兼容 LLM 客户端 |
 | [petWindow.test.js](./tests/petWindow.test.js) | 透明窗口生命周期、首次绘制、托盘与重复启动、对话焦点 |
 | [petMouse.test.js](./tests/petMouse.test.js) | [petMouse.js](./src/main/petMouse.js) 的跨屏坐标、缩放、静止指针命中、浮层间隙、拖拽锁定与释放 |

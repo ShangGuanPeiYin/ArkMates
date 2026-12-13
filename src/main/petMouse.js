@@ -12,12 +12,20 @@ function hitsRegion(point, bounds, zoom, regions) {
 function createPetMouse(win, screen) {
   let regions = [];
   let dragging = false;
+  let guideEnabled = false;
+  let guideDragging = false;
+  let guideRegions = [];
   let ignoring = true; // createPetBandWindow starts in passthrough mode.
 
   function refresh() {
     if (win.isDestroyed()) return;
-    const hit = dragging || (regions.length > 0 && win.isVisible() &&
-      hitsRegion(screen.getCursorScreenPoint(), win.getContentBounds(), win.webContents.getZoomFactor(), regions));
+    let hit = dragging || guideDragging;
+    if (!hit && (regions.length || guideRegions.length) && win.isVisible()) {
+      const point = screen.getCursorScreenPoint();
+      const bounds = win.getContentBounds();
+      const zoom = win.webContents.getZoomFactor();
+      hit = hitsRegion(point, bounds, zoom, regions) || hitsRegion(point, bounds, zoom, guideRegions);
+    }
     if (ignoring === !hit) return;
     win.setIgnoreMouseEvents(!hit);
     ignoring = !hit;
@@ -25,6 +33,8 @@ function createPetMouse(win, screen) {
 
   function reset() {
     regions = [];
+    guideRegions = [];
+    guideDragging = false;
     dragging = false;
     refresh();
   }
@@ -35,10 +45,22 @@ function createPetMouse(win, screen) {
   win.webContents.on('render-process-gone', reset);
 
   return {
-    update(next) {
-      if (!Array.isArray(next) || !next.every(r =>
-        Array.isArray(r) && r.length === 4 && r.every(Number.isFinite))) return;
+    setGuideEnabled(enabled) {
+      guideEnabled = enabled;
+      guideDragging = false;
+      guideRegions = [];
+      refresh();
+    },
+    setGuideDragging(active) {
+      guideDragging = guideEnabled && active;
+      refresh();
+    },
+    update(next, handles = []) {
+      const valid = list => Array.isArray(list) && list.every(r =>
+        Array.isArray(r) && r.length === 4 && r.every(Number.isFinite));
+      if (!valid(next) || !valid(handles)) return;
       regions = next;
+      guideRegions = guideEnabled ? handles : [];
       refresh();
     },
     setDragging(active) {

@@ -261,8 +261,12 @@
     updateOverlayEdgeClamp();
   });
 
-  async function loadOperator(operatorId) {
+  let loadVersion = 0;
+  async function loadOperator(operatorId, reload = false) {
+    const request = ++loadVersion;
     const assets = await window.arkPet.getOperatorAssets(operatorId);
+    if (request !== loadVersion) return;
+    if (assets && !reload && spineObj && window.__petLoadedOperator === assets.id) return;
     if (!assets) {
       showBubble('欢迎使用 ArkMates', '尚未配置干员素材库', '点击此气泡打开设置终端，可在线下载或选择已有目录', '__open_settings__', 0);
       return;
@@ -272,6 +276,7 @@
 
     try {
       const resource = await PIXI.Assets.load(assets.skelUrl);
+      if (request !== loadVersion) return;
       if (!resource || !resource.spineData) {
         throw new Error('SpineData empty');
       }
@@ -302,9 +307,11 @@
       } else if (isWorking && config?.walk?.walkWhileWorking === false) {
         playAnim('move', true, false, 1.0);
       }
+      if (currentAlertTool === '__open_settings__') hideBubble();
       window.__petLoadedOperator = assets.id;
       window.__petAnimations = Object.values(animMap);
     } catch (err) {
+      if (request !== loadVersion) return;
       window.__petLoadError = String(err.message || err);
       showBubble('模型加载失败', assets.name, String(err.message || err), null);
     }
@@ -451,6 +458,102 @@
     return r && x >= r[0] && y >= r[1] && x < r[2] && y < r[3];
   }
 
+  const guide = document.getElementById('track-guide');
+  const guideTools = guide.querySelector('.guide-tools');
+  const guideLeft = guide.querySelector('[data-drag="left"] span');
+  const guideRight = guide.querySelector('[data-drag="right"] span');
+  const readout = document.getElementById('guide-readout');
+  const guideTargets = [...guide.querySelectorAll(':scope > [data-drag]'), guideTools];
+  let guideDrag = null;
+  let dragFrame = null;
+  let guideHandles = [];
+
+  function measureGuide() {
+    if (guide.dataset.mode !== 'edit') return [];
+    return guideTargets.map(el => {
+      const { left, top, right, bottom } = el.getBoundingClientRect();
+      return [left, top, right, bottom];
+    });
+  }
+
+  function moveGuide(event) {
+    if (!guideDrag || event.pointerId !== guideDrag.id) return;
+    guideDrag.action.dx = event.screenX - guideDrag.x;
+    guideDrag.action.dy = event.screenY - guideDrag.y;
+    if (dragFrame !== null) return;
+    dragFrame = requestAnimationFrame(() => {
+      dragFrame = null;
+      window.arkPet.updateGuide(guideDrag.action);
+    });
+  }
+
+  function releaseGuide(event, commit = true) {
+    if (!guideDrag || (event && event.pointerId !== guideDrag.id)) return;
+    const { target, id, action } = guideDrag;
+    guideDrag = null;
+    if (dragFrame !== null) cancelAnimationFrame(dragFrame);
+    dragFrame = null;
+    if (target.hasPointerCapture(id)) target.releasePointerCapture(id);
+    if (commit) {
+      window.arkPet.updateGuide(action, true);
+      window.arkPet.guideDragging(false);
+    }
+  }
+
+  guide.addEventListener('pointerdown', event => {
+    const target = event.target.closest('[data-drag]');
+    if (!target || guide.dataset.mode !== 'edit' || guideDrag || !event.isPrimary || event.button !== 0) return;
+    event.preventDefault();
+    target.setPointerCapture(event.pointerId);
+    guideDrag = {
+      target, id: event.pointerId, x: event.screenX, y: event.screenY,
+      action: { type: target.dataset.drag, dx: 0, dy: 0 },
+    };
+    window.arkPet.guideDragging(true);
+  });
+  // A fast release can land on another element before pointer capture takes effect.
+  window.addEventListener('pointermove', moveGuide, true);
+  window.addEventListener('pointerup', event => {
+    moveGuide(event);
+    releaseGuide(event);
+  }, true);
+  for (const type of ['pointercancel', 'lostpointercapture']) {
+    window.addEventListener(type, event => releaseGuide(event), true);
+  }
+  window.addEventListener('blur', () => releaseGuide());
+  function finishGuide() {
+    releaseGuide();
+    window.arkPet.setGuide('off');
+  }
+  document.getElementById('guide-done').addEventListener('click', finishGuide);
+  window.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && guide.dataset.mode !== 'off') {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      finishGuide();
+    }
+  }, true);
+
+  window.arkPet.onGuideState(({ mode, geometry: g, fade }) => {
+    const editing = mode === 'edit';
+    if (!editing) releaseGuide(null, false);
+    guide.inert = !editing;
+    guide.setAttribute('aria-hidden', String(!editing));
+    guide.classList.toggle('fading', Boolean(fade));
+    guide.dataset.mode = mode;
+    if (mode !== 'off') {
+      guide.style.setProperty('--foot', g.baselineBottomPx + 'px');
+      guide.style.setProperty('--start', g.leftX + 'px');
+      guide.style.setProperty('--span', g.spanPx + 'px');
+      guideLeft.textContent = '◀ ' + g.minPct + '%';
+      guideRight.textContent = g.maxPct + '% ▶';
+      readout.textContent = g.minPct + '% — ' + g.maxPct + '% · ' +
+        (editing ? '' : '高度 ') + '+' + g.groundOffsetPx + ' px';
+    }
+    guideHandles = measureGuide();
+    publishHitRegions();
+  });
+
   let previousRegions = '';
   function publishHitRegions() {
     const pet = petRect();
@@ -460,10 +563,10 @@
       const r = el.getBoundingClientRect();
       if (r.width && r.height) regions.push([r.left, r.top, r.right, r.bottom]);
     }
-    const key = JSON.stringify(regions);
+    const key = JSON.stringify([regions, guideHandles]);
     if (key === previousRegions) return;
     previousRegions = key;
-    window.arkPet.setHitRegions(regions);
+    window.arkPet.setHitRegions(regions, guideHandles);
   }
 
   // Sample the displayed pose independently of mouse events and the glide loop.
@@ -491,6 +594,7 @@
   });
 
   stageWrap.addEventListener('mousedown', (e) => {
+    if (guide.dataset.mode === 'edit') return;
     if (e.button === 0 && isPointOverPet(e.clientX, e.clientY)) {
       stageWrap.classList.remove('pet-land');
       isDragging = true;
@@ -614,16 +718,18 @@
     if (event.animationName === 'petLandSquash') stageWrap.classList.remove('pet-land');
   });
 
-  window.arkPet.onConfigChanged(async (nextCfg) => {
-    const opChanged = !config || nextCfg.operatorId !== config.operatorId || nextCfg.arkPetsRoot !== config.arkPetsRoot;
+  window.arkPet.onConfigChanged(async (nextCfg, refreshOperator) => {
+    // Downloading the configured default may replace a fallback without changing operatorId.
+    const rootChanged = nextCfg.arkPetsRoot !== config?.arkPetsRoot;
+    const opChanged = nextCfg.operatorId !== config?.operatorId || refreshOperator;
     const scaleChanged = !config || nextCfg.scale !== config.scale;
     if (config && nextCfg.flipX !== config.flipX) {
       walkFacing = null;
     }
     config = nextCfg;
     if (!memory?.messages.length) renderChat();
-    if (opChanged) {
-      await loadOperator(config.operatorId);
+    if (opChanged || rootChanged) {
+      await loadOperator(config.operatorId, rootChanged);
     } else {
       applyVisualTransform(scaleChanged);
     }

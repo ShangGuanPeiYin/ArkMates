@@ -39,6 +39,15 @@
           <div class="preview-name" id="preview-name">阿米娅</div>
           <div class="preview-code" id="preview-code" translate="no">Amiya</div>
         </div>
+        <div id="skin-picker" hidden>
+          <div class="skin-head">
+            <strong>服装切换</strong>
+            <span id="skin-position" aria-live="polite"></span>
+            <button type="button" id="skin-prev" aria-label="上一套服装">‹</button>
+            <button type="button" id="skin-next" aria-label="下一套服装">›</button>
+          </div>
+          <div id="skin-list" role="group" aria-label="可选服装"></div>
+        </div>
         <div class="preview-actions" role="group" aria-label="干员动作预览">
           <button type="button" class="chip-btn active" data-anim="idle" aria-pressed="true">待机</button>
           <button type="button" class="chip-btn" data-anim="move" aria-pressed="false">移动</button>
@@ -79,7 +88,7 @@
           <div class="page-head-text">
             <div class="section-code" translate="no">// 01 OPERATOR DEPLOYMENT</div>
             <h1>干员部署与桌面外观</h1>
-            <p class="page-desc">直连本地 ArkPets 素材库，选择任意干员卡片即可在桌面与左侧预览台同步切换</p>
+            <p class="page-desc">右侧选择干员，左侧切换服装。云端素材按需下载。</p>
           </div>
           <div class="stat-pill" id="op-count-pill">已加载本地模型</div>
         </header>
@@ -136,7 +145,7 @@
                 <circle cx="7" cy="7" r="4.8" />
                 <path d="M10.7 10.7L14 14" />
               </svg>
-              <input id="op-search" name="operatorSearch" class="search-input" type="search" autocomplete="off" spellcheck="false" placeholder="搜索干员中文名、英文代号或时装名（如：阿米娅、凯尔希、能天使）…" />
+              <input id="op-search" name="operatorSearch" class="search-input" type="search" autocomplete="off" spellcheck="false" placeholder="搜索干员名、英文代号、服装或模型 ID…" />
             </div>
           </div>
 
@@ -144,7 +153,7 @@
             <button type="button" class="filter-pill active" data-tag="ALL" aria-pressed="true">全部</button>
             <button type="button" class="filter-pill" data-tag="Downloaded" aria-pressed="false">已下载</button>
             <button type="button" class="filter-pill" data-tag="Operator" aria-pressed="false">干员</button>
-            <button type="button" class="filter-pill" data-tag="Skinned" aria-pressed="false">时装皮肤</button>
+            <button type="button" class="filter-pill" data-tag="Skinned" aria-pressed="false">有时装</button>
             <button type="button" class="filter-pill" data-tag="Rarity_6" aria-pressed="false">六星</button>
             <button type="button" class="filter-pill" data-tag="Rarity_5" aria-pressed="false">五星</button>
             <button type="button" class="filter-pill" data-tag="Enemy" aria-pressed="false">敌方单位</button>
@@ -204,9 +213,12 @@
           <div class="page-head-text">
             <div class="section-code" translate="no">// 02 PATROL &amp; LOCOMOTION</div>
             <h1>行为与水平线巡逻</h1>
-            <p class="page-desc">自定义干员行走的水平线高度、左右巡逻范围与步速（默认紧贴任务栏并自动匹配干员步幅）</p>
+            <p class="page-desc">调整巡逻范围和高度时，桌面会同步显示标尺。按 Esc 结束调整。</p>
           </div>
-          <button type="button" id="btn-walk-snap" class="btn-ghost">立即归位到轨道</button>
+          <div class="walk-actions">
+            <button type="button" id="btn-walk-guide" class="btn-primary" aria-pressed="false">在桌面调整范围</button>
+            <button type="button" id="btn-walk-snap" class="btn-ghost">立即归位到轨道</button>
+          </div>
         </header>
 
         <div class="panel">
@@ -215,19 +227,22 @@
             <span class="value-chip" id="val-walk-range">0% — 100%</span>
           </div>
 
-          <div class="walk-screen-stage" aria-hidden="true">
+          <div class="walk-screen-stage" role="group" aria-label="巡逻区间" aria-describedby="walk-track-hint">
             <div class="walk-screen-area">
               <div id="walk-horizon-line" class="walk-horizon-line">
                 <div id="walk-track-fill" class="walk-track-fill">
-                  <span class="walk-op-marker"></span>
+                  <span class="walk-handle" data-part="left" role="slider" tabindex="0" aria-label="巡逻左边界" aria-valuemin="0" aria-valuemax="88" aria-valuenow="0"></span>
+                  <span class="walk-pan" data-part="pan" role="slider" tabindex="0" aria-label="平移巡逻区间" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></span>
+                  <span class="walk-handle" data-part="right" role="slider" tabindex="0" aria-label="巡逻右边界" aria-valuemin="12" aria-valuemax="100" aria-valuenow="100"></span>
                 </div>
               </div>
             </div>
-            <div class="walk-taskbar-bar">
+            <div class="walk-taskbar-bar" aria-hidden="true">
               <span translate="no">WINDOWS TASKBAR // 0 px BASELINE</span>
             </div>
           </div>
 
+          <p id="walk-track-hint" class="walk-track-hint">拖动两端调整边界，拖动青色轨道平移区间。方向键微调 1%，按住 Shift 调整 5%。</p>
           <div class="walk-preset-row" role="group" aria-label="快捷巡逻区间预设">
             <span class="muted">快捷区域：</span>
             <button type="button" class="chip-btn walk-preset-btn" data-min="0" data-max="100">全屏巡逻</button>
@@ -256,7 +271,7 @@
           <div class="sliders-grid">
             <div class="slider-box">
               <div class="slider-head">
-                <label for="cfg-walk-height">水平线高度（距任务栏）</label>
+                <label for="cfg-walk-height">水平线高度</label>
                 <span class="value-chip" id="val-walk-height">紧贴任务栏 (0 px)</span>
               </div>
               <input id="cfg-walk-height" name="walkGroundOffset" class="range-input" type="range" min="0" max="600" value="0" />
@@ -267,7 +282,7 @@
             </div>
             <div class="slider-box">
               <div class="slider-head">
-                <label for="cfg-walk-speed">行走步速（动作同步）</label>
+                <label for="cfg-walk-speed">行走步速</label>
                 <span class="value-chip" id="val-walk-speed">1.0× 推荐 (63 px/s)</span>
               </div>
               <input id="cfg-walk-speed" name="walkSpeedMultiplier" class="range-input" type="range" min="40" max="250" step="5" value="100" />
@@ -625,6 +640,7 @@
 
   <script src="../../node_modules/pixi.js/dist/pixi.min.js"></script>
   <script src="../../node_modules/pixi-spine/dist/pixi-spine.js"></script>
+  <script src="./skinSelection.js"></script>
   <script src="./settings.js"></script>
 </body>
 </html>

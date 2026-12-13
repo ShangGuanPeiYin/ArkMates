@@ -24,6 +24,7 @@ class AssetCatalog {
     this.versionDesc = '';
     this.items = [];
     this.byId = new Map();
+    this.groupById = new Map();
     this.load();
   }
 
@@ -48,6 +49,8 @@ class AssetCatalog {
   load() {
     this.items = [];
     this.byId.clear();
+    this.groupById.clear();
+    this.groups = [];
     this.hasIndex = false;
     this.versionDesc = '';
 
@@ -83,6 +86,7 @@ class AssetCatalog {
       return dirCache.get(subDir);
     };
 
+    const groupItems = [];
     const data = raw.data || {};
     for (const [id, entry] of Object.entries(data)) {
       const type = entry.type || 'Operator';
@@ -107,13 +111,9 @@ class AssetCatalog {
         skelFiles[0];
       const pngFile = pngFiles[0];
 
-      if (!atlasFile || !skelFile || !pngFile) continue;
-
-      const allFiles = Array.from(new Set([...atlasFiles, ...skelFiles, ...pngFiles]));
-      const skelPath = path.join(modelDir, skelFile);
-      const atlasPath = path.join(modelDir, atlasFile);
-      const pngPath = path.join(modelDir, pngFile);
-      const downloaded = getDirSet(subDir).has(id) && this._checkEntryDownloaded(modelDir, allFiles);
+      // Some enemies are catalog-only. Never feed incomplete records to the downloader.
+      const unavailable = !atlasFile || !skelFile || !pngFile;
+      if (unavailable && type !== 'Enemy') continue;
 
       const item = {
         id,
@@ -122,21 +122,103 @@ class AssetCatalog {
         subDir,
         name: entry.name || id,
         appellation: entry.appellation || '',
+        skinGroupId: entry.skinGroupId || '',
+        isDefault: entry.skinGroupId === 'DEFAULT' || entry.style === 'BuildingDefault' ||
+          !(Array.isArray(entry.sortTags) && entry.sortTags.includes('Skinned')),
         skinGroupName: entry.skinGroupName || '默认服装',
         sortTags: Array.isArray(entry.sortTags) ? entry.sortTags : [],
-        modelDir,
-        skelFile,
-        atlasFile,
-        pngFile,
-        allFiles,
-        skelPath,
-        atlasPath,
-        pngPath,
-        downloaded,
+        unavailable,
+        downloaded: false,
       };
+      groupItems.push(item);
+      if (unavailable) continue;
+      const allFiles = Array.from(new Set([...atlasFiles, ...skelFiles, ...pngFiles]));
+      Object.assign(item, {
+        modelDir, skelFile, atlasFile, pngFile, allFiles,
+        skelPath: path.join(modelDir, skelFile),
+        atlasPath: path.join(modelDir, atlasFile),
+        pngPath: path.join(modelDir, pngFile),
+        downloaded: getDirSet(subDir).has(id) && this._checkEntryDownloaded(modelDir, allFiles),
+      });
       this.items.push(item);
       this.byId.set(id, item);
     }
+    this._indexGroups(groupItems);
+  }
+
+  _indexGroups(groupItems) {
+    const groups = new Map();
+    for (const item of groupItems) {
+      const key = item.type === 'Operator' ? 'op:' + item.name : 'enemy:' + item.id;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(item);
+    }
+    for (const skins of groups.values()) {
+      // Stable partition: keep catalog order within both default and costume sets.
+      skins.sort((a, b) => Number(b.skinGroupId === 'DEFAULT') - Number(a.skinGroupId === 'DEFAULT')
+        || Number(b.isDefault) - Number(a.isDefault));
+      const first = skins[0];
+      const labels = new Set();
+      const group = {
+        id: first.id, name: first.name, type: first.type, appellation: first.appellation,
+        sortTags: [...new Set(skins.flatMap(s => s.sortTags))], skins,
+      };
+      for (const skin of skins) {
+        let label = skin.skinGroupName;
+        if (labels.has(label)) {
+          const suffix = skin.skinGroupId === 'ILLUST_2' ? '升变' : skin.skinGroupId || skin.id;
+          label += ' · ' + suffix;
+          if (labels.has(label)) label += ' · ' + skin.id;
+        }
+        skin.skinLabel = label;
+        labels.add(label);
+        this.groupById.set(skin.id, group);
+      }
+      this.groups.push(group);
+    }
+  }
+
+  _groupView(group, matchedSkinId) {
+    const { skins, ...info } = group;
+    const downloadedCount = skins.filter(s => s.downloaded).length;
+    return {
+      ...info, downloadedCount, downloaded: downloadedCount > 0, matchedSkinId,
+      skins: skins.map(({ id, skinLabel, skinGroupName, isDefault, downloaded, unavailable }) =>
+        ({ id, skinLabel, skinGroupName, isDefault, downloaded, unavailable })),
+    };
+  }
+
+  getOperatorGroup(id) {
+    const group = this.groupById.get(id);
+    return group ? this._groupView(group) : null;
+  }
+
+  searchGroups(query = '', limit = Infinity, tagFilter = 'ALL') {
+    const q = String(query || '').trim().toLowerCase();
+    const matches = value => value.toLowerCase().includes(q);
+    const results = [];
+    for (const group of this.groups) {
+      const { skins, type, sortTags } = group;
+      if (tagFilter === 'Downloaded') {
+        if (!skins.some(s => s.downloaded)) continue;
+      } else if (tagFilter === 'Skinned') {
+        if (type !== 'Operator' || (skins.length < 2 && !sortTags.includes('Skinned'))) continue;
+      } else if (tagFilter && tagFilter !== 'ALL' && tagFilter !== type && !sortTags.includes(tagFilter)) {
+        continue;
+      }
+
+      let matchedSkinId;
+      if (q && !matches(group.name) && !skins.some(s => matches(s.appellation))) {
+        const hit = skins.find(s => s.id.toLowerCase() === q)
+          || skins.find(s => s.skinLabel.toLowerCase() === q)
+          || skins.find(s => matches(s.skinGroupName) || matches(s.skinLabel) || matches(s.id));
+        if (!hit) continue;
+        matchedSkinId = hit.id;
+      }
+      results.push(this._groupView(group, matchedSkinId));
+    }
+    if (!q) results.sort((a, b) => Number(b.downloaded) - Number(a.downloaded));
+    return results.slice(0, limit);
   }
 
   refreshEntryStatus(id) {
@@ -155,6 +237,8 @@ class AssetCatalog {
       root: this.arkPetsRoot,
       hasIndex: this.hasIndex,
       totalCount: this.items.length,
+      indexedCount: this.groupById.size,
+      operatorCount: this.groups.filter(g => g.type === 'Operator').length,
       downloadedCount,
       versionDesc: this.versionDesc,
     };
