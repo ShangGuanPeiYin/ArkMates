@@ -542,8 +542,7 @@
     cfgWaterEnabled.checked = Boolean(cfg.reminders?.waterEnabled);
     cfgWaterMin.value = cfg.reminders?.waterMinutes || 45;
 
-    aiShortcutEnabled.checked = cfg.ai?.shortcutEnabled !== false;
-    aiShortcutHint.hidden = !aiShortcutEnabled.checked;
+    syncPreferences(cfg.ai);
 
     const mirror = cfg.assetSource?.mirror || 'jsdelivr';
     cfgMirror.value = mirror;
@@ -758,47 +757,237 @@
     updatePomoUI(next);
   });
 
-  document.querySelectorAll('.preset-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      aiBase.value = btn.dataset.base;
-      aiModel.value = btn.dataset.model;
-    });
-  });
+  const dialog = document.getElementById('ai-dialog');
+  const aiForm = document.getElementById('ai-form');
+  const openModel = document.getElementById('ai-open');
+  const reveal = document.getElementById('ai-reveal');
+  const presets = aiForm.querySelectorAll('.preset-btn');
+  const summary = document.getElementById('ai-summary');
+  const detail = document.getElementById('ai-detail');
+  const dirty = document.getElementById('ai-dirty');
+  const testSaved = document.getElementById('ai-test-saved');
+  const testDraft = document.getElementById('ai-test-draft');
+  const savedFeedback = document.getElementById('ai-saved-feedback');
+  const draftFeedback = document.getElementById('ai-feedback');
+  let savedConnection = {};
+  let keyOrigin = '';
+  let pendingMemory = false;
 
-  // 仅在初始化和手动保存后回填，避免实时开关的配置广播覆盖未保存的输入。
-  function syncAiDraft(ai) {
-    aiBase.value = ai.apiBase || '';
-    aiKey.value = ai.apiKey || '';
-    aiModel.value = ai.model || '';
-    aiPersona.value = ai.persona === 'concise' ? 'concise' : 'arknights';
-    aiNickname.value = ai.userNickname || '博士';
-    aiCompanionNote.value = ai.companionNote || '';
-    aiMemoryScope.value = ai.memoryScope || 'global';
-    aiAutoMemory.checked = ai.autoMemory !== false;
+  function credentials({ apiBase = '', apiKey = '', model = '' }) {
+    return { apiBase: apiBase.trim(), apiKey: apiKey.trim(), model: model.trim() };
   }
 
-  aiShortcutEnabled.addEventListener('change', async () => {
-    await window.arkPet.updateConfig({ ai: { shortcutEnabled: aiShortcutEnabled.checked } });
-    flashSaved('已保存');
+  function readDraft() {
+    return credentials({ apiBase: aiBase.value, apiKey: aiKey.value, model: aiModel.value });
+  }
+
+  function sameConnection(a, b) {
+    return a.apiBase === b.apiBase && a.apiKey === b.apiKey && a.model === b.model;
+  }
+
+  function endpoint(base) {
+    if (!URL.canParse(base)) return null;
+    const url = new URL(base);
+    return ['https:', 'http:'].includes(url.protocol) ? url : null;
+  }
+
+  function providerName(base) {
+    const url = endpoint(base);
+    if (!url) return '自定义接口';
+    return ({
+      'api.deepseek.com': 'DeepSeek',
+      'generativelanguage.googleapis.com': 'Gemini',
+      'dashscope.aliyuncs.com': '通义千问',
+      'api.openai.com': 'OpenAI',
+      '127.0.0.1:11434': '本地 Ollama',
+      'localhost:11434': '本地 Ollama',
+    })[url.host] || url.host;
+  }
+
+  function feedback(el, text = '', state = '') {
+    el.textContent = text;
+    el.dataset.state = state;
+  }
+
+  function syncConnection(ai) {
+    const next = credentials(ai);
+    if (sameConnection(next, savedConnection)) return;
+    savedConnection = next;
+    openModel.disabled = false;
+    testSaved.disabled = false;
+    const { apiBase, apiKey, model } = next;
+    const ready = Boolean(apiBase && apiKey);
+    summary.classList.toggle('configured', ready);
+    summary.textContent = ready ? [providerName(apiBase), model].filter(Boolean).join(' · ') : '尚未配置对话模型';
+    detail.textContent = ready ? 'API Key 已配置' : '点击配置后即可与桌面干员聊天';
+    testSaved.hidden = !ready;
+    openModel.textContent = ready ? '修改模型配置' : '配置模型';
+    openModel.className = ready ? 'btn-ghost' : 'btn-primary';
+    feedback(savedFeedback);
+  }
+
+  function syncPreferences(ai) {
+    aiShortcutEnabled.checked = ai.shortcutEnabled !== false;
+    aiShortcutHint.hidden = !aiShortcutEnabled.checked;
+    aiPersona.value = ai.persona || 'arknights';
+    if (document.activeElement !== aiNickname) aiNickname.value = ai.userNickname || '博士';
+    if (document.activeElement !== aiCompanionNote) aiCompanionNote.value = ai.companionNote || '';
+    aiMemoryScope.value = ai.memoryScope || 'global';
+    aiAutoMemory.checked = ai.autoMemory !== false;
+    syncConnection(ai);
+  }
+
+  // Partial patches keep live preferences independent of the modal draft.
+  function savePreference(control, key, value) {
+    control.addEventListener('change', async () => {
+      try {
+        const saved = await window.arkPet.updateConfig({ ai: { [key]: value() } });
+        syncPreferences(saved.ai);
+        flashSaved();
+      } catch {
+        syncPreferences(currentCfg.ai);
+        flashSaved('设置保存失败，请重试');
+      }
+    });
+  }
+  savePreference(aiShortcutEnabled, 'shortcutEnabled', () => aiShortcutEnabled.checked);
+  savePreference(aiPersona, 'persona', () => aiPersona.value);
+  savePreference(aiNickname, 'userNickname', () => aiNickname.value.trim() || '博士');
+  savePreference(aiCompanionNote, 'companionNote', () => aiCompanionNote.value.trim());
+  savePreference(aiMemoryScope, 'memoryScope', () => aiMemoryScope.value);
+  savePreference(aiAutoMemory, 'autoMemory', () => aiAutoMemory.checked);
+
+  function updateDraft() {
+    const draft = readDraft();
+    const base = draft.apiBase.replace(/\/+$/, '').replace(/\/chat\/completions$/, '');
+    for (const btn of presets) {
+      const active = btn.dataset.base === base && btn.dataset.model === draft.model;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    }
+    dirty.textContent = sameConnection(draft, savedConnection) ? ''
+      : !draft.apiKey && savedConnection.apiKey ? '保存后将清除已存密钥' : '有未保存的修改';
+    feedback(draftFeedback);
+  }
+
+  function setKeyVisible(visible) {
+    aiKey.type = visible ? 'text' : 'password';
+    reveal.setAttribute('aria-pressed', String(visible));
+    reveal.setAttribute('aria-label', visible ? '隐藏 API Key' : '显示 API Key');
+  }
+
+  reveal.addEventListener('click', () => setKeyVisible(aiKey.type === 'password'));
+  aiKey.addEventListener('input', () => { keyOrigin = endpoint(aiBase.value)?.origin; });
+  aiForm.addEventListener('input', updateDraft);
+  presets.forEach(btn => btn.addEventListener('click', () => {
+    aiBase.value = btn.dataset.base;
+    aiModel.value = btn.dataset.model;
+    const switched = aiKey.value && keyOrigin !== endpoint(aiBase.value).origin;
+    if (switched) {
+      aiKey.value = '';
+      setKeyVisible(false);
+    }
+    updateDraft();
+    if (switched) feedback(draftFeedback, '已切换服务商，请填写对应的 API Key。');
+  }));
+
+  openModel.addEventListener('click', () => {
+    aiBase.value = savedConnection.apiBase;
+    aiModel.value = savedConnection.model;
+    aiKey.value = savedConnection.apiKey;
+    keyOrigin = endpoint(aiBase.value)?.origin;
+    setKeyVisible(false);
+    updateDraft();
+    openModel.setAttribute('aria-expanded', 'true');
+    dialog.showModal();
+    aiBase.focus();
+  });
+  for (const id of ['ai-close', 'ai-cancel']) {
+    document.getElementById(id).addEventListener('click', () => dialog.close());
+  }
+  dialog.addEventListener('cancel', event => {
+    if (aiForm.inert) event.preventDefault();
+  });
+  dialog.addEventListener('click', event => {
+    if (!aiForm.inert && event.target === dialog) dialog.close();
+  });
+  dialog.addEventListener('close', () => {
+    if (dialog.open) return;
+    aiKey.value = '';
+    setKeyVisible(false);
+    openModel.setAttribute('aria-expanded', 'false');
+    if (pendingMemory) {
+      pendingMemory = false;
+      showMemory();
+    } else {
+      openModel.focus();
+    }
   });
 
-  btnSaveAi.addEventListener('click', async () => {
-    const saved = await window.arkPet.updateConfig({
-      ai: {
-        shortcutEnabled: aiShortcutEnabled.checked,
-        enabled: Boolean(aiKey.value.trim()),
-        apiBase: aiBase.value.trim(),
-        apiKey: aiKey.value.trim(),
-        model: aiModel.value.trim(),
-        persona: aiPersona.value,
-        userNickname: aiNickname.value.trim() || '博士',
-        companionNote: aiCompanionNote.value.trim(),
-        memoryScope: aiMemoryScope.value,
-        autoMemory: aiAutoMemory.checked,
-      },
+  function validDraft(draft, testing) {
+    let error;
+    const url = endpoint(draft.apiBase);
+    if (!url && (testing || draft.apiBase || draft.apiKey)) {
+      error = [aiBase, '请输入有效的 HTTP 或 HTTPS 接口地址。'];
+    } else if (!draft.model && draft.apiKey && url?.hostname !== 'api.deepseek.com') {
+      error = [aiModel, '请填写模型名称。'];
+    } else if (testing && !draft.apiKey) {
+      error = [aiKey, '请填写 API Key。'];
+    } else if (draft.apiKey && keyOrigin && keyOrigin !== url?.origin) {
+      error = [aiKey, '接口来源已更改，请重新输入对应的 API Key。'];
+    }
+    if (!error) return true;
+    feedback(draftFeedback, error[1], 'error');
+    error[0].focus();
+    return false;
+  }
+
+  function bindProbe(button, output, useDraft) {
+    let revision = 0;
+    const invalidate = () => {
+      revision++;
+      button.disabled = false;
+    };
+    if (useDraft) {
+      dialog.addEventListener('close', invalidate);
+      aiForm.addEventListener('input', invalidate);
+      presets.forEach(btn => btn.addEventListener('click', invalidate));
+    }
+    button.addEventListener('click', async () => {
+      const connection = useDraft ? readDraft() : savedConnection;
+      if (useDraft && !validDraft(connection, true)) return;
+      const id = ++revision;
+      button.disabled = true;
+      feedback(output, '正在测试连接…');
+      const result = await window.arkPet.testAiConnection(connection)
+        .catch(() => ({ ok: false, error: '测试失败，请重试。' }));
+      if (id !== revision) return;
+      button.disabled = false;
+      if (!useDraft && connection !== savedConnection) return;
+      if (result.ok) feedback(output, '连接成功 · ' + result.latencyMs + ' ms', 'success');
+      else feedback(output, result.error, 'error');
     });
-    syncAiDraft(saved.ai);
-    flashSaved('AI 对话配置已保存');
+  }
+  bindProbe(testSaved, savedFeedback, false);
+  bindProbe(testDraft, draftFeedback, true);
+
+  aiForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const draft = readDraft();
+    if (btnSaveAi.disabled || !validDraft(draft, false)) return;
+    btnSaveAi.disabled = true;
+    aiForm.inert = true;
+    try {
+      const saved = await window.arkPet.updateConfig({ ai: { ...draft, enabled: Boolean(draft.apiKey) } });
+      syncConnection(saved.ai);
+      dialog.close();
+      flashSaved('模型配置已保存');
+    } catch {
+      feedback(draftFeedback, '模型配置保存失败，请重试。', 'error');
+    } finally {
+      aiForm.inert = false;
+      btnSaveAi.disabled = false;
+    }
   });
 
   const memoryInput = document.getElementById('memory-input');
@@ -921,13 +1110,17 @@
   }
   window.addEventListener('blur', cancelConfirmation);
   function showMemory() {
+    if (dialog.open) {
+      // Preserve the modal draft if the pet requests a memory jump mid-edit.
+      pendingMemory = true;
+      return;
+    }
     document.querySelector('.nav-btn[data-tab="assistant"]').click();
     document.getElementById('memory-title').focus({ preventScroll: true });
     document.getElementById('panel-memory').scrollIntoView({ block: 'start' });
   }
 
   window.arkPet.onShowMemory(showMemory);
-  if (location.hash === '#memory') showMemory();
   window.arkPet.onMemoryUpdated(renderMemory);
   window.arkPet.getMemory().then((snapshot) => {
     if (!activeThread) renderMemory(snapshot);
@@ -939,7 +1132,7 @@
   (async () => {
     const cfg = await window.arkPet.getConfig();
     syncForm(cfg);
-    syncAiDraft(cfg.ai);
+    if (location.hash === '#memory') showMemory();
     await refreshCatalogMeta();
     await renderOperators('');
     await loadPreviewOperator(cfg.operatorId);

@@ -23,7 +23,7 @@ contextBridge.exposeInMainWorld('arkPet', {
     return () => ipcRenderer.removeListener('catalog:download-progress', handler);
   },
 
-  setIgnoreMouse: (ignore) => ipcRenderer.send('pet:ignore-mouse', ignore),
+  setHitRegions: (regions) => ipcRenderer.send('pet:hit-regions', regions),
   setFocusable: (focusable) => ipcRenderer.send('pet:set-focusable', focusable),
   moveWindowBy: (dx, dy) => ipcRenderer.send('pet:move-by', dx, dy),
   saveWindowPos: () => ipcRenderer.send('pet:save-pos'),
@@ -92,5 +92,6 @@ contextBridge.exposeInMainWorld('arkPet', {
     return () => ipcRenderer.removeListener('reminder:pomodoro-state', handler);
   },
 
+  testAiConnection: (draft) => ipcRenderer.invoke('ai:test-connection', draft),
   askPet: (payload) => ipcRenderer.invoke('ai:ask', payload),
 });

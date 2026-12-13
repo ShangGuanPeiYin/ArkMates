@@ -2,7 +2,7 @@
   <img src="./assets/icon.png" alt="ArkMates Logo" width="104" height="104" />
   <h1>ArkMates</h1>
   <p><strong>让《明日方舟》干员在桌面上帮你看着 AI 任务</strong></p>
-  <p>v1.2.4 · Windows x64 · Electron + PixiJS + Spine</p>
+  <p>v1.2.5 · Windows x64 · Electron + PixiJS + Spine</p>
   <p><a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">下载 Windows 版</a></p>
 </div>
 
@@ -12,9 +12,14 @@
 
 双击干员可以和你配置的模型聊天，也可以从对话窗启动番茄钟。干员平时沿任务栏散步，你可以把它拖到另一块屏幕，或只让它在桌面一角活动。**工具监测、巡逻和专注提醒都无需配置模型或 API Key。**
 
+## v1.2.5 更新亮点
+
+- **桌宠点击与拖拽**。针对 Edge 等以提升权限或特殊方式启动的浏览器上方点击穿透问题，[主进程](./src/main/petMouse.js) 独立轮询系统指针位置，结合干员与浮层的实际区域判断命中。即使鼠标静止，干员走到指针下方时也能切换到可点击状态。
+- **04 番茄钟与对话**。模型接口配置移入独立弹窗，支持预设高亮、密钥显示切换和连接测试。干员人设与长期记忆策略分卡显示，修改后自动保存。
+
 ## 界面预览
 
-素材管理和工具监测截图保留了旧版侧栏。v1.2.4 中对应的入口是「01 干员与素材」和「03 AI 工具监测」。
+素材管理和工具监测截图保留了旧版侧栏。v1.2.5 中对应的入口是「01 干员与素材」和「03 AI 工具监测」。
 
 ### 桌面干员与 AI 多工具实时状态浮层
 
@@ -70,7 +75,7 @@ ArkMates 在本机只读检查会话和日志，按工具汇总运行状态。
 
 双击干员或按 `Alt + Shift + Space` 打开或收起对话，按 `Esc` 收起。全局热键默认开启，可在「设置 → 04 番茄钟与对话」中随时开关。关闭后立即释放组合键，右键菜单也会隐藏热键提示，双击和菜单入口仍可用。
 
-首次使用时，在同一页选择预设或填写兼容 OpenAI Chat Completions 的接口地址、模型名和 API Key，点击「保存对话配置」。
+首次使用时，点击「配置模型」，选择服务商预设或填写兼容 OpenAI Chat Completions 的接口地址、模型名和 API Key。可先用「测试连接」验证草稿，再点「保存配置」。配置完成后，主页面只显示连接摘要，可直接测试已保存的配置或点击「修改模型配置」。
 
 - **云端预设**包括 DeepSeek Flash（`deepseek-flash`）、DeepSeek Pro（`deepseek-v4-pro`）、Gemini、通义千问和 OpenAI。
 - **本地 Ollama** 需先启动本地服务并下载模型。预设使用 `qwen2.5:7b`，可改为已安装的模型名，API Key 可填 `ollama`。
@@ -111,10 +116,10 @@ ArkMates 在本机只读检查会话和日志，按工具汇总运行状态。
 
 ### 方式一：直接下载安装包（推荐普通用户，无需安装 Node.js）
 
-前往 [GitHub Releases](https://github.com/ShangGuanPeiYin/ArkMates/releases/latest) 选择 Windows x64 构建。以 v1.2.4 为例：
+前往 [GitHub Releases](https://github.com/ShangGuanPeiYin/ArkMates/releases/latest) 选择 Windows x64 构建。以 v1.2.5 为例：
 
-- **安装版** `ArkMates-Setup-1.2.4.exe` 可选择安装目录，并创建桌面和开始菜单快捷方式。
-- **便携版** `ArkMates-1.2.4-win-x64.zip` 解压后直接运行 `ArkMates.exe`。
+- **安装版** `ArkMates-Setup-1.2.5.exe` 可选择安装目录，并创建桌面和开始菜单快捷方式。
+- **便携版** `ArkMates-1.2.5-win-x64.zip` 解压后直接运行 `ArkMates.exe`。
 
 ### 方式二：从源码运行（开发者）
 
@@ -169,12 +174,13 @@ ArkMates/
 │   ├── main/
 │   │   ├── index.js                # 应用入口、窗口与托盘、IPC、计时和素材协议
 │   │   ├── petWindow.js            # 透明跑道窗口的首次显示、鼠标穿透与对话焦点
+│   │   ├── petMouse.js             # 系统指针轮询、交互区域命中与拖拽锁定
 │   │   ├── walkController.js       # 水平线巡逻、重力落地、阻尼上浮与越界自主归位
 │   │   ├── chatShortcut.js         # 全局对话热键注册、注销与菜单文案同步
 │   │   ├── assetCatalog.js         # 本地与云端索引、骨骼格式识别与贴图路径处理
 │   │   ├── assetDownloader.js      # 目录同步、按需下载与批量缓存
 │   │   ├── configStore.js          # 默认配置、持久化与旧配置迁移
-│   │   ├── llmClient.js            # OpenAI 兼容对话与记忆整理请求
+│   │   ├── llmClient.js            # OpenAI 兼容对话、连接测试与记忆整理
 │   │   ├── memoryStore.js          # 对话历史、滚动摘要和长期记忆
 │   │   ├── monitors/               # Antigravity、Codex、DSH 监听器及状态管理
 │   │   ├── windowHelper.js         # Windows 前台窗口检测与切换
@@ -183,6 +189,8 @@ ArkMates/
 │       ├── pet.*                   # Spine 画布、同层移动、状态胶囊、提醒与对话
 │       └── settings.*              # PRTS 设置终端、动作预览与巡逻示意图
 ├── tests/                          # Node.js 单元测试，覆盖范围见下节
+│   ├── petMouse.test.js            # 指针命中与穿透切换
+│   └── llmConnection.test.js       # 模型接口连接测试
 ├── package.json                    # 依赖、运行脚本与 Windows 打包配置
 └── 启动方舟桌宠.vbs                 # 从源码静默启动
 ```
@@ -205,6 +213,8 @@ npm start   # 启动 ArkMates
 | [walk.test.js](./tests/walk.test.js) | 步幅与动画同步、亚像素位置、巡逻边界、拖拽落地、阻尼回升、越界归位与中断 |
 | [memory.test.js](./tests/memory.test.js) | 配置迁移、持久化记忆与恢复、按干员隔离历史、摘要整理、DeepSeek 及兼容 LLM 客户端 |
 | [petWindow.test.js](./tests/petWindow.test.js) | 透明窗口生命周期、首次绘制、托盘与重复启动、对话焦点 |
+| [petMouse.test.js](./tests/petMouse.test.js) | [petMouse.js](./src/main/petMouse.js) 的跨屏坐标、缩放、静止指针命中、浮层间隙、拖拽锁定与释放 |
+| [llmConnection.test.js](./tests/llmConnection.test.js) | 模拟接口验证模型解析、连接耗时、DeepSeek 禁用思考、缺失密钥、HTTP 错误与超时 |
 | [chatShortcut.test.js](./tests/chatShortcut.test.js) | 热键默认值、注册与注销、快捷键冲突和异常处理 |
 
 **技术栈**：Electron 36.9.5 · PixiJS 7 · pixi-spine 4
@@ -217,7 +227,7 @@ Windows 上的透明无框窗口依赖 [Electron 的失焦重绘修复](https://
 ## 隐私与安全
 
 - AI 工具监听器仅只读扫描本地会话与日志文件，不上传任何代码、对话或隐私数据。
-- 快捷对话的 API Key 和记忆分别以明文保存在本机 `%APPDATA%\ArkMates\` 下的 `config.json` 和 `companion-memory.json`。对话和整理记忆会向你配置的模型接口发送相关消息、摘要和记忆，自动整理可能产生额外调用费用。关闭自动整理后仍会保存聊天并在回复中使用已有记忆。
+- 快捷对话的 API Key 和记忆分别以明文保存在本机 `%APPDATA%\ArkMates\` 下的 `config.json` 和 `companion-memory.json`。「测试连接」仅发送简短探活请求，不读取或写入聊天记忆，可能产生少量调用费用。对话和整理记忆会向你配置的模型接口发送相关消息、摘要和记忆，自动整理可能产生额外调用费用。关闭自动整理后仍会保存聊天并在回复中使用已有记忆。
 
 ---
 

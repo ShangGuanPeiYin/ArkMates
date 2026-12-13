@@ -45,11 +45,8 @@
   let dragMoved = false;
   let dragLastScreenX = 0;
   let dragLastScreenY = 0;
-  let lastClientX = -9999;
-  let lastClientY = -9999;
   let currentAlertTool = null;
   let alertHideTimer = null;
-  let currentIgnoreMouse = true;
   let cachedPetTopY = null;
   let cachedOverlayW = 0;
   let lastAppliedOverlayLeft = null;
@@ -149,13 +146,6 @@
     }
 
     startActorGlideLoop();
-  }
-
-  function setIgnoreMouse(ignore) {
-    if (ignore !== currentIgnoreMouse) {
-      currentIgnoreMouse = ignore;
-      window.arkPet.setIgnoreMouse(ignore);
-    }
   }
 
   function playChime() {
@@ -427,7 +417,7 @@
       requestAnimationFrame(() => {
         positionOverlay();
         chatMessages.scrollTop = chatMessages.scrollHeight;
-        refreshMousePassthrough();
+        publishHitRegions();
       });
       void refreshMemory();
       setTimeout(() => chatInput.focus(), 60);
@@ -436,52 +426,52 @@
       window.arkPet.setWalkPause('chat', false);
       window.arkPet.setFocusable(false);
       // A click on the close button can leave the pointer over empty space.
-      refreshMousePassthrough();
+      publishHitRegions();
     }
   }
 
-  function isPointOverOverlay(clientX, clientY) {
-    if (clientX < renderActorX - 240 || clientX > renderActorX + ACTOR_W + 240) {
-      return false;
-    }
-    const statusPills = statusList.classList.contains('hidden')
-      ? []
-      : Array.from(statusList.querySelectorAll('.status-pill'));
-    const elements = [...statusPills, pomodoroPill, alertBubble, chatPanel];
-    for (const el of elements) {
-      if (el.classList.contains('hidden')) continue;
-      const r = el.getBoundingClientRect();
-      if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  function isPointOverPet(clientX, clientY) {
-    if (!spineObj) return false;
-    const localX = clientX - renderActorX;
-    if (localX < -16 || localX > ACTOR_W + 16) return false;
+  function petRect() {
+    if (!spineObj) return null;
     const b = spineObj.getBounds();
     const pad = 10;
-    return (
-      localX >= b.x - pad &&
-      localX <= b.x + b.width + pad &&
-      clientY >= b.y - pad &&
-      clientY <= b.y + b.height + pad
-    );
+    // Clip to the actual canvas, including the landing animation.
+    const stage = stageWrap.getBoundingClientRect();
+    const sx = stage.width / ACTOR_W;
+    const sy = stage.height / ACTOR_H;
+    return [
+      stage.left + Math.max(0, b.x - pad) * sx,
+      stage.top + Math.max(0, b.y - pad) * sy,
+      stage.left + Math.min(ACTOR_W, b.x + b.width + pad) * sx,
+      stage.top + Math.min(ACTOR_H, b.y + b.height + pad) * sy,
+    ];
   }
 
-  function refreshMousePassthrough() {
-    if (isDragging) return;
-    const interactive = isPointOverOverlay(lastClientX, lastClientY) || isPointOverPet(lastClientX, lastClientY);
-    setIgnoreMouse(!interactive);
+  function isPointOverPet(x, y) {
+    const r = petRect();
+    return r && x >= r[0] && y >= r[1] && x < r[2] && y < r[3];
   }
 
-  // Hit-testing for transparent click-through
+  let previousRegions = '';
+  function publishHitRegions() {
+    const pet = petRect();
+    const regions = pet ? [pet] : [];
+    // display:none (including a hidden ancestor) yields an empty client rect.
+    for (const el of [...statusList.querySelectorAll('.status-pill'), pomodoroPill, alertBubble, chatPanel]) {
+      const r = el.getBoundingClientRect();
+      if (r.width && r.height) regions.push([r.left, r.top, r.right, r.bottom]);
+    }
+    const key = JSON.stringify(regions);
+    if (key === previousRegions) return;
+    previousRegions = key;
+    window.arkPet.setHitRegions(regions);
+  }
+
+  // Sample the displayed pose independently of mouse events and the glide loop.
+  setInterval(() => {
+    if (!isDragging) publishHitRegions();
+  }, 32);
+
   window.addEventListener('mousemove', (e) => {
-    lastClientX = e.clientX;
-    lastClientY = e.clientY;
     if (isDragging) {
       if (!config?.lockPosition) {
         const dx = e.screenX - dragLastScreenX;
@@ -497,9 +487,7 @@
           window.arkPet.moveWindowBy(dx, dy);
         }
       }
-      return;
     }
-    refreshMousePassthrough();
   });
 
   stageWrap.addEventListener('mousedown', (e) => {
@@ -518,6 +506,7 @@
   window.addEventListener('mouseup', (e) => {
     if (!isDragging) return;
     isDragging = false;
+    publishHitRegions();
     if (dragMoved) {
       // Release the drag pause and start recovery atomically in the main process.
       window.arkPet.saveWindowPos();

@@ -36,37 +36,62 @@ function buildCompanionSystemPrompt({ operatorName, persona, userNickname, compa
   ].filter(Boolean).join('\n');
 }
 
-async function complete({ apiBase, apiKey, model, fetchImpl = globalThis.fetch }, messages, digest = false) {
+async function complete({ apiBase, apiKey, model, fetchImpl = globalThis.fetch }, messages, mode = 'chat') {
   if (!apiKey?.trim() || !apiBase?.trim()) throw new Error('请先在设置里填写 AI 模型 API Key 和接口地址。');
   const base = apiBase.trim().replace(/\/+$/, '');
   const url = base.endsWith('/chat/completions') ? base : `${base}/chat/completions`;
   const { official, model: resolvedModel } = resolveModel(base, model);
+  const probe = mode === 'probe';
+  const digest = mode === 'digest';
+  const timeout = probe ? 15 : 25;
+  if (probe) {
+    if (!URL.canParse(base) || !['http:', 'https:'].includes(new URL(base).protocol)) {
+      throw new Error('请输入有效的 HTTP 或 HTTPS 接口地址。');
+    }
+    if (!resolvedModel) throw new Error('请填写模型名称。');
+  }
   const payload = {
     model: resolvedModel,
     messages,
     temperature: digest ? 0.2 : 0.7,
-    max_tokens: digest ? 1600 : 600,
+    max_tokens: probe ? 16 : digest ? 1600 : 600,
   };
   if (official) {
     payload.thinking = { type: 'disabled' };
   }
-  const signal = AbortSignal.timeout(25000);
+  const signal = AbortSignal.timeout(timeout * 1000);
   try {
     const resp = await fetchImpl(url, {
       method: 'POST', signal,
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey.trim()}` },
       body: JSON.stringify(payload),
     });
-    if (!resp.ok) throw new Error(`接口请求失败 (${resp.status})，请检查接口地址、密钥和模型配置。`);
+    if (!resp.ok) {
+      const reason = {
+        401: '请检查 API Key 是否正确。',
+        403: '请确认 API Key 有权使用该模型。',
+        404: '请检查接口地址与模型名称。',
+        429: '请求受限，请检查额度或稍后重试。',
+      }[resp.status] || '请检查接口地址、密钥和模型配置。';
+      throw new Error(`接口请求失败 (${resp.status})，${reason}`);
+    }
     const reply = (await resp.json())?.choices?.[0]?.message?.content;
     if (typeof reply !== 'string' || !reply.trim()) throw new Error('模型未返回有效文本。');
-    return reply.trim();
+    return probe ? resolvedModel : reply.trim();
   } catch (err) {
-    if (signal.aborted || err.name === 'TimeoutError') throw new Error('模型请求超时（25 秒），请稍后重试。');
+    if (signal.aborted || err.name === 'TimeoutError') throw new Error(`模型请求超时（${timeout} 秒），请稍后重试。`);
     if (err instanceof TypeError) throw new Error('无法连接模型，请检查网络与接口地址。');
     if (err instanceof SyntaxError) throw new Error('接口未返回有效 JSON。');
     throw err;
   }
+}
+
+async function testConnection({ apiBase, apiKey, model, fetchImpl }) {
+  const started = performance.now();
+  const resolved = await complete({ apiBase, apiKey, model, fetchImpl }, [
+    { role: 'user', content: 'Reply OK' },
+  ], 'probe');
+  return { ok: true, model: resolved, latencyMs: Math.round(performance.now() - started) };
 }
 
 async function chatWithPet(options) {
@@ -115,11 +140,11 @@ async function consolidateMemory(options) {
           messages: messagesToDigest.map(({ role, content, operatorName, timestamp }) => ({ role, content, operatorName, timestamp })),
         }),
       },
-    ], true);
+    ], 'digest');
     return parseDigest(reply);
   } catch (err) {
     return { ok: false, error: err.message };
   }
 }
 
-module.exports = { formatTimeContext, buildCompanionSystemPrompt, chatWithPet, consolidateMemory };
+module.exports = { testConnection, formatTimeContext, buildCompanionSystemPrompt, chatWithPet, consolidateMemory };

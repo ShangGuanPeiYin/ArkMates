@@ -68,7 +68,7 @@ test('the full-width transparent band is configured before first paint', () => {
   win.emit('page-title-updated', { preventDefault() { prevented = true; } });
   assert.ok(prevented);
   assert.deepEqual(win.calls, [
-    ['removeMenu'], ['top', true, 'screen-saver'], ['ignore', true, { forward: true }],
+    ['removeMenu'], ['top', true, 'screen-saver'], ['ignore', true],
   ]);
 });
 

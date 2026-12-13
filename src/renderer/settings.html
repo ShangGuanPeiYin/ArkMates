@@ -428,7 +428,7 @@
       </section>
 
       <!-- Tab 4: Pomodoro & AI Chat -->
-      <section id="tab-assistant" class="tab-panel" role="tabpanel">
+      <section id="tab-assistant" aria-label="番茄钟与对话" class="tab-panel" role="tabpanel">
         <header class="page-head">
           <div class="page-head-text">
             <div class="section-code" translate="no">// 04 FOCUS &amp; COMMS</div>
@@ -474,40 +474,32 @@
         </div>
 
         <div class="panel">
-          <h2 class="panel-title">桌面快捷 AI 对话接口（可选）</h2>
+          <h2 class="panel-title">快捷呼出与模型连接</h2>
           <label class="toggle-row">
             <span class="toggle-copy">
               <span class="toggle-title">启用全局快捷对话热键 (Alt + Shift + Space)</span>
               <span class="toggle-sub">关闭后将注销系统全局快捷键，仍可双击桌面干员或右键托盘打开对话</span>
             </span>
             <span class="switch">
-              <input id="ai-shortcut-enabled" type="checkbox" />
+              <input id="ai-shortcut-enabled" name="shortcutEnabled" type="checkbox" />
               <span class="slider" aria-hidden="true"></span>
             </span>
           </label>
-          <div class="preset-row section-gap-top">
-            <span class="muted">一键填入常用接口：</span>
-            <button type="button" class="chip-btn preset-btn" data-base="https://api.deepseek.com/v1" data-model="deepseek-flash">DeepSeek Flash</button>
-            <button type="button" class="chip-btn preset-btn" data-base="https://api.deepseek.com/v1" data-model="deepseek-v4-pro">DeepSeek Pro</button>
-            <button type="button" class="chip-btn preset-btn" data-base="https://generativelanguage.googleapis.com/v1beta/openai" data-model="gemini-2.5-flash">Gemini</button>
-            <button type="button" class="chip-btn preset-btn" data-base="https://dashscope.aliyuncs.com/compatible-mode/v1" data-model="qwen-plus">通义千问</button>
-            <button type="button" class="chip-btn preset-btn" data-base="https://api.openai.com/v1" data-model="gpt-4o-mini">OpenAI</button>
-            <button type="button" class="chip-btn preset-btn" data-base="http://127.0.0.1:11434/v1" data-model="qwen2.5:7b">本地 Ollama</button>
-          </div>
 
+          <div class="connection-row">
+            <div class="connection-info">
+              <strong id="ai-summary">尚未配置对话模型</strong>
+              <span id="ai-detail">点击配置后即可与桌面干员聊天</span>
+            </div>
+            <button type="button" class="btn-ghost" id="ai-test-saved" hidden>测试连接</button>
+            <button type="button" class="btn-primary" id="ai-open" disabled aria-haspopup="dialog" aria-controls="ai-dialog" aria-expanded="false">配置模型</button>
+          </div>
+          <div class="connection-feedback" id="ai-saved-feedback" role="status" aria-live="polite"></div>
+        </div>
+
+        <div class="panel">
+          <h2 class="panel-title">干员人设与对话风格</h2>
           <div class="form-grid">
-            <div class="form-field">
-              <label for="ai-base">接口地址 (API Base)</label>
-              <input id="ai-base" name="apiBase" class="field-input" type="url" autocomplete="off" spellcheck="false" placeholder="https://api.deepseek.com/v1…" />
-            </div>
-            <div class="form-field">
-              <label for="ai-key">API Key（本地 Ollama 可填 ollama）</label>
-              <input id="ai-key" name="apiKey" class="field-input" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…" />
-            </div>
-            <div class="form-field">
-              <label for="ai-model">模型名称</label>
-              <input id="ai-model" name="model" class="field-input" type="text" autocomplete="off" spellcheck="false" placeholder="deepseek-flash…" />
-            </div>
             <div class="form-field">
               <label for="ai-persona">干员回复风格</label>
               <select id="ai-persona" name="persona" class="field-input">
@@ -517,19 +509,23 @@
             </div>
             <div class="form-field">
               <label for="ai-nickname">希望干员怎么称呼你</label>
-              <input id="ai-nickname" class="field-input" placeholder="博士" maxlength="32" />
+              <input id="ai-nickname" class="field-input" name="userNickname" autocomplete="off" placeholder="博士…" maxlength="32" />
             </div>
-            <div class="form-field">
-              <label for="ai-memory-scope">记忆作用域</label>
-              <select id="ai-memory-scope" class="field-input">
-                <option value="global">全局跨干员共享</option>
-                <option value="per-operator">按干员独立线程</option>
-              </select>
-            </div>
-            <div class="form-field companion-note">
+            <div class="form-field full-row">
               <label for="ai-companion-note">对话设定补充（可选）</label>
-              <input id="ai-companion-note" class="field-input" maxlength="500" placeholder="工作累了多鼓励我，语气轻松自然" />
+              <input id="ai-companion-note" name="companionNote" autocomplete="off" class="field-input" maxlength="500" placeholder="工作累了多鼓励我，语气轻松自然…" />
             </div>
+          </div>
+        </div>
+
+        <div class="panel" id="panel-memory">
+          <h2 class="panel-title" tabindex="-1" id="memory-title">对话记录与长期记忆</h2>
+          <div class="form-field">
+            <label for="ai-memory-scope">记忆作用域</label>
+            <select id="ai-memory-scope" name="memoryScope" class="field-input">
+              <option value="global">全局跨干员共享</option>
+              <option value="per-operator">按干员独立线程</option>
+            </select>
           </div>
           <label class="toggle-row section-gap-top">
             <span class="toggle-copy">
@@ -537,17 +533,10 @@
               <span class="toggle-sub">续聊时带上最近 16 条消息。更早的未整理消息累计到 10 条时，自动调用所选模型整理，不删除原文。</span>
             </span>
             <span class="switch">
-              <input id="ai-auto-memory" type="checkbox" />
+              <input id="ai-auto-memory" name="autoMemory" type="checkbox" />
               <span class="slider" aria-hidden="true"></span>
             </span>
           </label>
-          <div class="form-footer">
-            <button type="button" id="btn-save-ai" class="btn-primary">保存对话配置</button>
-          </div>
-        </div>
-
-        <div class="panel" id="panel-memory">
-          <h2 class="panel-title" tabindex="-1" id="memory-title">对话记录与长期记忆</h2>
           <div class="memory-stats" role="status" aria-live="polite">
             <strong id="memory-thread">读取中…</strong>
             <span id="memory-count"></span>
@@ -569,7 +558,7 @@
             </li>
           </template>
           <form id="memory-form">
-            <input class="field-input" id="memory-input" aria-label="新增长期记忆" maxlength="500" autocomplete="off" placeholder="例如，我最近在冲刺项目，晚上 11 点提醒我早点睡" required />
+            <input class="field-input" id="memory-input" name="fact" aria-label="新增长期记忆" maxlength="500" autocomplete="off" placeholder="例如，我最近在冲刺项目，晚上 11 点提醒我早点睡…" required />
             <button class="btn-ghost" type="submit">添加记忆</button>
           </form>
           <div class="memory-actions">
@@ -584,6 +573,55 @@
       </section>
     </main>
   </div>
+
+  <dialog id="ai-dialog" aria-labelledby="ai-title">
+    <form id="ai-form" autocomplete="off" novalidate>
+      <header class="dialog-head">
+        <h2 class="panel-title" id="ai-title">模型接口配置</h2>
+        <span class="muted" id="ai-dirty" role="status" aria-live="polite"></span>
+        <button type="button" class="icon-control" id="ai-close" aria-label="关闭模型接口配置">
+          <svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 3L13 13M3 13L13 3"/></svg>
+        </button>
+      </header>
+      <div class="preset-row" role="group" aria-label="服务商预设">
+        <span class="muted">服务商预设</span>
+        <button type="button" class="chip-btn preset-btn" aria-pressed="false" data-base="https://api.deepseek.com/v1" data-model="deepseek-flash">DeepSeek Flash</button>
+        <button type="button" class="chip-btn preset-btn" aria-pressed="false" data-base="https://api.deepseek.com/v1" data-model="deepseek-v4-pro">DeepSeek Pro</button>
+        <button type="button" class="chip-btn preset-btn" aria-pressed="false" data-base="https://generativelanguage.googleapis.com/v1beta/openai" data-model="gemini-2.5-flash">Gemini</button>
+        <button type="button" class="chip-btn preset-btn" aria-pressed="false" data-base="https://dashscope.aliyuncs.com/compatible-mode/v1" data-model="qwen-plus">通义千问</button>
+        <button type="button" class="chip-btn preset-btn" aria-pressed="false" data-base="https://api.openai.com/v1" data-model="gpt-4o-mini">OpenAI</button>
+        <button type="button" class="chip-btn preset-btn" aria-pressed="false" data-base="http://127.0.0.1:11434/v1" data-model="qwen2.5:7b">本地 Ollama</button>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-field">
+          <label for="ai-base">接口地址 (API Base)</label>
+          <input id="ai-base" inputmode="url" name="apiBase" class="field-input" type="url" autocomplete="off" spellcheck="false" placeholder="https://api.deepseek.com/v1…" />
+        </div>
+        <div class="form-field">
+          <label for="ai-model">模型名称</label>
+          <input id="ai-model" name="model" class="field-input" type="text" autocomplete="off" spellcheck="false" placeholder="deepseek-flash…" />
+        </div>
+        <div class="form-field full-row">
+          <label for="ai-key">API Key（本地 Ollama 可填 ollama）</label>
+          <div class="key-wrap">
+            <input id="ai-key" name="apiKey" class="field-input" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…" />
+            <button type="button" class="icon-control" id="ai-reveal" aria-label="显示 API Key" aria-pressed="false" aria-controls="ai-key">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                <path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M3 3L21 21"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="form-footer">
+        <span class="connection-feedback" id="ai-feedback" role="status" aria-live="polite"></span>
+        <button type="button" class="btn-ghost" id="ai-test-draft">测试连接</button>
+        <button type="button" class="btn-ghost" id="ai-cancel">取消</button>
+        <button type="submit" id="btn-save-ai" class="btn-primary">保存配置</button>
+      </div>
+    </form>
+  </dialog>
 
   <script src="../../node_modules/pixi.js/dist/pixi.min.js"></script>
   <script src="../../node_modules/pixi-spine/dist/pixi-spine.js"></script>

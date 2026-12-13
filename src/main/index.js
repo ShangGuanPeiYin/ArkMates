@@ -14,8 +14,9 @@ const { downloadCatalogIndex, downloadOperatorAssets, downloadOperatorBatch } = 
 const { WalkController, computeTrackBounds, computeGroundOffsetFromWindowY } = require('./walkController');
 const { MonitorManager } = require('./monitors/monitorManager');
 const { isToolFocused, focusToolWindow } = require('./windowHelper');
+const { createPetMouse } = require('./petMouse');
 const { createPetBandWindow, showPetWindow, setPetChatFocusable } = require('./petWindow');
-const { chatWithPet, consolidateMemory } = require('./llmClient');
+const { chatWithPet, consolidateMemory, testConnection } = require('./llmClient');
 const { MemoryStore, resolveThreadKey } = require('./memoryStore');
 
 const STARTER_OPERATOR_IDS = ['002_amiya', '003_kalts', '103_angel', '102_texas', '377_gdglow'];
@@ -33,6 +34,7 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 let petWindow = null;
+let petMouse = null;
 let settingsWindow = null;
 let tray = null;
 let configStore = null;
@@ -252,12 +254,14 @@ function createPetWindow() {
     x: petBandWorkArea.x,
     y: petBandY,
   });
+  petMouse = createPetMouse(petWindow, screen);
   petWindow.webContents.once('did-finish-load', () => {
     sendPetActorPos({ x: petActorScreenX, vx: 0, immediate: true });
   });
   petWindow.loadFile(path.join(__dirname, '..', 'renderer', 'pet.html'));
 
   petWindow.on('closed', () => {
+    petMouse = null;
     petWindow = null;
   });
 }
@@ -631,10 +635,8 @@ function registerIpc() {
     };
   });
 
-  ipcMain.on('pet:ignore-mouse', (_e, ignore) => {
-    if (petWindow && !petWindow.isDestroyed()) {
-      petWindow.setIgnoreMouseEvents(Boolean(ignore), { forward: true });
-    }
+  ipcMain.on('pet:hit-regions', (event, regions) => {
+    if (event.sender === petWindow?.webContents) petMouse.update(regions);
   });
 
   ipcMain.on('pet:set-focusable', (_e, focusable) => {
@@ -664,8 +666,9 @@ function registerIpc() {
     sendPetActorPos({ x: petActorScreenX, vx: 0, immediate: true });
   });
 
-  ipcMain.on('pet:save-pos', () => {
-    if (!petWindow || petWindow.isDestroyed()) return;
+  ipcMain.on('pet:save-pos', (event) => {
+    if (event.sender !== petWindow?.webContents) return;
+    petMouse.setDragging(false);
     dragPosition = null;
     if (walkController) {
       walkController.releaseFromDrag(true);
@@ -674,8 +677,12 @@ function registerIpc() {
     configStore.update({ windowX: Math.round(petActorScreenX), windowY: Math.round(petBandY) });
   });
 
-  ipcMain.on('pet:walk-pause', (_e, reason, active) => {
-    if (reason === 'drag') dragPosition = null;
+  ipcMain.on('pet:walk-pause', (event, reason, active) => {
+    if (reason === 'drag') {
+      if (event.sender !== petWindow?.webContents) return;
+      petMouse.setDragging(Boolean(active));
+      dragPosition = null;
+    }
     if (walkController && reason) {
       walkController.setPauseReason(String(reason), Boolean(active));
     }
@@ -752,6 +759,16 @@ function registerIpc() {
     shell.showItemInFolder(filePath);
     return filePath;
   });
+  ipcMain.handle('ai:test-connection', async (event, draft) => {
+    if (event.sender !== settingsWindow?.webContents) return { ok: false, error: '请从设置页测试连接。' };
+    try {
+      const { apiBase, apiKey, model } = draft;
+      return await testConnection({ apiBase, apiKey, model });
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+
   ipcMain.handle('ai:ask', async (_e, payload) => {
     const cfg = configStore.getAll();
     const prompt = payload?.message?.trim();

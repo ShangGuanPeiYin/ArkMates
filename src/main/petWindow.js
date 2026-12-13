@@ -38,7 +38,7 @@ function createPetBandWindow(BrowserWindow, bounds) {
   win.removeMenu();
   win.on('page-title-updated', (event) => event.preventDefault());
   win.setAlwaysOnTop(true, 'screen-saver');
-  win.setIgnoreMouseEvents(true, { forward: true });
+  win.setIgnoreMouseEvents(true);
   win.once('ready-to-show', () => {
     if (win.isDestroyed()) return;
     readyWindows.add(win);
