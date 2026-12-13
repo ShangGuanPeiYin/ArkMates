@@ -307,6 +307,7 @@ class WalkController {
       prevCfg.enabled !== this.walkCfg.enabled;
 
     if (this.lockPosition) {
+      if (!wasLocked) this._syncPositionFromWindow();
       this._resetMotion();
       this._emitVisual(false);
       if (this.initialized) this._emitPosition(false);
@@ -543,7 +544,7 @@ class WalkController {
   start() {
     this.stop();
     this._syncPositionFromWindow();
-    if (this.walkCfg.snapToGround) {
+    if (this.walkCfg.snapToGround && this.walkCfg.enabled && !this.lockPosition) {
       this.snapToTrack(false);
     }
     this._schedule(this.tickMs);

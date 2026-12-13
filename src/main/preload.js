@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('arkPet', {
   updatePet: (id, patch) => ipcRenderer.invoke('pets:update', id, patch),
   togglePetVisible: id => ipcRenderer.invoke('pets:toggle-visible', id),
   getConfig: () => ipcRenderer.invoke('config:get'),
+  getLoginStartup: () => ipcRenderer.invoke('startup:get'),
+  setLoginStartup: enabled => ipcRenderer.invoke('startup:set', enabled),
   resolveClickAudio: options => ipcRenderer.invoke('audio:resolve-click', options),
   resolveAlertAudio: options => ipcRenderer.invoke('audio:resolve-alert', options),
   pickAudioFile: () => ipcRenderer.invoke('audio:pick-file'),

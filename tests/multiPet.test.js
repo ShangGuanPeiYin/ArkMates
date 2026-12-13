@@ -98,6 +98,53 @@ test('late mouse IPC during shutdown skips destroyed windows', t => {
   assert.equal(manager.getByWebContents(sender), undefined);
 });
 
+test('session end preserves both outfits, visibility, active slot and off-track positions across restart', t => {
+  const manager = fixture(t);
+  const first = manager.active;
+  manager.updatePet(first.id, { operatorId: '128_plosis_epoque#3', scale: 0.6, flipX: true,
+    walk: { enabled: false, minXRatio: 0.8, snapToGround: false } });
+  first.move(100 - first.coordinates().x, 200 - first.coordinates().y);
+  first.save();
+  manager.togglePetVisible(first.id);
+  manager.addPet({ operatorId: '002_amiya_epoque#4', opacity: 0.5, walk: { minXRatio: 0.8 } });
+  const second = manager.active;
+  second.move(350 - second.coordinates().x, 270 - second.coordinates().y);
+  manager.updatePet(second.id, { lockPosition: true });
+  second.petWindow.emit('query-session-end');
+  const snapshot = new ConfigStore(manager.store.configPath).data;
+  assert.equal(snapshot.activePetId, second.id);
+  assert.deepEqual(snapshot.pets.map(p => [p.operatorId, p.windowX, p.windowY, p.visible]), [
+    ['128_plosis_epoque#3', 100, 200, false], ['002_amiya_epoque#4', 350, 270, true],
+  ]);
+  assert.equal(snapshot.pets[0].flipX, true);
+  assert.equal(snapshot.pets[0].scale, 0.6);
+  assert.equal(snapshot.pets[1].opacity, 0.5);
+  manager.destroyAll();
+  manager.store.data = snapshot;
+  manager.initFromConfig();
+  manager.handleDisplayChange();
+  assert.equal(manager.active.coordinates().x, 350);
+  assert.equal(manager.active.coordinates().y, 270);
+  assert.equal(manager.instances.get(first.id).coordinates().x, 100);
+  const update = t.mock.method(manager.store, 'update');
+  manager.savePositions();
+  assert.equal(update.mock.callCount(), 0);
+});
+
+test('in-progress patrols are saved together without changing the active operator', t => {
+  const manager = fixture(t);
+  manager.addPet();
+  const id = manager.active.id;
+  manager.monitorStatus({ state: 'working', activeTools: ['Codex'] });
+  for (const instance of manager.instances.values()) instance.walkController.step(0.1);
+  manager.savePositions();
+  const saved = new ConfigStore(manager.store.configPath).data;
+  assert.equal(saved.activePetId, id);
+  for (const pet of saved.pets) {
+    assert.equal(pet.windowX, Math.round(manager.instances.get(pet.id).coordinates().x));
+  }
+});
+
 test('same operator copies retain isolated settings and audio inheritance across restart', t => {
   const manager = fixture(t);
   const first = manager.active.id;

@@ -76,26 +76,33 @@ class PetInstance {
       }
     }
 
-    function createPetWindow() {
-      const cfg = getConfig();
-      const display = (typeof cfg.windowX === 'number' && typeof cfg.windowY === 'number')
-        ? screen.getDisplayNearestPoint({
-            x: Math.round(cfg.windowX + PET_WIN_W / 2),
-            y: Math.round(cfg.windowY + PET_WIN_H / 2),
-          }).workArea
-        : screen.getPrimaryDisplay().workArea;
+    function placement(display, cfg, savedX, savedY) {
       const winW = PET_WIN_W;
       const winH = PET_WIN_H;
       const track = computeTrackBounds(display, cfg.walk, winW, winH);
       const defaultX = Math.round(Math.min(track.maxWinX, Math.max(track.minWinX, display.x + display.width - winW - 40)));
       const defaultY = track.groundWinY;
 
-      const x = typeof cfg.windowX === 'number'
-        ? Math.round(Math.min(track.maxWinX, Math.max(track.minWinX, cfg.windowX)))
-        : defaultX;
-      const y = cfg.walk?.snapToGround !== false
-        ? track.groundWinY
-        : (typeof cfg.windowY === 'number' ? cfg.windowY : defaultY);
+      const patrol = cfg.walk.enabled && !cfg.lockPosition;
+      const minX = patrol ? track.minWinX : display.x - winW / 2;
+      const maxX = patrol ? track.maxWinX : display.x + display.width - winW / 2;
+      const x = Math.round(Math.min(maxX, Math.max(minX, savedX ?? defaultX)));
+      const anchorY = Math.round(winH * 0.8);
+      const y = cfg.walk.snapToGround && !cfg.lockPosition ? defaultY
+        : Math.round(Math.max(display.y - anchorY,
+          Math.min(display.y + display.height - anchorY, savedY ?? defaultY)));
+      return { x, y };
+    }
+
+    function createPetWindow() {
+      const cfg = getConfig();
+      const display = (typeof cfg.windowX === 'number' && typeof cfg.windowY === 'number')
+        ? screen.getDisplayNearestPoint({
+            x: Math.round(cfg.windowX + PET_WIN_W / 2),
+            y: Math.round(cfg.windowY + PET_WIN_H * 0.8),
+          }).workArea
+        : screen.getPrimaryDisplay().workArea;
+      const { x, y } = placement(display, cfg, cfg.windowX, cfg.windowY);
 
       petBandWorkArea = {
         x: Math.round(display.x),
@@ -108,7 +115,7 @@ class PetInstance {
 
       petWindow = createPetBandWindow(BrowserWindow, {
         width: petBandWorkArea.width,
-        height: winH,
+        height: PET_WIN_H,
         x: petBandWorkArea.x,
         y: petBandY,
       }, () => visible);
@@ -248,13 +255,19 @@ class PetInstance {
       walkGuide.stop();
       const nextWorkArea = screen.getDisplayNearestPoint({
         x: Math.round(petActorScreenX + PET_WIN_W / 2),
-        y: Math.round(petBandY + PET_WIN_H / 2),
+        y: Math.round(petBandY + PET_WIN_H * 0.8),
       }).workArea;
-      syncPetBandWindow(nextWorkArea, petBandY);
-      if (walkController) {
+      const cfg = getConfig();
+      const { x, y } = placement(nextWorkArea, cfg, petActorScreenX, petBandY);
+      petActorScreenX = x;
+      syncPetBandWindow(nextWorkArea, y);
+      if (cfg.lockPosition || !cfg.walk.enabled) {
+        walkController.start();
+        sendPetActorPos({ x, immediate: true });
+      } else {
         walkController.snapToTrack(false);
-        walkGuide.publish();
       }
+      walkGuide.publish();
     };
 
     petWindow.once('closed', () => walkController.stop());
@@ -301,9 +314,30 @@ class PetManager {
       if (this.instances.has(id)) continue;
       const instance = this.create(id);
       this.instances.set(id, instance);
+      // Windows logout/shutdown can skip app's before-quit event.
+      instance.petWindow.on('query-session-end', () => this.savePositions());
       instance.petWindow.webContents.once('did-finish-load', () => {
         if (this.instances.has(id)) this.sendStatus(this.pet(id), { state: 'idle' });
       });
+    }
+  }
+
+  savePositions() {
+    let changed = false;
+    const pets = this.store.data.pets.map(pet => {
+      const instance = this.instances.get(pet.id);
+      if (!instance || instance.petWindow.isDestroyed()) return pet;
+      const { x, y } = instance.coordinates();
+      const windowX = Math.round(x), windowY = Math.round(y);
+      if (windowX === pet.windowX && windowY === pet.windowY) return pet;
+      changed = true;
+      return { ...pet, windowX, windowY };
+    });
+    if (!changed) return;
+    try {
+      this.store.update({ pets });
+    } catch (error) {
+      console.warn('保存桌宠位置失败', error.message);
     }
   }
 

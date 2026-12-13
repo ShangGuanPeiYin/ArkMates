@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { ConfigStore } = require('./configStore');
+const { createLoginStartup } = require('./loginStartup');
 const { createUpdateChecker, isWindowsInstall } = require('./updates');
 const { AudioCache, AUDIO_EXTENSIONS, audioRoot, cachePath, customAudioPath } = require('./audioCache');
 const { chatShortcutEnabled, syncChatShortcut, chatMenuLabel } = require('./chatShortcut');
@@ -517,6 +518,15 @@ function setupWaterReminder() {
 
 function registerIpc() {
   const sender = event => manager.getByWebContents(event.sender);
+  const startup = createLoginStartup(app);
+  ipcMain.handle('startup:get', () => startup ? startup.enabled() : null);
+  ipcMain.handle('startup:set', (event, enabled) => {
+    if (!startup || event.sender !== settingsWindow?.webContents || typeof enabled !== 'boolean') {
+      throw new Error('无法更改系统登录项');
+    }
+    startup.set(enabled);
+    return startup.enabled();
+  });
   for (const [channel, method] of Object.entries({
     add: 'addPet', remove: 'removePet', duplicate: 'duplicatePet', select: 'setActivePet',
     update: 'updatePet', 'toggle-visible': 'togglePetVisible',
@@ -921,6 +931,7 @@ app.whenReady().then(() => {
   registerAssetProtocol();
   registerIpc();
   manager.initFromConfig();
+  if (!isSmokeTest) setInterval(() => manager.savePositions(), 30000).unref();
   chatWindow = createChatWindow(BrowserWindow, {
     configStore, getAnchor: () => manager.active.getChatAnchor(),
     setPaused: active => manager.active?.walkController.setPauseReason('chat', active),
@@ -994,6 +1005,7 @@ app.on('before-quit', () => {
   conversations?.cancelRequest(null, false);
   chatWindow?.quit();
   manager?.active?.walkGuide.stop();
+  manager?.savePositions();
 });
 
 app.on('will-quit', () => {

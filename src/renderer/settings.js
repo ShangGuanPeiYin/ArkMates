@@ -1177,6 +1177,40 @@
     flashSaved();
   });
 
+  const startupRow = document.getElementById('login-startup-row');
+  const startupInput = document.getElementById('cfg-login-startup');
+  const startupStatus = document.getElementById('login-startup-status');
+  const startupHint = startupStatus.textContent;
+  let startupBusy = false;
+  async function syncStartup(requested) {
+    if (startupBusy || !window.arkPet.getLoginStartup) return;
+    startupBusy = true;
+    startupInput.disabled = true;
+    try {
+      const enabled = requested === undefined ? await window.arkPet.getLoginStartup()
+        : await window.arkPet.setLoginStartup(requested);
+      if (enabled === null) return;
+      startupRow.classList.remove('hidden');
+      startupInput.checked = enabled;
+      startupStatus.textContent = startupHint;
+      if (requested !== undefined) {
+        if (requested === enabled) flashSaved();
+        else startupStatus.textContent = '设置未生效，请检查系统登录项权限';
+      }
+    } catch {
+      if (requested !== undefined) {
+        startupInput.checked = !requested;
+        startupStatus.textContent = '无法更改启动项，请检查系统权限';
+      }
+    } finally {
+      startupInput.disabled = false;
+      startupBusy = false;
+    }
+  }
+  startupInput.addEventListener('change', () => syncStartup(startupInput.checked));
+  window.addEventListener('focus', () => syncStartup());
+  syncStartup();
+
   [
     [monAg, 'antigravity'],
     [monCodex, 'codex'],
