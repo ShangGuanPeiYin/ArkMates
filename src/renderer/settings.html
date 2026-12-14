@@ -782,6 +782,84 @@
             </label>
           </div>
         </div>
+
+        <div class="panel" id="update-panel">
+          <h2 class="panel-title">软件更新</h2>
+          <div class="update-summary">
+            <div>
+              <strong translate="no">ArkMates <span id="update-version"></span></strong>
+              <span id="update-status" role="status">正在读取版本信息…</span>
+              <div class="toggle-sub" id="update-checked"></div>
+            </div>
+            <div class="update-tools">
+              <button type="button" class="btn-ghost hidden" data-update="show">查看详情</button>
+              <button type="button" class="btn-primary" data-update="check" disabled>检查更新</button>
+            </div>
+          </div>
+          <div id="update-ignored" class="update-summary hidden">
+            <span id="update-ignored-label"></span>
+            <button type="button" class="btn-ghost btn-sm" data-update="restore">恢复提醒</button>
+          </div>
+          <div class="toggle-grid">
+            <label class="toggle-row">
+              <span class="toggle-copy">
+                <span class="toggle-title">启动时自动检查更新</span>
+                <span class="toggle-sub">桌宠启动后在后台检查正式版</span>
+              </span>
+              <span class="switch">
+                <input type="checkbox" data-preference="startup" disabled />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+            <div class="update-period">
+              <label class="toggle-row">
+                <span class="toggle-copy">
+                  <span class="toggle-title">定期检查更新</span>
+                  <span class="toggle-sub">在软件持续运行时检查</span>
+                </span>
+                <span class="switch">
+                  <input type="checkbox" data-preference="periodic" disabled />
+                  <span class="slider" aria-hidden="true"></span>
+                </span>
+              </label>
+              <label class="toggle-row static-row">
+                <span class="toggle-title">检查频率</span>
+                <select class="field-input" data-preference="intervalHours" disabled>
+                  <option value="6">每 6 小时</option>
+                  <option value="12">每 12 小时</option>
+                  <option value="24" selected>每天一次</option>
+                  <option value="72">每 3 天</option>
+                  <option value="168">每周一次</option>
+                </select>
+              </label>
+            </div>
+            <label id="update-auto" class="toggle-row hidden">
+              <span class="toggle-copy">
+                <span class="toggle-title">自动下载更新包</span>
+                <span class="toggle-sub">发现新版本时在后台下载，安装前仍会征求确认</span>
+              </span>
+              <span class="switch">
+                <input type="checkbox" data-preference="autoDownload" disabled />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+            <label class="toggle-row">
+              <span class="toggle-copy">
+                <span class="toggle-title">全屏免打扰</span>
+                <span class="toggle-sub">全屏应用运行期间暂缓弹出更新提醒</span>
+              </span>
+              <span class="switch">
+                <input type="checkbox" data-preference="quiet" disabled />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+          </div>
+          <div class="update-tools section-gap-top">
+            <button type="button" class="btn-ghost" data-update="log">查看更新日志</button>
+            <button type="button" class="btn-ghost" data-update="page">GitHub 发布页 ↗</button>
+          </div>
+          <div class="update-feedback" role="alert"></div>
+        </div>
       </section>
     </main>
   </div>
@@ -925,6 +1003,7 @@
   <script src="./audioPlayer.js"></script>
   <script src="./chatGuide.js"></script>
   <script src="./modelCache.js"></script>
+  <script src="./updateUI.js"></script>
   <script src="./settings.js"></script>
 </body>
 </html>

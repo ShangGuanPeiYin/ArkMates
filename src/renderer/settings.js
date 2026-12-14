@@ -393,8 +393,13 @@
     });
   });
 
+  let softwareUpdates;
   function selectTab(tab) {
-    if (tab === 'software') syncStartup();
+    if (tab === 'software') {
+      syncStartup();
+      softwareUpdates ??= bindUpdateUI(document.getElementById('update-panel'));
+    }
+    softwareUpdates?.(tab === 'software');
     if (tab !== 'behavior') {
       finishTrack();
       window.arkPet.setGuide('off');

@@ -4,7 +4,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { ConfigStore } = require('./configStore');
 const { createLoginStartup } = require('./loginStartup');
-const { createUpdateChecker, isWindowsInstall } = require('./updates');
+const { createUpdateHost } = require('./updateHost');
 const { AudioCache, AUDIO_EXTENSIONS, audioRoot, cachePath, customAudioPath } = require('./audioCache');
 const { chatShortcutEnabled, syncChatShortcut, chatMenuLabel } = require('./chatShortcut');
 const {
@@ -47,7 +47,7 @@ let manager;
 let settingsWindow = null;
 let tray = null;
 let restarting = false;
-let checkUpdates;
+let updates;
 let configStore = null;
 let loadedLore = null;
 let memoryStore = null;
@@ -241,6 +241,7 @@ function buildContextMenu(id) {
     { label: cfg.lockPosition ? '解锁此桌宠位置' : '锁定此桌宠位置',
       click: () => manager.updatePet(id, { lockPosition: !cfg.lockPosition }) },
     { label: '在 PRTS 终端中编辑此桌宠', click: () => edit(id) }, add,
+    updates.menuItem(),
     { label: '隐藏此桌宠', click: () => manager.updatePet(id, { visible: false }) },
     { label: '移除此桌宠', enabled: cfg.pets.length > 1, click: () => manager.removePet(id) },
   ]);
@@ -269,15 +270,13 @@ function buildContextMenu(id) {
       label: '⚙️ 打开设置与切换干员',
       click: () => openSettingsWindow(),
     },
-    {
-      label: '检查更新',
-      click: () => checkUpdates(true),
-    },
+    updates.menuItem(),
     { type: 'separator' },
     {
       label: '重启软件',
       click: () => {
         if (restarting) return;
+        if (updates.installOnQuit()) return void updates.install();
         restarting = true;
         app.relaunch();
         app.quit();
@@ -887,16 +886,18 @@ app.whenReady().then(() => {
     fs.copyFileSync(legacyCfgPath, cfgPath);
   }
   configStore = new ConfigStore(cfgPath);
-  checkUpdates = createUpdateChecker({
-    current: app.getVersion(), configStore,
-    installed: isWindowsInstall(app.isPackaged, process.platform, process.execPath),
-    fetchRelease: (url, options) => net.fetch(url, options),
-    show: options => dialog.showMessageBox(options),
-    open: url => shell.openExternal(url),
-    getUpdater: () => require('electron-updater').autoUpdater,
-    status: text => tray?.setToolTip(text),
-  });
   const cfg = configStore.getAll();
+  updates = createUpdateHost({
+    settings: () => settingsWindow, icon: createAppIcon,
+    refreshTray: () => tray?.setContextMenu(buildContextMenu()),
+    upgrading: fs.existsSync(cfgPath), legacyIgnored: cfg.ignoredUpdateVersion,
+    risks: () => [
+      conversations?.active && 'AI 对话生成',
+      pomodoroTimer && '番茄钟',
+      activeDownloadController && '素材下载',
+      consolidatingThreads.size && '整理记忆',
+    ].filter(Boolean),
+  });
 
   const effectiveRoot = resolveInitialAssetsRoot(cfg.arkPetsRoot);
   if (effectiveRoot && effectiveRoot !== cfg.arkPetsRoot) {
@@ -962,7 +963,7 @@ app.whenReady().then(() => {
 
   syncChatShortcut(globalShortcut, chatShortcutEnabled(cfg.ai), toggleChat);
 
-  if (!isSmokeTest) void checkUpdates(false);
+  if (!isSmokeTest) updates.start();
 
   if (process.argv.includes('--smoke-test')) {
     const { petWindow } = manager.active;
@@ -1004,7 +1005,12 @@ app.whenReady().then(() => {
   }
 });
 
-app.on('before-quit', () => {
+app.on('before-quit', event => {
+  if (updates?.guardQuit()) {
+    event.preventDefault();
+    return;
+  }
+  updates?.stop();
   conversations?.cancelRequest(null, false);
   chatWindow?.quit();
   manager?.active?.walkGuide.stop();

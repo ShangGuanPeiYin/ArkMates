@@ -1304,6 +1304,35 @@ select.field-input option {
 
 #tab-software .toggle-grid { grid-template-columns: 1fr; }
 
+#update-panel .update-summary,
+#update-panel .update-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#update-panel .update-summary { justify-content: space-between; margin-bottom: 12px; }
+#update-panel .update-tools { justify-content: flex-end; }
+#update-version {
+  padding: 2px 6px;
+  font: 600 11.5px var(--font-mono);
+  color: white;
+  background: var(--prts-carbon);
+  border-radius: 2px;
+}
+#update-panel #update-status { margin-left: 6px; font-size: 12px; color: var(--prts-ink-2); }
+#update-panel[data-phase="current"] #update-status { color: #08786e; }
+#update-panel[data-phase="error"] #update-status,
+.update-feedback { color: var(--signal-danger); overflow-wrap: anywhere; }
+.update-feedback:not(:empty) { margin-top: 8px; }
+#update-ignored { padding: 8px 12px; border-left: 3px solid var(--rhodes-cyan); background: var(--rhodes-cyan-soft); }
+.update-period { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr)); gap: 10px; }
+.update-period .field-input { width: auto; }
+.update-period select:disabled, #update-panel button:disabled, #update-dialog button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
 .section-gap-top {
   margin-top: 14px;
 }

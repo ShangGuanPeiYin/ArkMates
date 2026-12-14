@@ -2,7 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const { releaseNotes } = require('../scripts/releaseNotes');
-const { createUpdateChecker, summarizeChanges } = require('../src/main/updates');
+const { createUpdateManager } = require('../src/main/updateManager');
+const { summarizeChanges } = require('../src/main/updates');
 const { version } = require('../package.json');
 
 const sample = [
@@ -49,38 +50,49 @@ test('older releases without notes remain usable, long summaries end cleanly', (
   assert.match(many, /完整日志/);
 });
 
-function harness(current, response, installed = true) {
+function harness(current, installed = true) {
   const shown = [], opened = [];
   let downloads = 0;
-  const check = createUpdateChecker({
-    current, installed, configStore: { getAll: () => ({}) },
-    fetchRelease: async () => ({ ok: true, json: async () => ({ tag_name: 'v2.0.0', body }) }),
-    show: async opts => { shown.push(opts); return { response }; },
-    open: async url => opened.push(url),
+  const name = installed ? 'ArkMates-Setup-2.0.0.exe' : 'ArkMates-2.0.0-win-x64.zip';
+  const assets = [name, 'latest.yml'].map(name => ({ name, state: 'uploaded', size: 42 }));
+  const manager = createUpdateManager({
+    current, installed, platform: 'win32', arch: 'x64',
+    store: { read: () => null, write() {} },
+    fetchRelease: async () => ({ ok: true, json: async () => ({ tag_name: 'v2.0.0', body, assets }) }),
+    show: manual => shown.push(manual), changed() {}, hide() {},
+    open: url => opened.push(url),
     getUpdater: () => { downloads++; throw new Error('unexpected download'); },
   });
-  return { check, shown, opened, downloads: () => downloads };
+  return { manager, shown, opened, downloads: () => downloads };
 }
 
-test('new version preview is available before choosing an action on all platforms', async () => {
+test('new version preview is available before choosing an action on all platforms', async t => {
   for (const installed of [true, false]) {
-    const h = harness('1.9.0', installed ? 3 : 0, installed);
-    await h.check();
-    assert.match(h.shown[0].detail, /本次更新\n【新增】支持查看更新/);
-    assert.doesNotMatch(h.shown[0].detail, /安装步骤|example.org/);
+    const h = harness('1.9.0', installed);
+    t.after(h.manager.stop);
+    await h.manager.check(false);
+    const changes = h.manager.state().release.changes;
+    assert.deepEqual(h.shown, [false]);
+    assert.match(changes, /【新增】支持查看更新/);
+    assert.doesNotMatch(changes, /安装步骤|example.org/);
+    await h.manager.action('log');
     assert.deepEqual(h.opened, ['https://github.com/ShangGuanPeiYin/ArkMates/releases/tag/v2.0.0']);
     assert.equal(h.downloads(), 0);
   }
 });
 
-test('manual check can revisit the current changelog, startup stays quiet and newer builds never show older notes', async () => {
-  const h = harness('2.0.0', 1);
-  await h.check();
+test('manual check can revisit the current changelog, startup stays quiet and newer builds never show older notes', async t => {
+  const h = harness('2.0.0');
+  t.after(h.manager.stop);
+  await h.manager.check(false);
   assert.equal(h.shown.length, 0);
-  await h.check(true);
-  assert.match(h.shown[0].detail, /【修复】解决界面闪烁/);
+  await h.manager.check(true);
+  assert.deepEqual(h.shown, [true]);
+  assert.match(h.manager.state().release.changes, /【修复】解决界面闪烁/);
+  await h.manager.action('log');
   assert.equal(h.opened.length, 1);
-  const ahead = harness('2.1.0', 0);
-  await ahead.check(true);
-  assert.equal(ahead.shown[0].detail, '');
+  const ahead = harness('2.1.0');
+  t.after(ahead.manager.stop);
+  await ahead.manager.check(true);
+  assert.equal(ahead.manager.state().release.changes, '');
 });

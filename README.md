@@ -3,16 +3,16 @@
   <h1>ArkMates</h1>
   <p><strong>AI 任务完成时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.7.1 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.8.0 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.1/ArkMates-Setup-1.7.1.exe">Windows 安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.1/ArkMates-1.7.1-win-x64.zip">Windows 便携版</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.1/ArkMates-1.7.1-linux-amd64.deb">Ubuntu DEB</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.1/ArkMates-1.7.1-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.1/ArkMates-1.7.1-mac-arm64.dmg">macOS arm64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.1/ArkMates-1.7.1-mac-arm64.zip">arm64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.1/ArkMates-1.7.1-mac-x64.dmg">macOS x64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.1/ArkMates-1.7.1-mac-x64.zip">x64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.0/ArkMates-Setup-1.8.0.exe">Windows 安装版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.0/ArkMates-1.8.0-win-x64.zip">Windows 便携版</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.0/ArkMates-1.8.0-linux-amd64.deb">Ubuntu DEB</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.0/ArkMates-1.8.0-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.0/ArkMates-1.8.0-mac-arm64.dmg">macOS arm64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.0/ArkMates-1.8.0-mac-arm64.zip">arm64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.0/ArkMates-1.8.0-mac-x64.dmg">macOS x64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.0/ArkMates-1.8.0-mac-x64.zip">x64 ZIP</a> ·
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
   </p>
 </div>
@@ -191,9 +191,20 @@ Claude Code 的免打扰需要识别到受支持的终端或编辑器，且标�
 - **开机自动启动** 开启后，当前用户登录系统时会启动 ArkMates。开机启动使用 Windows 登录项、macOS 应用登录项或 Linux 桌面自动启动文件。移动便携版或 AppImage 后，请在新位置重新开启。
 - **启动时自动打开设置中心** 关闭后，启动时只显示桌宠和托盘。需要调整设置时，右键干员或托盘图标即可打开设置中心。
 
-![软件设置中的两个启动开关](./assets/screenshots/settings-software.png)
+![Windows 安装版的启动设置与软件更新](./assets/screenshots/settings-software.png)
 
 重新启动会沿用队列顺序、选中项、干员服装、备注、缩放、翻转、透明度、隐藏状态和巡逻设置。位置发生变化时每 30 秒保存一次，正常退出时再保存。开启自主行走的干员会继续按巡逻范围活动，屏幕布局变化时会将桌宠移回可见区域。
+
+### 软件更新
+
+在「05 软件设置 → 软件更新」中查看当前版本、上次检查时间和更新日志。点击「检查更新」立即查询正式版，手动检查可查看已忽略或延后的版本。右键干员或托盘图标也能查看更新及下载进度。
+
+- **检查时间** 默认在启动约 10 秒后检查，15 分钟内重启可复用上次成功结果。常驻时默认每天检查一次，也可选每 6 小时、12 小时、3 天或每周一次。启动检查和定期检查可分别关闭。休眠期间错过的检查会在恢复后合并执行。
+- **稍后提醒** 可选择 1 小时后、6 小时后、明天上午 9 点、3 天后、7 天后或下次启动。直接关闭新版本提醒或按 `Esc` 默认延后 24 小时。已预约的提醒不依赖定期检查开关。
+- **忽略此版本** 只跳过这一个版本，可在软件设置中点「恢复提醒」。后续新版本正常通知。
+- **免打扰** 锁屏时暂缓自动弹窗。默认还会避开全屏应用，Windows 检测前台窗口，macOS 依据系统报告的全屏或演示状态，Linux X11 需要 `xprop`。Wayland 和缺少检测工具的环境无法识别全屏。
+- **下载与安装** Windows 安装版可在后台下载，显示进度、速度与预计剩余时间，支持取消和重试。「自动下载更新包」默认关闭。校验通过后选「立即重启安装」「稍后安装」，或勾选「退出软件时安装此版本」。退出安装只针对本次下载，可在退出前取消勾选。重启前请保存内容，AI 回复、素材下载和番茄钟可能中断。
+- **其他版本** Windows 便携版、Ubuntu 和 macOS 打开对应架构的官方安装包链接。源码运行时打开版本发布页。升级后首次启动会展示一次本版摘要，可随时回看完整发布日志。
 
 ## 快捷操作
 
@@ -212,13 +223,14 @@ Claude Code 的免打扰需要识别到受支持的终端或编辑器，且标�
 
 ## 数据与隐私
 
-启动和手动检查更新时会请求 GitHub Releases 的公开版本信息。自动检查失败时静默跳过，手动检查会显示结果。选择自动更新后，electron-updater 会向 GitHub 请求版本清单和安装包，清单请求包含更新器在本机生成的随机标识。
+启用自动检查或手动检查时会请求 GitHub Releases 的公开版本信息。自动检查失败时静默延后重试，手动检查会显示结果。Windows 安装版开始下载时，electron-updater 会向 GitHub 请求版本清单和安装包，清单请求包含更新器在本机生成的随机标识。
 
 **API Key、聊天记录和记忆以明文保存在本机。** 不要把整个用户数据目录上传到公开仓库或附在问题反馈中。
 
 | 内容 | 保存位置 |
 | --- | --- |
 | 设置、API Key、自定义音频路径 | `%APPDATA%\ArkMates\config.json` |
+| 更新偏好、版本摘要、提醒时间和已读记录 | `%APPDATA%\ArkMates\update-state.json` |
 | 会话、摘要和长期记忆 | `%APPDATA%\ArkMates\companion-memory.json` |
 | 干员档案与专属补充 | `%APPDATA%\ArkMates` 下的 `operator-lore.json`、`operator-lore-notes.json` |
 | 模型与目录索引 | 用户选择的素材目录，在线获取时默认使用 `%APPDATA%\ArkMates\ark-models` |
@@ -267,7 +279,12 @@ ArkMates/
 ├── scripts/verify-macos.sh         # 校验两种架构的 DMG 和 ZIP 内的应用
 ├── src/
 │   ├── main/
-│   │   ├── updates.js              # 启动检查、更新摘要、版本忽略与 Windows 安装版更新
+│   │   ├── updates.js              # 正式版及平台附件检查、下载校验和安装
+│   │   ├── updateManager.js        # 启动及定期检查、提醒调度、下载与安装选择
+│   │   ├── updateState.js          # 更新偏好和单版本延后记录
+│   │   ├── updateHost.js           # 更新窗口、托盘、休眠与安装前提醒
+│   │   ├── updateQuiet.js          # 按需检测前台全屏状态
+│   │   ├── updatePreload.js        # 仅向更新弹窗开放更新操作
 │   │   ├── loginStartup.js         # 用户登录时自动启动与系统状态查询
 │   │   ├── petManager.js           # 多桌宠窗口、鼠标、巡逻、队列和事件分发
 │   │   ├── index.js                # 应用入口、窗口与托盘、IPC、计时和素材协议
@@ -308,6 +325,7 @@ ArkMates/
 │       ├── skinSelection.js        # 服装选择优先级、翻页与按需下载部署
 │       ├── petSettings.js          # 队列编号、部署与互动音频接口选择
 │       ├── chatGuide.js            # 04 页 AI 对话指南、收起动画与焦点返回
+│       ├── update.html / update.css / updateUI.js  # 更新弹窗和设置页更新面板
 │       └── settings.*              # PRTS 设置终端、软件启动设置、AI 对话指南、单行服装栏与双端巡逻滑轨
 ├── tests/                          # Node.js 单元测试，覆盖范围见下方表格
 ├── package.json                    # 依赖、运行脚本与跨平台打包配置
@@ -321,7 +339,10 @@ ArkMates/
 
 | 测试文件 | 覆盖范围 |
 | :--- | :--- |
-| [updates.test.js](./tests/updates.test.js) | 正式版比较、忽略与手动检查、安装版识别、取消下载、校验失败与发布页回退 |
+| [updates.test.js](./tests/updates.test.js) | 正式版附件、平台匹配、取消重试、清单校验和退出安装授权 |
+| [updateManager.test.js](./tests/updateManager.test.js) | 启动和定期调度、恢复、提醒期限、忽略、下载与升级介绍 |
+| [updateQuiet.test.js](./tests/updateQuiet.test.js) | 全屏判断、跨显示器和不支持平台的回退 |
+| [updateUI.test.js](./tests/updateUI.test.js) | 设置面板和更新弹窗的按钮、进度、错误及状态切换 |
 | [releaseNotes.test.js](./tests/releaseNotes.test.js) | 版本匹配、日志分组、发布正文生成、弹窗摘要、旧版本兼容与手动回看 |
 | [audioCache.test.js](./tests/audioCache.test.js) | 双源下载去重、中日配回退、独立音量与继承、零音量跳过、工具覆盖、本地文件安全、空闲和系统唤醒、高延迟设备、坏缓存修复、慢下载、播放停滞、备用音顺序与连点取消 |
 | [assets.test.js](./tests/assets.test.js) | 请求注入、双向换源、超时与取消、自定义镜像、空索引保护、特殊字符与无后缀骨骼、目录越界、坏缓存修复、写入失败清理、批量失败统计与错误原因 |

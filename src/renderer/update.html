@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'" />
+  <title>ArkMates 更新</title>
+  <link rel="stylesheet" href="./settings.css" />
+  <link rel="stylesheet" href="./update.css" />
+</head>
+<body id="update-dialog">
+  <header>
+    <span class="section-code" translate="no">// SYSTEM UPDATE</span>
+    <span translate="no">ArkMates</span>
+    <button type="button" class="icon-control" data-update="close" aria-label="关闭" title="关闭">
+      <svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <path d="M3 3L13 13M3 13L13 3" />
+      </svg>
+    </button>
+  </header>
+  <main>
+    <div class="update-heading">
+      <h1 id="update-status" role="status">正在读取版本信息…</h1>
+      <span class="stat-pill" id="update-version" translate="no"></span>
+    </div>
+    <div id="update-meta"></div>
+    <div class="panel" id="update-content">
+      <div id="update-download" class="hidden">
+        <div class="update-heading">
+          <strong id="update-bytes"></strong>
+          <strong id="update-percent"></strong>
+        </div>
+        <progress max="100" aria-label="更新包下载进度"></progress>
+        <div id="update-speed" class="toggle-sub"></div>
+      </div>
+      <div id="update-error" class="hidden" role="alert"></div>
+      <div id="update-notes" class="hidden">
+        <div class="update-heading">
+          <h2 class="panel-title">本次更新</h2>
+          <button type="button" class="update-link" data-update="log">查看完整日志 ↗</button>
+        </div>
+        <div id="update-changes"></div>
+      </div>
+      <p id="update-hint"></p>
+      <p id="update-risks" class="hidden"></p>
+      <label id="update-on-quit" class="hidden"><input type="checkbox" /> 退出软件时安装此版本</label>
+    </div>
+    <div class="update-feedback" role="alert"></div>
+  </main>
+  <footer>
+    <button type="button" class="update-link hidden" data-update="ignore">忽略此版本</button>
+    <select id="update-snooze" class="field-input hidden" aria-label="稍后提醒">
+      <option value="" selected disabled>稍后提醒</option>
+      <option value="1h">1 小时后</option>
+      <option value="6h">6 小时后</option>
+      <option value="tomorrow">明天</option>
+      <option value="3d">3 天后</option>
+      <option value="7d">7 天后</option>
+      <option value="startup">下次启动时</option>
+    </select>
+    <button type="button" class="btn-ghost hidden" data-update="page">前往发布页 ↗</button>
+    <button type="button" class="btn-ghost hidden" data-update="cancel">取消下载</button>
+    <button type="button" class="btn-primary hidden" data-update="download">下载更新</button>
+    <button type="button" class="btn-primary hidden" data-update="retry">重试</button>
+    <button type="button" class="btn-primary hidden" data-update="dismiss">知道了</button>
+    <button type="button" class="btn-ghost hidden" data-update="background">稍后安装</button>
+    <button type="button" class="btn-primary hidden" data-update="install">立即重启安装</button>
+  </footer>
+  <script src="./updateUI.js"></script>
+</body>
+</html>
