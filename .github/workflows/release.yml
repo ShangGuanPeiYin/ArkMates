@@ -94,6 +94,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run dist:mac
+      - name: Verify signed apps in both DMGs and ZIPs
+        run: bash scripts/verify-macos.sh
       - name: Verify and collect macos packages
         shell: pwsh
         run: |

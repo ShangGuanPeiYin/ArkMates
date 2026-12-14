@@ -3,16 +3,16 @@
   <h1>ArkMates</h1>
   <p><strong>AI 任务完成时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.6.3 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.6.4 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.3/ArkMates-Setup-1.6.3.exe">Windows 安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.3/ArkMates-1.6.3-win-x64.zip">Windows 便携版</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.3/ArkMates-1.6.3-linux-amd64.deb">Ubuntu DEB</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.3/ArkMates-1.6.3-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.3/ArkMates-1.6.3-mac-arm64.dmg">macOS arm64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.3/ArkMates-1.6.3-mac-arm64.zip">arm64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.3/ArkMates-1.6.3-mac-x64.dmg">macOS x64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.3/ArkMates-1.6.3-mac-x64.zip">x64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.4/ArkMates-Setup-1.6.4.exe">Windows 安装版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.4/ArkMates-1.6.4-win-x64.zip">Windows 便携版</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.4/ArkMates-1.6.4-linux-amd64.deb">Ubuntu DEB</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.4/ArkMates-1.6.4-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.4/ArkMates-1.6.4-mac-arm64.dmg">macOS arm64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.4/ArkMates-1.6.4-mac-arm64.zip">arm64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.4/ArkMates-1.6.4-mac-x64.dmg">macOS x64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.4/ArkMates-1.6.4-mac-x64.zip">x64 ZIP</a> ·
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
   </p>
 </div>
@@ -30,7 +30,7 @@
 1. **按平台安装并启动。**
    - **Windows x64** 运行 Setup 安装程序，或完整解压便携 ZIP 后启动 `ArkMates.exe`。
    - **Ubuntu x64** 在下载目录执行 `sudo apt install ./ArkMates-*-linux-amd64.deb`，或给 .AppImage 添加执行权限后双击运行。X11 下可用 `sudo apt install xdotool wmctrl` 启用窗口检测与切换，Wayland 下自动停用这两项功能。
-   - **macOS** Apple 芯片选 arm64，Intel 选 x64。打开 DMG 或解压 ZIP，将 ArkMates 拖入「应用程序」。应用未签名，首次打开若被拦截，请确认来源可信后在「系统设置 → 隐私与安全性」选择「仍要打开」。窗口检测和切换需要按提示允许辅助功能及自动化权限。
+   - **macOS** Apple 芯片选 arm64，Intel 选 x64。打开 DMG 或解压 ZIP，将 ArkMates 拖入「应用程序」。本版使用临时签名，未经 Apple 公证。若提示「无法验证开发者」，请先核对来源和文件完整性，再参考 [Apple 的首次打开说明](https://support.apple.com/zh-cn/102445)。若提示「已损坏」，请停止打开，重新从本项目发布页下载并核对 SHA-256。若仍失败，请反馈系统版本、芯片型号和下载文件名。窗口检测和切换需要按提示允许辅助功能及自动化权限。
 2. **获取干员目录。** 在「01 干员与素材」点击「在线获取干员目录」，或选择已有的本地素材文件夹。
 3. **选择干员。** 在「01 干员与素材」搜索干员，点击带「云端」标记的卡片即可下载并部署。已有 ArkPets 或 Ark-Models 素材时，点击「选择已有本地文件夹」，选中包含 `models_data.json` 的根目录。
 4. **按需配置 AI 对话。** 工具监测、桌面巡逻、点击互动和番茄钟都不需要 API Key。如果想和干员聊天，需在「04 番茄钟与对话」点击「配置模型」，填写你自己的模型 API Key（或连接本地 Ollama）。
@@ -65,6 +65,7 @@
 
 ### 点击音效与互动语音
 
+- **闲置后首次点击。** 首次播放或闲置约 10 秒后，会先用约 0.2 秒唤醒音频输出，再播放短音效，播完后接上语音。音效加载超时仍会尝试播放语音。
 - **先设默认值。** 选择「全局默认」，分别开关基建点击音效和干员语音。两路音量均默认为 65%，可在 0%～100% 之间调整。点击「试听点击效果」检查组合。
 - **再按桌宠调整。** 选择「当前桌宠」并修改任一点击设置后，音效和语音均独立保存。点击「恢复跟随默认」即可重新使用全局默认值。
 - **选择配音。** 支持中配和日配。两个来源都找不到中配时，会尝试日配。敌方单位只播放点击音效。连续点击会停止上一句，避免叠音。
@@ -233,6 +234,8 @@ npm start
 
 在对应平台执行 `npm run dist:win`、`npm run dist:linux` 或 `npm run dist:mac` 打包。Windows 安装依赖后，也可双击根目录的 `启动方舟桌宠.vbs` 静默启动。运行 `npm run dist` 可在 `dist` 目录生成 Windows 安装包和便携 ZIP。
 
+在 macOS 打包后执行 `bash scripts/verify-macos.sh`，分别解压 ZIP 和挂载 DMG，检查应用和嵌套组件的签名、架构与版本，并用本机架构的可执行文件运行 Electron 的 Node 模式。此项检查不验证 Apple 公证或首次打开时的系统放行结果。
+
 从旧版源码升级时，先从托盘退出旧实例，重新执行 `npm ci`。Windows 透明无框窗口依赖 [Electron 的失焦重绘修复](https://github.com/electron/electron/pull/47957)，请确认运行时版本与锁文件一致。
 
 <details>
@@ -249,6 +252,7 @@ ArkMates/
 ├── scripts/launcher.cs             # 本地 Electron 启动器源码
 ├── scripts/releaseNotes.js         # 按版本提取更新条目并分组
 ├── scripts/release-install.md      # 发布页的通用检查更新与安装说明
+├── scripts/verify-macos.sh         # 校验两种架构的 DMG 和 ZIP 内的应用
 ├── src/
 │   ├── main/
 │   │   ├── updates.js              # 启动检查、更新摘要、版本忽略与 Windows 安装版更新
@@ -280,7 +284,7 @@ ArkMates/
 │   └── renderer/
 │       ├── pet.*                   # Spine 画布、同层移动、状态胶囊与提醒
 │       ├── chat.*                  # 对话消息、标题栏工具和多行输入
-│       ├── audioPlayer.js          # 桌宠和试听共用的分通道音量、播放与取消逻辑
+│       ├── audioPlayer.js          # 点击音效解码缓存、空闲唤醒、语音衔接与分通道取消
 │       ├── renderQuality.js        # 高清超采样、Spine 纹理过滤与显示缩放监听
 │       ├── skinSelection.js        # 服装选择优先级、翻页与按需下载部署
 │       ├── petSettings.js          # 队列编号、部署与互动音频接口选择
@@ -300,7 +304,7 @@ ArkMates/
 | :--- | :--- |
 | [updates.test.js](./tests/updates.test.js) | 正式版比较、忽略与手动检查、安装版识别、取消下载、校验失败与发布页回退 |
 | [releaseNotes.test.js](./tests/releaseNotes.test.js) | 版本匹配、日志分组、发布正文生成、弹窗摘要、旧版本兼容与手动回看 |
-| [audioCache.test.js](./tests/audioCache.test.js) | 双源下载与去重、中日配回退、独立音量默认值与裁剪、换装继承、零音量跳过、工具覆盖、本地文件安全、连点取消和合成音降级 |
+| [audioCache.test.js](./tests/audioCache.test.js) | 双源下载去重、中日配回退、独立音量与继承、零音量跳过、工具覆盖、本地文件安全、闲置唤醒、播放顺序、解码重试、超时、连点取消和合成音降级 |
 | [assets.test.js](./tests/assets.test.js) | 请求注入、双向换源、超时与取消、自定义镜像、空索引保护、特殊字符与无后缀骨骼、目录越界、坏缓存修复、写入失败清理、批量失败统计与错误原因 |
 | [monitors.test.js](./tests/monitors.test.js) | 配置持久化、默认值合并及三种 AI 工具的状态识别 |
 | [walk.test.js](./tests/walk.test.js) | 步幅与动画同步、亚像素位置、巡逻边界、拖拽落地、阻尼回升、越界归位与中断 |

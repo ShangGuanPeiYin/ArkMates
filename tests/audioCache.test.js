@@ -247,6 +247,124 @@ test('rapid taps stop previous playback and double-click invalidates a late voic
   assert.equal(played.length, 2);
 });
 
+function clickFixture(t) {
+  const sources = [], primers = [], media = [];
+  const cfg = { operatorId, arkPetsRoot: 'one' };
+  const ctx = {
+    state: 'running', currentTime: 5, decodes: 0,
+    resume() { this.state = 'running'; },
+    decodeAudioData() { this.decodes++; return { duration: 0.125 }; },
+    createGain() { return { gain: {}, connect() {}, disconnect() {} }; },
+    createConstantSource() {
+      const primer = { offset: {}, connect() {}, start() {}, stop(at) { this.end = at; } };
+      primers.push(primer);
+      return primer;
+    },
+    createBufferSource() {
+      const source = {
+        connect(gain) { this.volume = gain.gain.value; },
+        start(at) { this.startTime = at; },
+        stop() { this.stopped = true; this.onended(); },
+      };
+      sources.push(source);
+      return source;
+    },
+  };
+  const original = { AudioContext: global.AudioContext, Audio: global.Audio };
+  t.after(() => {
+    for (const [key, value] of Object.entries(original)) {
+      if (value === undefined) delete global[key];
+      else global[key] = value;
+    }
+  });
+  global.AudioContext = class { constructor() { return ctx; } };
+  global.Audio = class {
+    constructor(url) { this.url = url; }
+    play() { media.push(this.url); }
+    pause() {}
+  };
+  t.mock.method(global, 'fetch', async () => mp3());
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  async function tick(ms) {
+    now += ms;
+    t.mock.timers.tick(ms);
+    await flush();
+  }
+  const player = createAudioPlayer({
+    resolveClickAudio: ({ channel }) => channel === 'sfx'
+      ? { sfxUrl: 'click', clickSfxVolume: 0.42 } : { voiceUrl: 'voice', clickVoiceVolume: 0.5 },
+  }, () => cfg);
+  return { player, cfg, ctx, sources, primers, media, tick, flush };
+}
+
+test('cold clicks wait for the device and actual clip end, warm clicks reuse decoded audio', async t => {
+  const { player, cfg, ctx, sources, primers, media, tick, flush } = clickFixture(t);
+  player.click();
+  await flush();
+  assert.equal(sources[0].startTime, 5.2);
+  assert.equal(primers[0].end, 5.2);
+  assert.equal(sources[0].volume, 0.42);
+  await tick(700); // Simulate the output clock lagging behind wall time.
+  assert.deepEqual(media, []);
+  sources[0].onended();
+  await flush();
+  await tick(54);
+  assert.deepEqual(media, []);
+  await tick(1);
+  assert.deepEqual(media, ['voice']);
+  player.click();
+  await flush();
+  assert.equal(sources[1].startTime, 5);
+  assert.equal(primers.length, 1);
+  await tick(15000);
+  player.click();
+  await flush();
+  assert.equal(sources[2].startTime, 5.2);
+  assert.equal(ctx.decodes, 1);
+  await tick(500);
+  ctx.state = 'suspended';
+  cfg.arkPetsRoot = 'two';
+  player.click();
+  await flush();
+  assert.equal(ctx.state, 'running');
+  assert.equal(sources[3].startTime, 5.2);
+  assert.equal(ctx.decodes, 2);
+  player.cancelClick();
+  assert.ok(sources[3].stopped);
+  const count = media.length;
+  await tick(2000);
+  assert.equal(media.length, count);
+});
+
+test('a stalled click cannot block voice or play after it', async t => {
+  const { player, ctx, sources, media, tick, flush } = clickFixture(t);
+  let finish;
+  ctx.decodeAudioData = () => new Promise(resolve => { finish = resolve; });
+  player.click();
+  await flush();
+  await tick(1500);
+  assert.deepEqual(media, ['voice']);
+  finish({ duration: 0.125 });
+  await flush();
+  assert.equal(sources.length, 0);
+  assert.deepEqual(media, ['voice']);
+});
+
+test('failed click decodes fall back to media playback and retry next time', async t => {
+  const { player, ctx, sources, media, flush } = clickFixture(t);
+  ctx.decodeAudioData = () => { throw Error('decode failed'); };
+  player.click();
+  await flush();
+  assert.deepEqual(media, ['click']);
+  ctx.decodeAudioData = () => ({ duration: 0.125 });
+  player.click();
+  await flush();
+  assert.equal(sources.length, 1);
+});
+
 test('disabled alerts, explicit silence and failed playback respect preview and fallback semantics', async t => {
   const config = { ...DEFAULT_CONFIG, soundEnabled: false };
   let calls = 0;
