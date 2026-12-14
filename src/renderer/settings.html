@@ -220,12 +220,9 @@
             </div>
           </div>
           <div class="audio-row">
-            <span>配音语种</span>
-            <div class="audio-lang" role="group" aria-label="配音语种">
-              <label><input type="radio" name="voice-lang" value="cn" /><span>中配</span></label>
-              <label><input type="radio" name="voice-lang" value="jp" /><span>日配</span></label>
-            </div>
-            <span id="voice-hint" class="toggle-sub"></span>
+            <label for="voice-lang">配音语种</label>
+            <select id="voice-lang" class="mirror-select" aria-describedby="voice-hint" disabled></select>
+            <span id="voice-hint" class="toggle-sub" role="status"></span>
             <button type="button" id="click-preview" class="btn-ghost btn-sm">试听点击效果</button>
           </div>
         </section>
@@ -999,6 +996,7 @@
   <script src="../../node_modules/pixi-spine/dist/pixi-spine.js"></script>
   <script src="./skinSelection.js"></script>
   <script src="./petSettings.js"></script>
+  <script src="../voiceLanguages.js"></script>
   <script src="./renderQuality.js"></script>
   <script src="./audioPlayer.js"></script>
   <script src="./chatGuide.js"></script>

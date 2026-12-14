@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 
 const { ALERT_SOUND_PRESETS } = require('./audioCache');
+const { voiceLanguages } = require('../voiceLanguages');
 const { resolveOperatorBaseId } = require('./loreStore');
 
 const TOOL_IDS = ['antigravity', 'codex', 'dsh', 'claude'];
@@ -120,7 +121,8 @@ function normalizeAudio(audio) {
     for (const key of ['clickSfxVolume', 'clickVoiceVolume']) {
       if (Number.isFinite(value?.[key])) result[key] = Math.max(0, Math.min(1, value[key]));
     }
-    if (['cn', 'jp'].includes(value?.voiceLang)) result.voiceLang = value.voiceLang;
+    const lang = value?.voiceLang;
+    if (typeof lang === 'string' && lang !== 'original' && Object.hasOwn(voiceLanguages, lang)) result.voiceLang = lang;
     return result;
   }
   const defaults = click(audio?.defaults, DEFAULT_CONFIG.audio.defaults);

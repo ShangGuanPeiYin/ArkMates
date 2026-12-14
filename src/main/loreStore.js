@@ -113,8 +113,9 @@ function install(file, data) {
 }
 
 class LoreStore {
-  constructor(file, fetchImpl = globalThis.fetch) {
+  constructor(file, fetchImpl = globalThis.fetch, voices) {
     this.file = file;
+    this.voices = voices;
     this.notesFile = path.join(path.dirname(file), 'operator-lore-notes.json');
     this.fetchImpl = fetchImpl;
     this.syncPromise = null;
@@ -178,6 +179,8 @@ class LoreStore {
         const data = { version: 2, index, updatedAt: Date.now() };
         install(this.file, data);
         this.data = data;
+        try { this.voices?.update(words); }
+        catch (error) { console.warn('配音索引更新失败，保留现有语种', error.message); }
       }).finally(() => { this.syncPromise = null; });
     }
     return this.syncPromise;

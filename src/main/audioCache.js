@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { resolveOperatorBaseId, resolveLoreCharId } = require('./loreStore');
+const { VoiceCatalog } = require('./voiceCatalog');
 
 const SOURCES = [
   'https://torappu.prts.wiki/assets/audio/',
@@ -42,7 +43,7 @@ function customAudioPath(file) {
 // junctions and symlinks even on cache misses, before creating directories.
 function cachePath(root, rel) {
   if (typeof rel !== 'string' || !(rel === CLICK || Object.values(ALERT_SOUND_PRESETS).includes(rel)
-    || /^voice(?:_cn)?\/char_\d{3,4}_[a-z0-9]+\/cn_03[46]\.mp3$/i.test(rel))) return null;
+    || /^voice(?:_cn|_en|_kr|_custom)?\/char_\d{3,4}_[a-z0-9]+(?:_[a-z0-9_]+)?(?:#\d+)?\/cn_03[46]\.mp3$/.test(rel))) return null;
   let current = root;
   for (const segment of ['', ...rel.split('/')]) {
     current = path.join(current, segment);
@@ -67,8 +68,9 @@ function resolveAlertSettings(alerts, { toolId, soundOverride, customPathOverrid
 }
 
 class AudioCache {
-  constructor(root, fetchAudio = fetch) {
+  constructor(root, fetchAudio = fetch, voices = new VoiceCatalog()) {
     this.root = root;
+    this.voices = voices;
     this.fetchAudio = fetchAudio;
     this.pending = new Map();
     this.missingUntil = new Map();
@@ -76,10 +78,11 @@ class AudioCache {
 
   async download(rel, file) {
     let missing = 0;
+    const encoded = rel.replaceAll('#', '%23');
     for (const source of SOURCES) {
       let bytes;
       try {
-        const response = await this.fetchAudio(source + rel, { signal: AbortSignal.timeout(6000) });
+        const response = await this.fetchAudio(source + encoded, { signal: AbortSignal.timeout(6000) });
         if (response.status === 404) missing++;
         if (!response.ok || response.headers.get('content-type')?.startsWith('text/')) continue;
         bytes = Buffer.from(await response.arrayBuffer());
@@ -93,7 +96,7 @@ class AudioCache {
         fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(temp, bytes, { flag: 'wx' });
         fs.renameSync(temp, file);
-        return 'arkpet://audio/cache/' + rel;
+        return 'arkpet://audio/cache/' + encoded;
       } finally {
         fs.rmSync(temp, { force: true });
       }
@@ -110,7 +113,7 @@ class AudioCache {
       const file = cachePath(this.root, rel);
       if (!file) return null;
       const stat = fs.statSync(file, { throwIfNoEntry: false });
-      if (!refresh && stat?.isFile() && stat.size) return 'arkpet://audio/cache/' + rel;
+      if (!refresh && stat?.isFile() && stat.size) return 'arkpet://audio/cache/' + rel.replaceAll('#', '%23');
       if (this.missingUntil.get(rel) > Date.now()) return MISSING;
       if (!this.pending.has(rel)) {
         this.pending.set(rel, this.download(rel, file).finally(() => this.pending.delete(rel)));
@@ -121,15 +124,18 @@ class AudioCache {
     }
   }
 
-  async voice(charId, lang, line) {
-    if (!charId) return null;
-    const suffix = '/' + charId + '/' + line + '.mp3';
-    if (lang === 'cn') {
-      const cn = await this.get('voice_cn' + suffix);
-      if (cn !== MISSING) return cn;
+  async voice(operatorId, type, lang, line) {
+    const tracks = this.voices.tracks(operatorId, type);
+    const languages = Object.keys(tracks);
+    if (languages.includes(lang)) languages.unshift(lang);
+    for (const code of new Set(languages)) {
+      for (const folder of tracks[code]) {
+        const result = await this.get(folder + '/' + line + '.mp3');
+        // Only confirmed absence on both sources warrants changing the recording.
+        if (result !== MISSING) return result;
+      }
     }
-    const jp = await this.get('voice' + suffix);
-    return jp === MISSING ? null : jp;
+    return null;
   }
 
   async clickSound(repair) {
@@ -155,7 +161,7 @@ class AudioCache {
     const [sfx, voiceUrl] = await Promise.all([
       audible ? this.clickSound(channel === 'sfx' && repairClick === true) : null,
       channel !== 'sfx' && settings.clickVoiceEnabled && clickVoiceVolume > 0
-        ? this.voice(resolveLoreCharId(operatorId, type), settings.voiceLang, 'cn_034') : null,
+        ? this.voice(operatorId, type, settings.voiceLang, 'cn_034') : null,
     ]);
     const sfxUrl = sfx === MISSING ? null : sfx;
     return { sfxUrl, voiceUrl, clickSfxVolume, clickVoiceVolume,
@@ -171,7 +177,7 @@ class AudioCache {
       if (file) url = 'arkpet://audio/custom?path=' + encodeURIComponent(file);
     } else if (sound === 'operator_cn036') {
       const { voiceLang } = resolveClickSettings(audio, options.operatorId, type);
-      url = await this.voice(resolveLoreCharId(options.operatorId, type), voiceLang, 'cn_036');
+      url = await this.voice(options.operatorId, type, voiceLang, 'cn_036');
     } else if (Object.hasOwn(ALERT_SOUND_PRESETS, sound) && ALERT_SOUND_PRESETS[sound]) {
       url = await this.get(ALERT_SOUND_PRESETS[sound]);
     }

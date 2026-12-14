@@ -821,7 +821,7 @@
   const sfxVolume = document.getElementById('click-sfx-volume');
   const voiceVolume = document.getElementById('click-voice-volume');
   const resetClick = document.getElementById('click-reset');
-  const languages = [...document.querySelectorAll('input[name="voice-lang"]')];
+  const language = document.getElementById('voice-lang');
   let audioOperator = null;
   const alertRows = new Map();
 
@@ -846,13 +846,15 @@
     document.querySelector('#click-title .scope').classList.toggle('shared', global);
     document.querySelector('#click-title .scope').textContent = global ? '全局共享' : petLabel(controls.selected);
     const value = { ...currentCfg.audio.defaults, ...(!global && override) };
+    const available = previewGroup?.voiceLangs ?? (previewGroup && !enemy ? ['cn', 'jp'] : []);
+    const selection = voiceSelection(available, value.voiceLang, global);
     scope.options[0].textContent = '当前桌宠 · ' + (previewGroup?.name || currentCfg.operatorId);
     document.getElementById('click-state').textContent = global ? '未单独设置的桌宠共用'
       : override ? '已单独设置' : '跟随默认';
     resetClick.classList.toggle('hidden', global || !override);
     clickSfx.checked = value.clickSfxEnabled;
     clickSfx.disabled = !global && !previewGroup;
-    clickVoice.disabled = !global && (!previewGroup || enemy);
+    clickVoice.disabled = !global && !available.length;
     clickVoice.checked = value.clickVoiceEnabled && !clickVoice.disabled;
     sfxVolume.disabled = clickSfx.disabled;
     voiceVolume.disabled = clickVoice.disabled;
@@ -860,18 +862,23 @@
       slider.value = Math.round(value[slider.name] * 100);
       showClickVolume(slider);
     }
-    for (const input of languages) {
-      input.checked = input.value === value.voiceLang;
-      input.disabled = clickVoice.disabled;
+    const key = selection.choices.join(',');
+    if (language.dataset.choices !== key) {
+      const options = selection.choices.map(code => new Option(voiceLanguages[code], code));
+      language.replaceChildren(...(options.length ? options : [new Option('无可用配音', '')]));
+      language.dataset.choices = key;
     }
-    document.getElementById('voice-hint').textContent = enemy ? '敌方单位仅可试听点击音效' : '缺少中配时自动使用日配';
+    language.disabled = selection.choices.length < 2;
+    language.value = selection.value || '';
+    document.getElementById('voice-hint').textContent = enemy ? '敌方单位仅可试听点击音效'
+      : previewGroup || global ? selection.hint : '请先选择干员';
   }
 
   function clickValues() {
     return {
       clickSfxEnabled: clickSfx.checked, clickVoiceEnabled: clickVoice.checked,
       clickSfxVolume: sfxVolume.valueAsNumber / 100, clickVoiceVolume: voiceVolume.valueAsNumber / 100,
-      voiceLang: languages.find(input => input.checked).value,
+      voiceLang: language.value,
     };
   }
 
@@ -891,9 +898,7 @@
 
   clickSfx.addEventListener('change', () => saveClick({ clickSfxEnabled: clickSfx.checked }));
   clickVoice.addEventListener('change', () => saveClick({ clickVoiceEnabled: clickVoice.checked }));
-  for (const input of languages) {
-    input.addEventListener('change', () => saveClick({ voiceLang: input.value }));
-  }
+  language.addEventListener('change', () => saveClick({ voiceLang: language.value }));
   for (const slider of [sfxVolume, voiceVolume]) {
     slider.addEventListener('input', () => showClickVolume(slider));
     slider.addEventListener('change', () => saveClick({ [slider.name]: slider.valueAsNumber / 100 }));
@@ -1527,7 +1532,11 @@
     await chatGuide.close();
     showLore();
   });
-  function updateLore({ schemaVersion, synced, syncing, operatorCount, currentOperator }) {
+  let loreUpdatedAt;
+  function updateLore({ schemaVersion, synced, syncing, operatorCount, currentOperator, updatedAt }) {
+    const refreshed = updatedAt && loreUpdatedAt !== undefined && updatedAt !== loreUpdatedAt;
+    loreUpdatedAt = updatedAt;
+    if (refreshed && currentCfg && !deploying) loadPreviewOperator(currentCfg.operatorId).catch(report);
     if (loreDialog.open && currentLore.charId !== currentOperator.charId) loreDialog.close();
     currentLore = currentOperator;
     const summary = document.getElementById('lore-summary');

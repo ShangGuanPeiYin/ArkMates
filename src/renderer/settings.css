@@ -1461,12 +1461,9 @@ select.field-input option {
 #click-scope { max-width: 65%; }
 .audio-file { flex: 1 1 165px; }
 .audio-name { max-width: 180px; min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.audio-lang { display: flex; padding: 3px; background: var(--rhodes-inset); border-radius: 6px; }
-.audio-lang label { position: relative; }
-.audio-lang input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
-.audio-lang span { display: block; border-radius: 4px; padding: 4px 12px; }
-.audio-lang input:checked + span { background: var(--prts-carbon); color: white; }
-.audio-lang input:focus-visible + span { outline: 2px solid var(--rhodes-cyan); }
+#voice-lang { min-width: 112px; }
+#voice-lang:disabled { cursor: default; opacity: 1; background: var(--rhodes-inset); }
+#voice-hint { flex: 1 1 140px; }
 .click-audio label:has(input:disabled) { opacity: 0.5; }
 .monitor-card .alert-choice { flex-basis: 100%; padding-top: 9px; border-top: 1px solid var(--rhodes-line); }
 

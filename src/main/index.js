@@ -24,6 +24,7 @@ const { createChatWindow } = require('./chatWindow');
 const { ConversationService } = require('./conversationService');
 const { CompanionContext } = require('./companionContext');
 const { LoreStore, resolveOperatorBaseId } = require('./loreStore');
+const { VoiceCatalog } = require('./voiceCatalog');
 const context = new CompanionContext();
 let conversations;
 const { consolidateMemory, testConnection } = require('./llmClient');
@@ -102,12 +103,13 @@ function createTrayIcon() {
 }
 
 let audioCache;
+let voices;
 function currentAudioCache() {
   const root = audioRoot(catalog.arkPetsRoot, app.getPath('userData'));
   if (audioCache?.root !== root) audioCache = new AudioCache(root, (url, opts) => {
     if (!catalog.hasIndex) throw new Error('请先确认素材目录');
     return net.fetch(url, opts);
-  });
+  }, voices);
   return audioCache;
 }
 
@@ -361,6 +363,7 @@ function getLoreStore() {
   return loadedLore ??= new LoreStore(
     path.join(app.getPath('userData'), 'operator-lore.json'),
     (url, opts) => net.fetch(url, opts),
+    voices,
   );
 }
 
@@ -722,7 +725,8 @@ function registerIpc() {
   ipcMain.handle('catalog:search-groups', (_e, query, tagFilter) => catalog.searchGroups(query, Infinity, tagFilter));
   ipcMain.handle('catalog:get-group', (_e, id) => {
     const group = catalog.getOperatorGroup(id);
-    return group && { ...group, baseId: resolveOperatorBaseId(id, group.type) };
+    return group && { ...group, baseId: resolveOperatorBaseId(id, group.type),
+      voiceLangs: Object.keys(voices.tracks(id, group.type)) };
   });
   ipcMain.handle('catalog:search', (_e, query, tagFilter) => catalog.search(query, 180, tagFilter));
   ipcMain.handle('catalog:get', (_e, id) => {
@@ -882,6 +886,7 @@ if (!isSmokeTest) {
 
 app.whenReady().then(() => {
   const userDataDir = app.getPath('userData');
+  voices = new VoiceCatalog(path.join(userDataDir, 'voice-index.json'));
 
   const cfgPath = path.join(userDataDir, 'config.json');
   const legacyCfgPath = path.join(app.getPath('appData'), 'ark-ai-pet', 'config.json');
