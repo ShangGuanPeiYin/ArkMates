@@ -1496,6 +1496,12 @@ select.field-input option {
   border: 1px solid rgba(13, 148, 136, 0.35);
 }
 
+.tool-badge.claude {
+  background: rgba(217, 119, 87, 0.12);
+  color: #a34120;
+  border: 1px solid rgba(217, 119, 87, 0.46);
+}
+
 .tool-badge.dsh {
   background: rgba(217, 119, 6, 0.1);
   color: #b45309;

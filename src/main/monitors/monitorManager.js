@@ -2,6 +2,7 @@ const EventEmitter = require('events');
 const { AntigravityMonitor } = require('./antigravityMonitor');
 const { CodexMonitor } = require('./codexMonitor');
 const { DshMonitor } = require('./dshMonitor');
+const { ClaudeCodeMonitor } = require('./claudeCodeMonitor');
 
 class MonitorManager extends EventEmitter {
   constructor(monitorConfig = {}) {
@@ -10,16 +11,18 @@ class MonitorManager extends EventEmitter {
       antigravity: new AntigravityMonitor(),
       codex: new CodexMonitor(),
       dsh: new DshMonitor(),
+      claude: new ClaudeCodeMonitor(),
     };
     this.states = {
       antigravity: 'idle',
       codex: 'idle',
       dsh: 'idle',
+      claude: 'idle',
     };
 
     for (const [key, mon] of Object.entries(this.monitors)) {
       mon.on('status', (evt) => {
-        this.states[key] = evt.state === 'completed' ? 'idle' : evt.state;
+        this.states[key] = evt.stillWorking ? 'working' : evt.state === 'completed' ? 'idle' : evt.state;
         this.emit('status', {
           ...evt,
           activeTools: this.getActiveTools(),

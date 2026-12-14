@@ -150,6 +150,11 @@ body {
   --pill-border: rgba(13, 148, 136, 0.42);
 }
 
+.status-pill.tool-claude {
+  --pill-accent: #d97757;
+  --pill-border: rgba(217, 119, 87, 0.54);
+}
+
 .status-pill.tool-dsh {
   --pill-accent: #d97706;
   --pill-border: rgba(217, 119, 6, 0.42);

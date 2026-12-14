@@ -781,6 +781,7 @@ function registerIpc() {
       antigravity: 'Antigravity',
       codex: 'Codex',
       dsh: 'DSH 客户端',
+      claude: 'Claude Code',
     };
     const label = labels[toolId] || 'Codex';
     manager.monitorStatus({
@@ -922,6 +923,7 @@ app.whenReady().then(() => {
     let mutedByFocus = false;
     if (evt.state === 'completed' && configStore.getAll().dndWhenFocused) {
       mutedByFocus = await isToolFocused(evt.tool);
+      if (!monitorManager.monitors[evt.tool]?.enabled) return;
     }
     manager.monitorStatus({ ...evt, mutedByFocus, activeTools: monitorManager.getActiveTools() });
   });

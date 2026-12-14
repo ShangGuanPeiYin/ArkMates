@@ -600,6 +600,7 @@
     if (lower.includes('antigravity')) return 'antigravity';
     if (lower.includes('codex')) return 'codex';
     if (lower.includes('dsh')) return 'dsh';
+    if (lower.includes('claude code')) return 'claude';
     return null;
   }
 
@@ -620,7 +621,7 @@
       const pill = document.createElement('button');
       pill.type = 'button';
       pill.className = `status-pill${toolId ? ` tool-${toolId}` : ''}`;
-      pill.title = `点击切到 ${label}`;
+      pill.title = toolId === 'claude' ? '点击尝试切回标题含 Claude Code 的终端或编辑器' : `点击切到 ${label}`;
 
       const dot = document.createElement('span');
       dot.className = 'pulse-dot';
@@ -663,7 +664,8 @@
       playAnim('interact', false, true);
       if (!evt.mutedByFocus) {
         player.alert(evt.tool);
-        showBubble(`${evt.label} 完成`, evt.detail || `${evt.label} 回复好了！`, '点击气泡快速切回对应窗口', evt.tool, 12000);
+        const hint = evt.tool === 'claude' ? '点击尝试切回 Claude Code 窗口' : '点击气泡快速切回对应窗口';
+        showBubble(`${evt.label} 完成`, evt.detail || `${evt.label} 回复好了！`, hint, evt.tool, 12000);
       }
     }
   });

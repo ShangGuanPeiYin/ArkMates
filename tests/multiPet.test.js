@@ -170,6 +170,27 @@ test('same operator copies retain isolated settings and audio inheritance across
   assert.equal(store.data.pets[1].audio.clickVoiceVolume, 1);
 });
 
+test('Claude completion and four simultaneous tools respect per-pet settings and visibility', t => {
+  const manager = fixture(t);
+  const first = manager.active;
+  manager.addPet({ monitors: { receiveAlerts: false } });
+  const quiet = manager.active;
+  manager.addPet({ visible: false });
+  const hidden = manager.active;
+  if (manager.pet(hidden.id).visible) manager.togglePetVisible(hidden.id);
+  const activeTools = ['Antigravity', 'Codex', 'DSH 客户端', 'Claude Code'];
+  const events = [];
+  for (const pet of [first, quiet, hidden]) {
+    pet.send = (channel, evt) => events.push([channel, evt.tool, evt.state, evt.activeTools.length]);
+  }
+  manager.monitorStatus({ tool: 'claude', state: 'completed', activeTools });
+  assert.deepEqual(events, [
+    ['monitor:status', 'claude', 'completed', 4],
+    ['monitor:status', 'claude', 'idle', 4],
+    ['monitor:status', 'claude', 'idle', 0],
+  ]);
+});
+
 test('work animation, completion and reminder subscriptions are independent', t => {
   const manager = fixture(t);
   const first = manager.active;

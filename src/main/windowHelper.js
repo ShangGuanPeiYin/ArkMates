@@ -1,6 +1,21 @@
 const { execFile } = require('child_process');
 
+// Claude Code shares its host with unrelated terminals, tabs and projects.
+// Only a supported host with an explicit title is eligible for DND or focus.
+const claudeHosts = [
+  'Code', 'Code - Insiders', 'Visual Studio Code', 'Code - Insiders Helper', 'code-insiders',
+  'Cursor', 'WindowsTerminal', 'OpenConsole', 'cmd', 'pwsh', 'powershell', 'conhost',
+  'Terminal', 'iTerm2', 'iTerm', 'WezTerm', 'wezterm-gui', 'kitty', 'Alacritty', 'Ghostty',
+  'gnome-terminal', 'gnome-terminal-server', 'gnome-terminal-', 'kgx', 'konsole', 'xterm', 'xfce4-terminal',
+];
+
+function isClaudeWindow(name, title) {
+  return claudeHosts.some(host => host.toLowerCase() === String(name).toLowerCase()) &&
+    /\bClaude Code\b/i.test(title);
+}
+
 const TOOL_WINDOW_HINTS = {
+  claude: { processNames: claudeHosts, titleKeywords: ['Claude Code'] },
   antigravity: {
     processNames: ['Antigravity'],
     titleKeywords: ['Antigravity'],
@@ -136,6 +151,7 @@ async function isToolFocused(toolId) {
 
   const pname = String(fg.processName || '').toLowerCase();
   const title = String(fg.title || '').toLowerCase();
+  if (toolId === 'claude') return isClaudeWindow(pname, title);
 
   if (hint.titleKeywords.some((k) => title.includes(k.toLowerCase()))) {
     return true;
@@ -146,14 +162,51 @@ async function isToolFocused(toolId) {
   return false;
 }
 
-/**
- * Attempts to bring the target AI tool window to the foreground.
- */
+async function activateClaudeDesktop() {
+  if (process.platform === 'darwin') {
+    const result = await runDesktopCommand('osascript', '-e', `
+      on run hosts
+        tell application "System Events"
+          set matchesFound to 0
+          repeat with candidate in (application processes whose background only is false)
+            if hosts contains (name of candidate as text) then
+              repeat with targetWindow in (windows of candidate whose name contains "Claude Code")
+                set matchesFound to matchesFound + 1
+                set chosenApp to contents of candidate
+                set chosenWindow to contents of targetWindow
+              end repeat
+            end if
+          end repeat
+          if matchesFound is 1 then
+            perform action "AXRaise" of chosenWindow
+            set frontmost of chosenApp to true
+            return "OK"
+          end if
+        end tell
+      end run`, ...claudeHosts);
+    return result === 'OK';
+  }
+  if (!hasX11()) return false;
+  const raw = await runDesktopCommand('xdotool', 'search', '--onlyvisible', '--name', 'Claude Code');
+  const ids = raw?.split(/\s+/).filter(id => /^\d+$/.test(id)) || [];
+  const matches = [];
+  for (const id of ids) {
+    const pid = await runDesktopCommand('xdotool', 'getwindowpid', id);
+    if (!/^\d+$/.test(pid)) continue;
+    const name = await runDesktopCommand('ps', '-p', pid, '-o', 'comm=');
+    const title = await runDesktopCommand('xdotool', 'getwindowname', id);
+    if (isClaudeWindow(name, title)) matches.push(id);
+  }
+  return matches.length === 1 && await runDesktopCommand('xdotool', 'windowactivate', matches[0]) !== null;
+}
+
 async function focusToolWindow(toolId) {
   const hint = TOOL_WINDOW_HINTS[toolId];
   if (!Object.hasOwn(TOOL_WINDOW_HINTS, toolId)) return false;
 
-  if (process.platform !== 'win32') return activateDesktopTool(hint.titleKeywords[0]);
+  if (process.platform !== 'win32') {
+    return toolId === 'claude' ? activateClaudeDesktop() : activateDesktopTool(hint.titleKeywords[0]);
+  }
 
   const titlePatterns = hint.titleKeywords.map((k) => `'${k.replace(/'/g, "''")}'`).join(',');
   const procPatterns = hint.processNames.map((p) => `'${p.replace(/'/g, "''")}'`).join(',');
@@ -171,6 +224,13 @@ public class WinActivate {
 $titles = @(${titlePatterns})
 $procs = @(${procPatterns})
 $all = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero }
+${toolId === 'claude' ? `
+$candidates = @($all | Where-Object {
+  $procs -contains $_.ProcessName -and $_.MainWindowTitle -match '\\bClaude Code\\b'
+})
+if ($candidates.Count -ne 1) { return }
+$target = $candidates[0]
+` : `
 $target = $all | Where-Object {
   $mwt = $_.MainWindowTitle
   ($titles | Where-Object { $mwt -like "*$_*" }).Count -gt 0
@@ -178,6 +238,7 @@ $target = $all | Where-Object {
 if (-not $target) {
   $target = $all | Where-Object { $procs -contains $_.ProcessName } | Select-Object -First 1
 }
+`}
 if ($target) {
   if ([WinActivate]::IsIconic($target.MainWindowHandle)) {
     [void][WinActivate]::ShowWindowAsync($target.MainWindowHandle, 9)

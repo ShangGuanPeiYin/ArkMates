@@ -55,15 +55,16 @@ class BaseMonitor extends EventEmitter {
     // Subclasses override this.
   }
 
-  _emitState(nextState, detail = '') {
+  _emitState(nextState, detail = '', stillWorking = false) {
     if (nextState === this.state && nextState !== 'completed') {
       return;
     }
-    this.state = nextState;
+    this.state = stillWorking ? 'working' : nextState;
     this.emit('status', {
       tool: this.toolId,
       label: this.label,
       state: nextState,
+      ...(stillWorking ? { stillWorking: true } : {}),
       detail,
       timestamp: Date.now(),
     });

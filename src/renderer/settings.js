@@ -63,6 +63,7 @@
   const monAg = document.getElementById('mon-antigravity');
   const monCodex = document.getElementById('mon-codex');
   const monDsh = document.getElementById('mon-dsh');
+  const monClaude = document.getElementById('mon-claude');
   const cfgSound = document.getElementById('cfg-sound');
   const cfgDnd = document.getElementById('cfg-dnd');
   const cfgVolume = document.getElementById('cfg-volume');
@@ -1030,6 +1031,7 @@
     monAg.checked = cfg.monitors?.antigravity !== false;
     monCodex.checked = cfg.monitors?.codex !== false;
     monDsh.checked = cfg.monitors?.dsh !== false;
+    monClaude.checked = cfg.monitors?.claude !== false;
 
     cfgSound.checked = cfg.soundEnabled !== false;
     cfgDnd.checked = cfg.dndWhenFocused !== false;
@@ -1216,6 +1218,7 @@
     [monAg, 'antigravity'],
     [monCodex, 'codex'],
     [monDsh, 'dsh'],
+    [monClaude, 'claude'],
   ].forEach(([el, key]) => {
     el.addEventListener('change', async () => {
       await window.arkPet.updateConfig({ monitors: { [key]: el.checked } });

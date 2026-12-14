@@ -4,7 +4,7 @@ const path = require('path');
 const { ALERT_SOUND_PRESETS } = require('./audioCache');
 const { resolveOperatorBaseId } = require('./loreStore');
 
-const TOOL_IDS = ['antigravity', 'codex', 'dsh'];
+const TOOL_IDS = ['antigravity', 'codex', 'dsh', 'claude'];
 const DEFAULT_CONFIG = {
   audio: {
     defaults: {
@@ -50,6 +50,7 @@ const DEFAULT_CONFIG = {
     antigravity: true,
     codex: true,
     dsh: true,
+    claude: true,
   },
   reminders: {
     pomodoroMinutes: 25,

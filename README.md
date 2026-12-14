@@ -3,21 +3,21 @@
   <h1>ArkMates</h1>
   <p><strong>AI 任务完成时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.6.5 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.7.0 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.5/ArkMates-Setup-1.6.5.exe">Windows 安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.5/ArkMates-1.6.5-win-x64.zip">Windows 便携版</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.5/ArkMates-1.6.5-linux-amd64.deb">Ubuntu DEB</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.5/ArkMates-1.6.5-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.5/ArkMates-1.6.5-mac-arm64.dmg">macOS arm64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.5/ArkMates-1.6.5-mac-arm64.zip">arm64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.5/ArkMates-1.6.5-mac-x64.dmg">macOS x64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.5/ArkMates-1.6.5-mac-x64.zip">x64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.0/ArkMates-Setup-1.7.0.exe">Windows 安装版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.0/ArkMates-1.7.0-win-x64.zip">Windows 便携版</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.0/ArkMates-1.7.0-linux-amd64.deb">Ubuntu DEB</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.0/ArkMates-1.7.0-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.0/ArkMates-1.7.0-mac-arm64.dmg">macOS arm64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.0/ArkMates-1.7.0-mac-arm64.zip">arm64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.0/ArkMates-1.7.0-mac-x64.dmg">macOS x64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.0/ArkMates-1.7.0-mac-x64.zip">x64 ZIP</a> ·
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
   </p>
 </div>
 
-当你切到其他窗口时，ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex 和 DSH NEXT 的运行状态。任务完成后，点击气泡就能切回对应工具。多个工具可以同时显示，番茄钟倒计时也能一起看。
+ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT 和 Claude Code 的运行状态。任务完成后，点击气泡可尝试切回对应工具。四个工具可以同时显示，番茄钟倒计时也能一起看。
 
 <div align="center">
   <img src="./assets/screenshots/pet-hud.png" alt="桌面干员头顶的任务状态与倒计时" width="360" />
@@ -94,9 +94,15 @@
 
 ## 03 AI 工具监测
 
-每张工具卡都可以单独开关监测、选择通知音和测试提醒。截图展示了三种设置。Antigravity 跟随默认音，Codex 使用基建收获音，DSH NEXT 静音。
+每张工具卡都可以单独开关监测、选择通知音和测试提醒。即使没有安装对应工具，也可以点击「测试提醒」检查动作、气泡和通知音。
 
-![三张工具卡的独立通知音与全局免打扰设置](./assets/screenshots/settings-monitors.png)
+**Claude Code 默认开启。** 从终端或 VS Code 官方插件发起新任务，干员头顶会显示「Claude Code 运行中…」。多个会话共用一个状态标记，每轮回复完成时分别提醒。工具调用和思考片段不触发完成提醒。已有历史不会在启动时重播。
+
+监测只读本机的 Claude Code 会话文件，不需要 API Key，也不修改 Claude 配置。若自定义了 `CLAUDE_CONFIG_DIR`，请确保启动 ArkMates 的环境也能读取同一变量。仅远程主机有记录、未保存本地会话或使用普通 Claude 网页与桌面聊天时无法监测。
+
+Claude Code 的免打扰需要识别到受支持的终端或编辑器，且标题含「Claude Code」。点击状态或气泡时，如果没有匹配窗口或有多个候选窗口，桌宠不会猜测该切到哪个窗口。
+
+![四张工具卡的独立通知音与全局免打扰设置](./assets/screenshots/settings-monitors.png)
 
 | 设置 | 生效范围 |
 | --- | --- |
@@ -117,6 +123,7 @@
 | Antigravity | `~/.gemini/antigravity/brain/<会话>/.system_generated/logs/transcript.jsonl` | 读取最近活动会话的工具调用和最终回复 |
 | OpenAI Codex | `~/.codex/sessions` 下的 `rollout-*.jsonl` | 识别 `task_started` 和 `task_complete` 事件 |
 | DSH NEXT | `~/.dsh/logs/desktop-next.log` 和 `~/.dsh/profiles/desktop` | 依据文件活动和随后的静默期推断完成，可能有延迟 |
+| Claude Code | `~/.claude/projects/<项目>/*.jsonl` 或 `$CLAUDE_CONFIG_DIR/projects` | 识别用户输入、最终回复的 `end_turn` 和 `turn_duration`。中断或连续 30 分钟无日志写入时清除运行状态，不发送完成提醒 |
 
 </details>
 
@@ -281,7 +288,7 @@ ArkMates/
 │   │   ├── companionContext.js     # 桌面情境开关与事件过期
 │   │   ├── conversationService.js  # 流式请求、停止、重生成与会话隔离
 │   │   ├── memoryStore.js          # 多会话、分层记忆与旧版迁移
-│   │   ├── monitors/               # Antigravity、Codex、DSH 监听器及状态管理
+│   │   ├── monitors/               # Antigravity、Codex、DSH、Claude Code 监听器及状态管理
 │   │   ├── windowHelper.js         # 跨平台前台窗口检测与切换
 │   │   └── preload.js              # 主进程与渲染进程之间的接口
 │   └── renderer/
@@ -310,7 +317,8 @@ ArkMates/
 | [releaseNotes.test.js](./tests/releaseNotes.test.js) | 版本匹配、日志分组、发布正文生成、弹窗摘要、旧版本兼容与手动回看 |
 | [audioCache.test.js](./tests/audioCache.test.js) | 双源下载去重、中日配回退、独立音量与继承、零音量跳过、工具覆盖、本地文件安全、空闲和系统唤醒、高延迟设备、坏缓存修复、慢下载、播放停滞、备用音顺序与连点取消 |
 | [assets.test.js](./tests/assets.test.js) | 请求注入、双向换源、超时与取消、自定义镜像、空索引保护、特殊字符与无后缀骨骼、目录越界、坏缓存修复、写入失败清理、批量失败统计与错误原因 |
-| [monitors.test.js](./tests/monitors.test.js) | 配置持久化、默认值合并及三种 AI 工具的状态识别 |
+| [monitors.test.js](./tests/monitors.test.js) | 配置持久化、默认值合并及 Antigravity、Codex 和 DSH 状态识别 |
+| [claudeCodeMonitor.test.js](./tests/claudeCodeMonitor.test.js) | 无安装环境、自定义目录、历史去重、工具调用、思考、子代理、异常中断、并发项目、四工具共存和独立通知音 |
 | [walk.test.js](./tests/walk.test.js) | 步幅与动画同步、亚像素位置、巡逻边界、拖拽落地、阻尼回升、越界归位与中断 |
 | [walkGuide.test.js](./tests/walkGuide.test.js) | [巡逻标尺](./src/main/walkGuide.js) 的跨屏坐标、四种拖拽、键盘微调、穿透与退出清理 |
 | [renderQuality.test.js](./tests/renderQuality.test.js) | [高清渲染](./src/renderer/renderQuality.js) 的分辨率边界、物理像素吸附、图集过滤及跨屏监听清理 |

@@ -14,6 +14,42 @@ function desktop(platform, run, env = { DISPLAY: ':0' }) {
   return module.exports;
 }
 
+test('Claude Code DND requires a recognized host and explicit title, never generic VS Code or browser', async () => {
+  for (const [processName, title, expected] of [
+    ['WindowsTerminal', 'Claude Code — project', true], ['Code', 'Claude Code - Visual Studio Code', true],
+    ['Code', 'ordinary project', false], ['chrome', 'Claude Code', false], ['Claude', 'Claude', false],
+  ]) {
+    const api = desktop('win32', () => JSON.stringify({ processName, title }));
+    assert.equal(await api.isToolFocused('claude'), expected);
+  }
+  const api = desktop('win32', (_, args) => {
+    const script = args.at(-1);
+    assert.match(script, /candidates\.Count -ne 1/);
+    assert.match(script, /-and \$_\.MainWindowTitle -match '\\bClaude Code\\b'/);
+    assert.doesNotMatch(script, /Select-Object -First/);
+    return 'OK';
+  });
+  assert.equal(await api.focusToolWindow('claude'), true);
+});
+
+test('Claude Code activation skips ambiguous X11 hosts and degrades safely on macOS and Wayland', async () => {
+  let candidates = '123\n456';
+  const activated = [];
+  const api = desktop('linux', (cmd, args) => {
+    if (cmd === 'ps') return 'code';
+    if (args[0] === 'search') return candidates;
+    if (args[0] === 'getwindowpid') return '42';
+    if (args[0] === 'getwindowname') return 'Claude Code';
+    if (args[0] === 'windowactivate') { activated.push(args[1]); return ''; }
+  });
+  assert.equal(await api.focusToolWindow('claude'), false);
+  candidates = '123';
+  assert.equal(await api.focusToolWindow('claude'), true);
+  assert.deepEqual(activated, ['123']);
+  assert.equal(await desktop('darwin', () => null).focusToolWindow('claude'), false);
+  assert.equal(await desktop('linux', () => assert.fail(), {}).focusToolWindow('claude'), false);
+});
+
 test('macOS reads app and title, activates by argument', async () => {
   const api = desktop('darwin', (cmd, args) =>
     cmd === 'osascript' && args.at(-1) === 'Codex' ? 'OK' : 'Terminal\nCodex project');
