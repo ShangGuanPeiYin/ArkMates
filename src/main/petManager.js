@@ -4,7 +4,7 @@ const { createWalkGuide } = require('./walkGuide');
 const PET_WIN_W = 360;
 const PET_WIN_H = 420;
 
-const MAX_PETS = 8;
+const MAX_PETS = require('../petLimit');
 
 class PetInstance {
   constructor(id, deps) {
@@ -435,7 +435,7 @@ class PetManager {
 
   addPet(initialPatch = {}) {
     const { pets } = this.store.data;
-    if (pets.length >= MAX_PETS) throw new Error('最多可部署 8 只桌宠');
+    if (pets.length >= MAX_PETS) throw new Error(`最多可部署 ${MAX_PETS} 只桌宠`);
     this.active.walkGuide.stop();
     const id = 'pet_' + Date.now() + '_' + require('node:crypto').randomUUID();
     const { y, area } = this.active.coordinates();

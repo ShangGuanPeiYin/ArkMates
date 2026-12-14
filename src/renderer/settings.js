@@ -994,12 +994,12 @@
 
   function renderSquad() {
     const { pets, activePetId } = currentCfg;
-    const { selected, canAdd, slotNumber } = petSettings(currentCfg, window.arkPet);
+    const { selected, canAdd, slotNumber, limit } = petSettings(currentCfg, window.arkPet);
     petAdd.disabled = !canAdd;
     for (const el of document.querySelectorAll('.squad, .slot-head, .pet-options')) el.classList.toggle('hidden', !selected);
     for (const badge of document.querySelectorAll('.pet-scope')) badge.textContent = petLabel(selected);
     if (!selected) return;
-    document.getElementById('pet-count').textContent = '(' + pets.length + '/8)';
+    document.getElementById('pet-count').textContent = `(${pets.length}/${limit})`;
     document.getElementById('pet-slot').textContent = 'SLOT ' + slotNumber(selected);
     if (document.activeElement !== petName || petName.dataset.id !== selected.id) petName.value = selected.name;
     petName.dataset.id = selected.id;
@@ -1034,7 +1034,7 @@
       select.prepend(number);
       select.setAttribute('aria-pressed', String(pet.id === activePetId));
       action('', pet.visible ? '隐藏' : '显示', 'togglePetVisible').className = 'eye';
-      action('⧉', '复制此桌宠', 'duplicatePet', pets.length >= 8);
+      action('⧉', '复制此桌宠', 'duplicatePet', !canAdd);
       action('×', '移除此桌宠', 'removePet', pets.length === 1);
       return row;
     });

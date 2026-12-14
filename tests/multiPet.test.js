@@ -76,8 +76,12 @@ test('repeat deployment, sender routing, drag, visibility, guide and cleanup', t
   assert.equal(second.petWindow.isVisible(), false);
   manager.showAll();
   assert.equal(second.petWindow.isVisible(), true);
-  while (manager.instances.size < 8) manager.addPet();
-  assert.throws(() => manager.addPet(), /8/);
+  while (manager.instances.size < 11) manager.addPet();
+  manager.duplicatePet(first.id);
+  assert.equal(manager.instances.size, 12);
+  assert.equal(new ConfigStore(manager.store.configPath).getAll().pets.length, 12);
+  assert.throws(() => manager.addPet(), /12/);
+  assert.throws(() => manager.duplicatePet(first.id), /12/);
   manager.handleDisplayChange();
   manager.setActivePet(second.id);
   manager.removePet(second.id);

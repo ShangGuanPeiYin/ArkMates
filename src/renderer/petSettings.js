@@ -2,8 +2,10 @@
 // process. The preload alone cannot tell us which IPC handlers are registered.
 function petSettings(cfg, api) {
   const selected = Array.isArray(cfg.pets) && cfg.pets.find(p => p.id === cfg.activePetId);
-  const canAdd = Boolean(selected && cfg.pets.length < 8);
+  const limit = typeof module !== 'undefined' ? require('../petLimit') : MAX_PETS;
+  const canAdd = Boolean(selected && cfg.pets.length < limit);
   return {
+    limit,
     selected,
     canAdd,
     slotNumber(pet) {
@@ -11,7 +13,7 @@ function petSettings(cfg, api) {
     },
     async add(patch) {
       if (!selected) throw new Error('无法添加桌宠');
-      if (!canAdd) throw new Error('最多可部署 8 只桌宠');
+      if (!canAdd) throw new Error(`最多可部署 ${limit} 只桌宠`);
       return api.addPet(patch);
     },
     replace(patch) {

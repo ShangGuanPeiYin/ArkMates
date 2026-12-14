@@ -61,8 +61,11 @@ test('multi-pet settings keep deployment, additions and audio routed to the inte
     ['edit', 'b', { operatorId: '002_amiya' }],
     ['add', { operatorId: '002_amiya' }],
   ]);
-  const full = petSettings({ ...cfg, pets: [...cfg.pets, ...Array(6).fill({ id: 'other' })] }, api);
+  const pets = [...cfg.pets, ...Array.from({ length: 10 }, (_, i) => ({ id: String(i) }))];
+  assert.equal(petSettings({ ...cfg, pets: pets.slice(0, 11) }, api).canAdd, true);
+  const full = petSettings({ ...cfg, pets }, api);
+  assert.equal(full.slotNumber(pets[11]), '12');
   assert.equal(full.canAdd, false);
-  await assert.rejects(full.add({}), /8/);
+  await assert.rejects(full.add({}), /12/);
   assert.equal(api.calls.length, 4);
 });
