@@ -103,6 +103,7 @@
   // Live Spine preview PIXI app
   renderQuality.configurePixiClarity(PIXI);
   const previewApp = new PIXI.Application({
+    autoStart: false,
     width: previewStage.clientWidth,
     height: previewStage.clientHeight,
     backgroundAlpha: 0,
@@ -111,6 +112,8 @@
     resolution: renderQuality.computeRenderResolution(window.devicePixelRatio),
     autoDensity: true,
   });
+  // Preview interactions use DOM buttons, not Pixi pointer hit testing.
+  previewApp.renderer.events.setTargetElement(null);
   previewStage.appendChild(previewApp.view);
 
   let previewSpine = null;
@@ -221,6 +224,8 @@
   const skinList = document.getElementById('skin-list');
   const skinPosition = document.getElementById('skin-position');
   let previewGroup = null;
+  const acquirePreview = createModelCache(PIXI.Assets);
+  let previewModel;
   let previewVersion = 0;
   let deploying = false;
 
@@ -333,22 +338,41 @@
     previewRarity.style.color = rarity.color;
     renderSkins(group, id);
     renderClick();
-    if (assets && previewSpine && loadedPreviewId === id) return;
+    if (assets && previewSpine && loadedPreviewId === id && previewModel.url === assets.skelUrl) return;
 
-    const resource = assets ? await PIXI.Assets.load(assets.skelUrl).catch(() => null) : null;
-    if (version !== previewVersion) return;
+    const next = assets ? await acquirePreview(assets.skelUrl).catch(() => null) : null;
+    if (version !== previewVersion) {
+      next?.release();
+      return;
+    }
+    let replacement = null;
+    if (assets) {
+      try {
+        if (!next?.resource?.spineData) throw new Error('无法读取服装预览，请检查本地素材');
+        renderQuality.applySpineTextureClarity(next.resource, PIXI);
+        replacement = new PIXI.spine.Spine(next.resource.spineData);
+      } catch (error) {
+        next?.release();
+        throw error;
+      }
+    }
     if (previewSpine) {
       previewApp.stage.removeChild(previewSpine);
       previewSpine.destroy({ children: true });
       previewSpine = null;
     }
+    previewModel?.release();
+    previewModel = next;
     loadedPreviewId = id;
-    if (!assets) return;
-    if (!resource?.spineData) throw new Error('无法读取服装预览，请检查本地素材');
-    renderQuality.applySpineTextureClarity(resource, PIXI);
-    previewSpine = new PIXI.spine.Spine(resource.spineData);
+    if (!replacement) {
+      previewApp.stop();
+      previewApp.render();
+      return;
+    }
+    previewSpine = replacement;
     previewAnimMap = resolveAnimations(previewSpine);
     previewApp.stage.addChild(previewSpine);
+    previewApp.start();
     // Measure one idle pose so animated attachments cannot make the preview jitter.
     playPreviewAnim('idle');
     previewSpine.update(0);

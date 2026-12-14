@@ -30,8 +30,26 @@ const renderQuality = (() => {
     for (const page of resource?.spineAtlas?.pages || []) {
       const texture = page?.baseTexture;
       if (!texture) continue;
+      // The same atlas can be in several WebGL contexts. Re-marking it
+      // dirty on every new actor uploads it again in every live context.
+      if (texture.mipmap === options.mipmap && texture.scaleMode === options.scaleMode &&
+          texture.anisotropicLevel === options.anisotropicLevel) continue;
       Object.assign(texture, options);
       texture.update();
+    }
+  }
+
+  function releaseRendererResources(renderer, PIXI) {
+    // In Pixi 7, TextureSystem.destroy() leaves the shared BaseTexture's
+    // dispose listeners and GL slots intact. Remove this context only.
+    const system = renderer.texture;
+    for (const texture of [...system.managedTextures]) system.destroyTexture(texture);
+    // Program.from() caches shader programs globally by source.
+    for (const program of Object.values(PIXI.utils.ProgramCache)) {
+      const local = program.glPrograms[renderer.CONTEXT_UID];
+      if (!local) continue;
+      local.destroy();
+      delete program.glPrograms[renderer.CONTEXT_UID];
     }
   }
 
@@ -51,7 +69,7 @@ const renderQuality = (() => {
     return () => query.removeEventListener('change', changed);
   }
 
-  return { computeRenderResolution, snapToPhysicalPixel, configurePixiClarity, applySpineTextureClarity, watchDisplayDpr };
+  return { computeRenderResolution, snapToPhysicalPixel, configurePixiClarity, applySpineTextureClarity, releaseRendererResources, watchDisplayDpr };
 })();
 
 if (typeof module !== 'undefined') module.exports = renderQuality;

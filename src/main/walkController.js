@@ -171,6 +171,7 @@ class WalkController {
     this.lockPosition = Boolean(options.lockPosition);
     this.isWorking = false;
     this.pauseReasons = new Set();
+    this.started = false;
 
     this.posX = 0;
     this.posY = 0;
@@ -253,12 +254,17 @@ class WalkController {
 
   setPauseReason(reason, active) {
     const wasPaused = this.isPaused();
+    const wasHidden = this.pauseReasons.has('hidden');
     if (active) {
       this.pauseReasons.add(reason);
     } else {
       this.pauseReasons.delete(reason);
     }
     const nowPaused = this.isPaused();
+    if (reason === 'hidden' && wasHidden !== Boolean(active) && this.started) {
+      if (active) this.stopTimer();
+      else this._schedule(this.tickMs);
+    }
     if (nowPaused && !wasPaused) {
       this._resetMotion();
       this._emitVisual(false);
@@ -551,7 +557,9 @@ class WalkController {
   }
 
   _schedule(interval) {
-    this.stop();
+    this.stopTimer();
+    this.started = true;
+    if (this.pauseReasons.has('hidden')) return;
     this.lastTickAt = Date.now();
     this.timer = setInterval(() => {
       const now = Date.now();
@@ -562,6 +570,11 @@ class WalkController {
   }
 
   stop() {
+    this.started = false;
+    this.stopTimer();
+  }
+
+  stopTimer() {
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;

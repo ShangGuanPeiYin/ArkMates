@@ -15,13 +15,14 @@ const {
 } = require('./assetCatalog');
 const { downloadCatalogIndex, downloadOperatorAssets, downloadOperatorBatch } = require('./assetDownloader');
 const { PetManager, MAX_PETS } = require('./petManager');
+const { registerSurfaceIpc } = require('./surfaceIpc');
 const { computeGroundOffsetFromWindowY } = require('./walkController');
 const { MonitorManager } = require('./monitors/monitorManager');
 const { isToolFocused, focusToolWindow } = require('./windowHelper');
 const { createChatWindow } = require('./chatWindow');
 const { ConversationService } = require('./conversationService');
 const { CompanionContext } = require('./companionContext');
-const { resolveOperatorBaseId } = require('./loreStore');
+const { LoreStore, resolveOperatorBaseId } = require('./loreStore');
 const context = new CompanionContext();
 let conversations;
 const { consolidateMemory, testConnection } = require('./llmClient');
@@ -48,8 +49,7 @@ let tray = null;
 let restarting = false;
 let checkUpdates;
 let configStore = null;
-const { LoreStore } = require('./loreStore');
-let loreStore = null;
+let loadedLore = null;
 let memoryStore = null;
 const consolidatingThreads = new Set();
 let catalog = null;
@@ -145,12 +145,9 @@ function registerAssetProtocol() {
       if (url.hostname !== 'model') {
         return new Response('Not found', { status: 404 });
       }
-      const parts = url.pathname.split('/').filter(Boolean);
-      if (parts.length < 2) {
-        return new Response('Bad path', { status: 400 });
-      }
-      const operatorId = decodeURIComponent(parts[0]);
-      const fileName = decodeURIComponent(parts.slice(1).join('/'));
+      const model = catalog.parseModelPath(url.pathname);
+      if (!model) return new Response('Bad or obsolete model path', { status: 400 });
+      const { operatorId, fileName } = model;
       const assets = catalog.getEntry(operatorId) || catalog.getOperatorAssets(operatorId);
       if (!assets) {
         return new Response('Operator not found', { status: 404 });
@@ -370,7 +367,17 @@ function getActiveThreadKey(cfg = configStore.getAll()) {
   return resolveThreadKey(cfg.ai.memoryScope, memoryId(cfg));
 }
 
+// Desktop-only sessions need neither the handbook nor its voice line index.
+// The first request from settings, chat or a conversation opens both files.
+function getLoreStore() {
+  return loadedLore ??= new LoreStore(
+    path.join(app.getPath('userData'), 'operator-lore.json'),
+    (url, opts) => net.fetch(url, opts),
+  );
+}
+
 function loreStatus() {
+  const loreStore = getLoreStore();
   const { operatorId } = configStore.getAll();
   const entry = catalog.getEntry(operatorId);
   const { index, updatedAt } = loreStore.data;
@@ -382,12 +389,15 @@ function loreStatus() {
 }
 
 function broadcastLore() {
+  // Both consumers request a fresh snapshot before using updates.
+  if (!loadedLore) return;
   const status = loreStatus();
   chatWindow?.send('lore:updated', status);
   if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.webContents.send('lore:updated', status);
 }
 
 function syncLore() {
+  const loreStore = getLoreStore();
   if (loreStore.syncPromise) return loreStore.syncPromise;
   const task = loreStore.sync(configStore.getAll().assetSource?.mirror);
   broadcastLore();
@@ -517,7 +527,12 @@ function setupWaterReminder() {
 }
 
 function registerIpc() {
-  const sender = event => manager.getByWebContents(event.sender);
+  const sender = (event, id) => manager.getByWebContents(event.sender, id);
+  registerSurfaceIpc(ipcMain, manager, {
+    chat: chatWith,
+    menu: pet => buildContextMenu(pet.id).popup({ window: pet.petWindow }),
+    settings: id => { manager.setActivePet(id); openSettingsWindow(); },
+  });
   const startup = createLoginStartup(app);
   ipcMain.handle('startup:get', () => startup ? startup.enabled() : null);
   ipcMain.handle('startup:set', (event, enabled) => {
@@ -533,8 +548,9 @@ function registerIpc() {
   })) ipcMain.handle('pets:' + channel, (_, ...args) => manager[method](...args));
   ipcMain.handle('config:get', event => configStore.getAll(sender(event)?.id));
   for (const action of ['click', 'alert']) {
-    ipcMain.handle('audio:resolve-' + action, (_event, options = {}) => {
-      const instance = sender(_event);
+    ipcMain.handle('audio:resolve-' + action, (_event, options = {}, petId) => {
+      const instance = sender(_event, petId);
+      if (petId !== undefined && !instance) throw new Error('桌宠已移除');
       const cfg = configStore.getAll(instance?.id);
       cfg.audio.defaults = manager.pet(instance?.id || cfg.activePetId).audio;
       cfg.audio.perOperator = {};
@@ -709,17 +725,15 @@ function registerIpc() {
   ipcMain.handle('catalog:get', (_e, id) => {
     const item = catalog.getOperatorAssets(id);
     if (!item) return null;
-    const encodedId = encodeURIComponent(item.id);
     const virtualSkelFile = resolveVirtualSkeletonFile(item.skelFile, item.skelPath);
     return {
       ...item,
-      skelUrl: `arkpet://model/${encodedId}/${encodeURIComponent(virtualSkelFile)}`,
-      atlasUrl: `arkpet://model/${encodedId}/${encodeURIComponent(item.atlasFile)}`,
-      pngUrl: `arkpet://model/${encodedId}/${encodeURIComponent(item.pngFile)}`,
+      skelUrl: catalog.modelUrl(item.id, virtualSkelFile),
+      atlasUrl: catalog.modelUrl(item.id, item.atlasFile),
+      pngUrl: catalog.modelUrl(item.id, item.pngFile),
     };
   });
 
-  ipcMain.on('pet:hit-regions', (e, ...args) => sender(e)?.hit(...args));
   ipcMain.on('chat:toggle', e => {
     const pet = sender(e);
     if (pet) chatWith(pet.id);
@@ -730,27 +744,15 @@ function registerIpc() {
   ipcMain.on('chat:set-always-on-top', (_event, flag) => chatWindow.setAlwaysOnTop(flag));
   ipcMain.handle('chat:get-state', () => chatWindow.getState());
 
-  ipcMain.handle('pet:get-actor-pos', e => sender(e)?.position());
-  ipcMain.on('pet:move-by', (e, dx, dy) => sender(e)?.move(dx, dy));
-  ipcMain.on('pet:save-pos', e => sender(e)?.save());
-  ipcMain.on('pet:walk-pause', (e, reason, active) => sender(e)?.pause(reason, active));
-
   ipcMain.on('walk:set-guide', (event, mode) => {
     if (event.sender === settingsWindow?.webContents && ['off', 'preview', 'edit'].includes(mode)) {
       manager.active.walkGuide.setMode(mode);
-    } else if (event.sender === manager.active.petWindow.webContents && mode === 'off') {
-      manager.active.walkGuide.stop();
     }
   });
 
   ipcMain.on('walk:update-guide', (event, action, commit) => {
-    const desktop = event.sender === manager.active.petWindow.webContents;
-    if (!desktop && event.sender !== settingsWindow?.webContents) return;
-    manager.active.walkGuide.update(action, commit === true, desktop);
-  });
-
-  ipcMain.on('walk:guide-dragging', (event, active) => {
-    if (event.sender === manager.active.petWindow.webContents) manager.active.walkGuide.dragging(active === true);
+    if (event.sender !== settingsWindow?.webContents) return;
+    manager.active.walkGuide.update(action, commit === true, false);
   });
 
   ipcMain.handle('walk:use-current-height', () => {
@@ -762,10 +764,6 @@ function registerIpc() {
   ipcMain.handle('walk:snap-now', e => {
     (sender(e) || manager.active).walkController.snapToTrack(true);
     return true;
-  });
-  ipcMain.on('pet:context-menu', e => {
-    const i = sender(e);
-    if (i) buildContextMenu(i.id).popup({ window: i.petWindow });
   });
 
   ipcMain.on('app:open-settings', (_e, page) => {
@@ -844,7 +842,7 @@ function registerIpc() {
   });
   ipcMain.handle('lore:set-custom-note', (_event, charId, note) => {
     if (charId !== loreStatus().currentOperator.charId) throw new Error('当前干员已变更。');
-    loreStore.setCustomNote(charId, note);
+    getLoreStore().setCustomNote(charId, note);
     broadcastLore();
   });
 
@@ -881,7 +879,6 @@ if (!isSmokeTest) {
 
 app.whenReady().then(() => {
   const userDataDir = app.getPath('userData');
-  loreStore = new LoreStore(path.join(userDataDir, 'operator-lore.json'), (url, opts) => net.fetch(url, opts));
 
   const cfgPath = path.join(userDataDir, 'config.json');
   const legacyCfgPath = path.join(app.getPath('appData'), 'ark-ai-pet', 'config.json');
@@ -910,7 +907,7 @@ app.whenReady().then(() => {
     catalog.getAllEntries().find(item => item.type === 'Operator' && item.name === name)?.id);
   conversations = new ConversationService({
     config: () => configStore.getAll(), memoryId, memory: memoryStore, entry: id => catalog.getEntry(id),
-    prepare: (id, type) => loreStore.prepareLore(id, type, syncLore),
+    prepare: (id, type) => getLoreStore().prepareLore(id, type, syncLore),
     describe: flags => context.describe(flags, getPomodoroState().active),
     emit: (channel, payload) => chatWindow?.send(channel, payload),
     updated: broadcastMemoryUpdate, consolidate: runConsolidation,

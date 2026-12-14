@@ -11,6 +11,32 @@ function hitsRegion(point, bounds, zoom, regions) {
     x >= left && x < right && y >= top && y < bottom);
 }
 
+// One native cursor query per polling interval, regardless of pet count.
+// Region/drag updates still sample immediately, even between timer ticks.
+const pointerPolls = new WeakMap();
+
+function subscribePointer(screen, refresh) {
+  let poll = pointerPolls.get(screen);
+  if (!poll) {
+    const listeners = new Set();
+    const timer = setInterval(() => {
+      let point;
+      const sample = () => point ??= screen.getCursorScreenPoint();
+      for (const update of listeners) update(sample);
+    }, 20);
+    poll = { listeners, timer };
+    pointerPolls.set(screen, poll);
+  }
+  poll.listeners.add(refresh);
+  return () => {
+    poll.listeners.delete(refresh);
+    if (!poll.listeners.size) {
+      clearInterval(poll.timer);
+      pointerPolls.delete(screen);
+    }
+  };
+}
+
 function createPetMouse(win, screen, repairInput = createInputRepair(win)) {
   let regions = [];
   let dragging = false;
@@ -19,11 +45,11 @@ function createPetMouse(win, screen, repairInput = createInputRepair(win)) {
   let guideRegions = [];
   let ignoring = true; // createPetBandWindow starts in passthrough mode.
 
-  function refresh() {
+  function refresh(sample) {
     if (win.isDestroyed()) return;
     let hit = dragging || guideDragging;
     if (!hit && (regions.length || guideRegions.length) && win.isVisible()) {
-      const point = screen.getCursorScreenPoint();
+      const point = sample ? sample() : screen.getCursorScreenPoint();
       const bounds = win.getContentBounds();
       const zoom = win.webContents.getZoomFactor();
       hit = hitsRegion(point, bounds, zoom, regions) || hitsRegion(point, bounds, zoom, guideRegions);
@@ -43,8 +69,24 @@ function createPetMouse(win, screen, repairInput = createInputRepair(win)) {
     refresh();
   }
 
-  const timer = setInterval(refresh, 20);
-  win.once('closed', () => clearInterval(timer));
+  let unsubscribe;
+  function setPolling(enabled) {
+    if (enabled) unsubscribe ??= subscribePointer(screen, refresh);
+    else {
+      unsubscribe?.();
+      unsubscribe = null;
+    }
+  }
+  setPolling(true);
+  win.on('hide', () => {
+    setPolling(false);
+    dragging = guideDragging = false;
+    // Leave the last rectangles available for the first poll after a show.
+    if (!ignoring && !win.isDestroyed()) win.setIgnoreMouseEvents(true);
+    ignoring = true;
+  });
+  win.on('show', () => setPolling(true));
+  win.once('closed', () => setPolling(false));
   win.webContents.on('did-start-loading', reset);
   win.webContents.on('render-process-gone', reset);
 
@@ -59,13 +101,13 @@ function createPetMouse(win, screen, repairInput = createInputRepair(win)) {
       guideDragging = guideEnabled && active;
       refresh();
     },
-    update(next, handles = []) {
+    update(next, handles = [], sample) {
       const valid = list => Array.isArray(list) && list.every(r =>
         Array.isArray(r) && r.length === 4 && r.every(Number.isFinite));
       if (!valid(next) || !valid(handles)) return;
       regions = next;
       guideRegions = guideEnabled ? handles : [];
-      refresh();
+      refresh(sample);
     },
     setDragging(active) {
       dragging = active;

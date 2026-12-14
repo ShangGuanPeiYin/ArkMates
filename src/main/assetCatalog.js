@@ -3,6 +3,14 @@ const path = require('path');
 
 const { modelFiles, resolveModelDir, validCachedAsset } = require('./assetValidation');
 
+// A full library contains thousands of skins. Keep one validated directory
+// and the filenames, and join paths only for models actually being read.
+class ModelEntry {
+  get skelPath() { return path.join(this.modelDir, this.skelFile); }
+  get atlasPath() { return path.join(this.modelDir, this.atlasFile); }
+  get pngPath() { return path.join(this.modelDir, this.pngFile); }
+}
+
 class AssetCatalog {
   /**
    * Read-only index over ArkPets / Ark-Models models_data.json and local Spine files.
@@ -11,6 +19,7 @@ class AssetCatalog {
    */
   constructor(arkPetsRoot = '') {
     this.arkPetsRoot = arkPetsRoot ? path.resolve(arkPetsRoot) : '';
+    this.generation = 0;
     this.hasIndex = false;
     this.versionDesc = '';
     this.items = [];
@@ -21,7 +30,20 @@ class AssetCatalog {
 
   setRoot(arkPetsRoot) {
     this.arkPetsRoot = arkPetsRoot ? path.resolve(arkPetsRoot) : '';
+    this.generation++;
     this.load();
+  }
+
+  // Spine derives atlas and image links relative to the skeleton. Changing
+  // only its query string leaves child assets cached under the old URLs.
+  modelUrl(id, file) {
+    return ['arkpet://model', this.generation, encodeURIComponent(id), encodeURIComponent(file)].join('/');
+  }
+
+  parseModelPath(pathname) {
+    const [generation, id, ...files] = pathname.split('/').filter(Boolean);
+    if (generation !== String(this.generation) || !id || !files.length) return null;
+    return { operatorId: decodeURIComponent(id), fileName: decodeURIComponent(files.join('/')) };
   }
 
   _checkEntryDownloaded(modelDir, allFiles) {
@@ -105,7 +127,7 @@ class AssetCatalog {
       const unavailable = !files.complete;
       if (unavailable && type !== 'Enemy') continue;
 
-      const item = {
+      const item = Object.assign(new ModelEntry(), {
         id,
         assetId: entry.assetId || id,
         type,
@@ -119,15 +141,12 @@ class AssetCatalog {
         sortTags: Array.isArray(entry.sortTags) ? entry.sortTags : [],
         unavailable,
         downloaded: false,
-      };
+      });
       groupItems.push(item);
       if (unavailable) continue;
       const allFiles = Array.from(new Set([...atlasFiles, ...skelFiles, ...pngFiles]));
       Object.assign(item, {
         modelDir, skelFile, atlasFile, pngFile, allFiles,
-        skelPath: path.join(modelDir, skelFile),
-        atlasPath: path.join(modelDir, atlasFile),
-        pngPath: path.join(modelDir, pngFile),
         downloaded: getDirSet(subDir).has(id) && this._checkEntryDownloaded(modelDir, allFiles),
       });
       this.items.push(item);

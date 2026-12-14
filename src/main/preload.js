@@ -43,24 +43,8 @@ contextBridge.exposeInMainWorld('arkPet', {
     return () => ipcRenderer.removeListener('catalog:download-progress', handler);
   },
 
-  setHitRegions: (regions, handles, body) => ipcRenderer.send('pet:hit-regions', regions, handles, body),
-  moveWindowBy: (dx, dy) => ipcRenderer.send('pet:move-by', dx, dy),
-  saveWindowPos: () => ipcRenderer.send('pet:save-pos'),
-  getActorPos: () => ipcRenderer.invoke('pet:get-actor-pos'),
-  onPetLanded: (cb) => {
-    const handler = (_e, info) => cb(info);
-    ipcRenderer.on('pet:landed', handler);
-    return () => ipcRenderer.removeListener('pet:landed', handler);
-  },
-  onActorPos: (cb) => {
-    const handler = (_e, pos) => cb(pos);
-    ipcRenderer.on('pet:actor-pos', handler);
-    return () => ipcRenderer.removeListener('pet:actor-pos', handler);
-  },
-  setWalkPause: (reason, active) => ipcRenderer.send('pet:walk-pause', reason, active),
   setGuide: mode => ipcRenderer.send('walk:set-guide', mode),
   updateGuide: (action, commit = false) => ipcRenderer.send('walk:update-guide', action, commit),
-  guideDragging: active => ipcRenderer.send('walk:guide-dragging', active),
   onGuideState: cb => {
     const handler = (_e, state) => cb(state);
     ipcRenderer.on('walk:guide-state', handler);
@@ -68,11 +52,6 @@ contextBridge.exposeInMainWorld('arkPet', {
   },
   useCurrentHeightAsGround: () => ipcRenderer.invoke('walk:use-current-height'),
   snapToWalkTrack: () => ipcRenderer.invoke('walk:snap-now'),
-  onWalkState: (cb) => {
-    const handler = (_e, state) => cb(state);
-    ipcRenderer.on('walk:state', handler);
-    return () => ipcRenderer.removeListener('walk:state', handler);
-  },
   openSettings: (page) => ipcRenderer.send('app:open-settings', page),
   onShowMemory: (cb) => {
     const handler = () => cb();
@@ -98,20 +77,9 @@ contextBridge.exposeInMainWorld('arkPet', {
     ipcRenderer.on('memory:updated', handler);
     return () => ipcRenderer.removeListener('memory:updated', handler);
   },
-  showContextMenu: () => ipcRenderer.send('pet:context-menu'),
   focusTool: (toolId) => ipcRenderer.invoke('tool:focus', toolId),
   testAlert: (toolId) => ipcRenderer.invoke('monitor:test-alert', toolId),
 
-  onMonitorStatus: (cb) => {
-    const handler = (_e, evt) => cb(evt);
-    ipcRenderer.on('monitor:status', handler);
-    return () => ipcRenderer.removeListener('monitor:status', handler);
-  },
-  onReminder: (cb) => {
-    const handler = (_e, evt) => cb(evt);
-    ipcRenderer.on('reminder:trigger', handler);
-    return () => ipcRenderer.removeListener('reminder:trigger', handler);
-  },
   toggleChat: () => ipcRenderer.send('chat:toggle'),
   closeChat: () => ipcRenderer.send('chat:close'),
   redockChat: () => ipcRenderer.send('chat:redock'),
@@ -119,7 +87,7 @@ contextBridge.exposeInMainWorld('arkPet', {
   getChatState: () => ipcRenderer.invoke('chat:get-state'),
   onChatState: cb => subscribe('chat:state', cb),
   onChatFocus: cb => subscribe('chat:focus-input', cb),
-  onPetReact: cb => subscribe('pet:react', cb),
+
 
   startPomodoro: () => ipcRenderer.invoke('reminder:start-pomodoro'),
   stopPomodoro: () => ipcRenderer.invoke('reminder:stop-pomodoro'),
@@ -143,4 +111,14 @@ contextBridge.exposeInMainWorld('arkPet', {
   onDelta: cb => subscribe('chat:stream-delta', cb),
   onEnd: cb => subscribe('chat:stream-end', cb),
   onStreamError: cb => subscribe('chat:stream-error', cb),
+});
+
+contextBridge.exposeInMainWorld('petSurface', {
+  boot: id => ipcRenderer.invoke('surface:boot', id),
+  onLayout: cb => subscribe('surface:layout', cb),
+  regions: rows => ipcRenderer.send('surface:regions', rows),
+  onEvent: cb => { ipcRenderer.on('surface:event', (_event, id, channel, ...args) => cb(id, channel, ...args)); },
+  command: (id, action, ...args) => ipcRenderer.send('surface:command', id, action, ...args),
+  clickAudio: (id, options) => ipcRenderer.invoke('audio:resolve-click', options, id),
+  alertAudio: (id, options) => ipcRenderer.invoke('audio:resolve-alert', options, id),
 });

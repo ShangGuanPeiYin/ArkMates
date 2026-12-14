@@ -3,16 +3,16 @@
   <h1>ArkMates</h1>
   <p><strong>AI 任务完成时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.7.0 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.7.1 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.0/ArkMates-Setup-1.7.0.exe">Windows 安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.0/ArkMates-1.7.0-win-x64.zip">Windows 便携版</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.0/ArkMates-1.7.0-linux-amd64.deb">Ubuntu DEB</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.0/ArkMates-1.7.0-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.0/ArkMates-1.7.0-mac-arm64.dmg">macOS arm64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.0/ArkMates-1.7.0-mac-arm64.zip">arm64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.0/ArkMates-1.7.0-mac-x64.dmg">macOS x64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.0/ArkMates-1.7.0-mac-x64.zip">x64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.1/ArkMates-Setup-1.7.1.exe">Windows 安装版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.1/ArkMates-1.7.1-win-x64.zip">Windows 便携版</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.1/ArkMates-1.7.1-linux-amd64.deb">Ubuntu DEB</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.1/ArkMates-1.7.1-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.1/ArkMates-1.7.1-mac-arm64.dmg">macOS arm64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.1/ArkMates-1.7.1-mac-arm64.zip">arm64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.1/ArkMates-1.7.1-mac-x64.dmg">macOS x64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.7.1/ArkMates-1.7.1-mac-x64.zip">x64 ZIP</a> ·
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
   </p>
 </div>
@@ -38,6 +38,8 @@ ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT 和 Clau
 关掉设置窗口后，桌宠会继续运行。双击系统托盘图标即可重新打开设置。需要重新加载程序时，右键托盘图标选择「重启软件」。重启会中断正在进行的对话生成、下载和番茄钟。
 
 在左侧 SQUAD 队列点选桌宠，再编辑 SLOT 旁的备注。青色徽章表示仅修改当前桌宠，炭黑徽章表示全局共享。监测器、计时器和模型接口共用，每只桌宠可分别设置接收通知、称呼、人设备注与记忆范围。隐藏保留设置，移除会删除该槽位的配置，队列至少保留一只。
+
+**资源占用**　单屏启动时，最多 8 只桌宠共用一个透明窗口和一个 WebGL 渲染器。每只桌宠仍有自己的动画、提醒和点击区域。暂时不需要的桌宠可以直接在队列里隐藏，隐藏期间暂停绘制和巡逻计时，显示后自动恢复。多屏启动时沿用独立窗口以适配各屏幕的缩放比例。
 
 | 想做什么 | 设置入口 |
 | --- | --- |
@@ -269,6 +271,8 @@ ArkMates/
 │   │   ├── loginStartup.js         # 用户登录时自动启动与系统状态查询
 │   │   ├── petManager.js           # 多桌宠窗口、鼠标、巡逻、队列和事件分发
 │   │   ├── index.js                # 应用入口、窗口与托盘、IPC、计时和素材协议
+│   │   ├── petSurface.js           # 单屏共享窗口、各角色坐标、可见性与鼠标穿透
+│   │   ├── surfaceIpc.js           # 按发送窗口和角色 ID 校验事件，批量接收命中区域
 │   │   ├── petWindow.js            # 透明跑道的首次显示与鼠标穿透
 │   │   ├── petMouse.js             # 系统指针轮询、交互区域命中与拖拽锁定
 │   │   ├── petInputWin.js          # 通过 Koffi 恢复 Windows 桌宠窗口中被隐藏的 Chromium 输入子窗口
@@ -296,6 +300,10 @@ ArkMates/
 │       ├── chat.*                  # 对话消息、标题栏工具和多行输入
 │       ├── audioPlayer.js          # 解码缓存、输出预热、顺序播放、超时恢复与取消
 │       ├── click-fallback.wav      # 本地合成的备用点击音，含预热段
+│       ├── petHost.js              # 桌宠挂载、独立事件分发和统一命中采样
+│       ├── petScene.js             # 单只直绘、多只合成、浮层顺序与显卡兼容回退
+│       ├── petStage.js             # 保持原投影与像素密度，按当前姿势调整绘图缓冲
+│       ├── modelCache.js           # 模型共享、引用计数和闲置资源回收
 │       ├── renderQuality.js        # 高清超采样、Spine 纹理过滤与显示缩放监听
 │       ├── skinSelection.js        # 服装选择优先级、翻页与按需下载部署
 │       ├── petSettings.js          # 队列编号、部署与互动音频接口选择
@@ -331,6 +339,12 @@ ArkMates/
 | [loginStartup.test.js](./tests/loginStartup.test.js) | 软件设置页的两个启动开关、Windows 启动器和安装版路径、禁用状态、macOS 登录项、Linux 自启动文件 |
 | [multiPet.test.js](./tests/multiPet.test.js) | 队列迁移、连续添加与复制、窗口路由、注销与重启时的服装和位置恢复、隐藏与锁定、退出时的延迟鼠标消息、标尺和实例隔离 |
 | [petSettings.test.js](./tests/petSettings.test.js) | 队列编号与预览同步、隐藏和移除后的编号、旧主进程兼容、换装、声音设置与添加上限 |
+| [petSurface.test.js](./tests/petSurface.test.js) | 共享窗口、独立定位、拖动中断、批量命中消息、显示器接入和跨屏拆分 |
+| [sharedMouse.test.js](./tests/sharedMouse.test.js) | 静止光标查询合并、隐藏和销毁时解除轮询 |
+| [petClip.test.js](./tests/petClip.test.js) | 画布分区、遮罩附件、采样数、模板缓冲和显卡限制 |
+| [petStage.test.js](./tests/petStage.test.js) | 透明边缘、绘图区域扩容、物理像素对齐、完整画布回退和恢复动画 |
+| [modelCache.test.js](./tests/modelCache.test.js) | 快速换装、并发加载、引用保护、过期和失败重试 |
+| [renderResources.test.js](./tests/renderResources.test.js) | 纹理与着色器回收、同款角色隔离、素材目录切换、加载失败和媒体释放 |
 | [petWindow.test.js](./tests/petWindow.test.js) | 透明窗口生命周期、首次绘制、托盘与重复启动、对话焦点 |
 | [windowHelper.test.js](./tests/windowHelper.test.js) | 前台窗口检测、应用激活、权限与工具缺失及 Wayland 降级 |
 | [petMouse.test.js](./tests/petMouse.test.js) | 跨屏坐标、缩放、静止指针命中、浮层间隙、拖拽锁定与释放、Windows 输入子窗口恢复及隐藏保护 |

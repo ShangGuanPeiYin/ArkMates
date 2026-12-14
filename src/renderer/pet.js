@@ -1,30 +1,51 @@
-(function () {
+// Spine advances a queued track using the last *applied* timestamp. After a
+// long pause, apply elapsed time, then let the queued idle track take over
+// before the first visible draw. No hidden-frame loop or catch-up rendering.
+function advanceHiddenPose(spine, now = Date.now()) {
+  if (!spine?.lastTime) return;
+  const elapsed = Math.max(0, (now - spine.lastTime) / 1000);
+  spine.lastTime = now;
+  spine.update(elapsed);
+  if (spine.state.tracks[0]?.next) spine.update(0);
+}
+
+if (typeof module !== 'undefined') module.exports = { advanceHiddenPose };
+
+function createPetActor(root, petId, api, acquireModel) {
+  const part = name => root.querySelector('[data-part="' + name + '"]');
+  const lifecycle = new AbortController();
+  function listen(type, callback, capture = false) {
+    window.addEventListener(type, callback, { capture, signal: lifecycle.signal });
+  }
+  const hitBox = part('body-hit');
   const ACTOR_W = 360;
   const ACTOR_H = 420;
-  const petActor = document.getElementById('pet-actor');
-  const stageWrap = document.getElementById('stage-wrap');
-  const topOverlay = document.getElementById('top-overlay');
-  const statusList = document.getElementById('status-list');
-  const pomodoroPill = document.getElementById('pomodoro-pill');
-  const pomodoroText = document.getElementById('pomodoro-text');
-  const alertBubble = document.getElementById('alert-bubble');
-  const alertTag = document.getElementById('alert-tag');
-  const alertTitle = document.getElementById('alert-title');
-  const alertDetail = document.getElementById('alert-detail');
-  const alertClose = document.getElementById('alert-close');
+  const petActor = part('pet-actor');
+  const stageWrap = part('stage-wrap');
+  const topOverlay = part('top-overlay');
+  const statusList = part('status-list');
+  const pomodoroPill = part('pomodoro-pill');
+  const pomodoroText = part('pomodoro-text');
+  const alertBubble = part('alert-bubble');
+  const alertTag = part('alert-tag');
+  const alertTitle = part('alert-title');
+  const alertDetail = part('alert-detail');
+  const alertClose = part('alert-close');
 
-  renderQuality.configurePixiClarity(PIXI);
-  const app = new PIXI.Application({
-    width: ACTOR_W,
-    height: ACTOR_H,
-    backgroundAlpha: 0,
-    antialias: true,
-    powerPreference: 'high-performance',
-    resolution: renderQuality.computeRenderResolution(window.devicePixelRatio),
-    autoDensity: true,
+  const guide = part('track-guide');
+  let guideFadingUntil = 0;
+  let gliding = false;
+  const app = createPetLayer({
+    root, stageWrap, width: ACTOR_W, height: ACTOR_H,
+    separate: () => stageWrap.classList.contains('pet-land') ||
+      guide.dataset.mode !== 'off' || performance.now() < guideFadingUntil ||
+      !statusList.classList.contains('hidden') || !alertBubble.classList.contains('hidden') ||
+      !pomodoroPill.classList.contains('hidden'),
+    animating: () => gliding,
+    beforeRender: now => { if (gliding) glide(now); },
   });
-  stageWrap.appendChild(app.view);
 
+  let drawing = null;
   let config = null;
   let spineObj = null;
   let animMap = { idle: null, move: null, interact: null };
@@ -42,6 +63,8 @@
   let alertHideTimer = null;
   let cachedPetTopY = null;
   let cachedOverlayW = 0;
+  let viewportWidth = window.innerWidth || ACTOR_W;
+  let solo = false;
   let lastAppliedOverlayLeft = null;
   let lastStatusToolsKey = '';
 
@@ -53,14 +76,12 @@
   let targetMaxActorX = 4000;
   let targetReceivedAt = performance.now();
   let lastGlideFrameAt = performance.now();
-  let glideRafId = null;
 
-  const stopWatchingDpr = renderQuality.watchDisplayDpr(dpr => {
-    app.renderer.resolution = renderQuality.computeRenderResolution(dpr);
-    app.renderer.resize(ACTOR_W, ACTOR_H);
-    applyActorTransform(glideRafId === null && !isDragging);
+  const stopWatchingDpr = renderQuality.watchDisplayDpr(() => {
+    app.stage.resetBuffer();
+    applyActorTransform(!gliding && !isDragging);
   });
-  window.addEventListener('pagehide', stopWatchingDpr, { once: true });
+  listen('pagehide', stopWatchingDpr);
 
   function clampNum(v, min, max) {
     return Math.max(min, Math.min(max, v));
@@ -68,8 +89,10 @@
 
   function updateOverlayEdgeClamp() {
     if (!topOverlay) return;
-    const winW = window.innerWidth || ACTOR_W;
-    const halfW = (cachedOverlayW || topOverlay.offsetWidth || 0) / 2;
+    // ResizeObserver refreshes cachedOverlayW, including a valid zero
+    // when the HUD is empty. Do not force geometry reads after each glide.
+    const winW = viewportWidth;
+    const halfW = cachedOverlayW / 2;
     const margin = 8;
     const minLeft = margin - renderActorX + halfW;
     const maxLeft = Math.max(minLeft, winW - margin - renderActorX - halfW);
@@ -85,40 +108,34 @@
     // Snap only the displayed position. Keep the glide integrator subpixel-accurate.
     const x = settled ? renderQuality.snapToPhysicalPixel(renderActorX, window.devicePixelRatio)
       : renderActorX.toFixed(2);
+    app.x = Number(x);
     petActor.style.transform = `translate3d(${x}px, 0px, 0px)`;
     updateOverlayEdgeClamp();
   }
 
-  function startActorGlideLoop() {
-    if (glideRafId !== null) return;
-    lastGlideFrameAt = performance.now();
-    const tick = (now) => {
-      glideRafId = null;
-      const dtSec = clampNum((now - lastGlideFrameAt) / 1000, 0.001, 0.05);
-      lastGlideFrameAt = now;
+  function glide(now) {
+    const dtSec = clampNum((now - lastGlideFrameAt) / 1000, 0.001, 0.05);
+    lastGlideFrameAt = now;
 
-      if (Math.abs(targetActorVx) > 0.01) {
-        const elapsed = clampNum((now - targetReceivedAt) / 1000, 0, 0.12);
-        const predictedX = clampNum(targetActorX + targetActorVx * elapsed, targetMinActorX, targetMaxActorX);
-        renderActorX += targetActorVx * dtSec;
-        const blend = 1 - Math.exp(-14 * dtSec);
-        renderActorX = clampNum(renderActorX + (predictedX - renderActorX) * blend, targetMinActorX, targetMaxActorX);
-        applyActorTransform();
-        glideRafId = requestAnimationFrame(tick);
-        return;
-      }
-
-      const diff = targetActorX - renderActorX;
-      if (Math.abs(diff) <= 0.15) {
-        renderActorX = targetActorX;
-        applyActorTransform(true);
-        return;
-      }
-      renderActorX += diff * (1 - Math.exp(-18 * dtSec));
+    if (Math.abs(targetActorVx) > 0.01) {
+      const elapsed = clampNum((now - targetReceivedAt) / 1000, 0, 0.12);
+      const predictedX = clampNum(targetActorX + targetActorVx * elapsed, targetMinActorX, targetMaxActorX);
+      renderActorX += targetActorVx * dtSec;
+      const blend = 1 - Math.exp(-14 * dtSec);
+      renderActorX = clampNum(renderActorX + (predictedX - renderActorX) * blend, targetMinActorX, targetMaxActorX);
       applyActorTransform();
-      glideRafId = requestAnimationFrame(tick);
-    };
-    glideRafId = requestAnimationFrame(tick);
+      return;
+    }
+
+    const diff = targetActorX - renderActorX;
+    if (Math.abs(diff) <= 0.15) {
+      gliding = false;
+      renderActorX = targetActorX;
+      applyActorTransform(true);
+      return;
+    }
+    renderActorX += diff * (1 - Math.exp(-18 * dtSec));
+    applyActorTransform();
   }
 
   function syncActorPos(pos) {
@@ -133,19 +150,20 @@
     targetReceivedAt = performance.now();
 
     if (pos.immediate || isDragging) {
-      if (glideRafId !== null) {
-        cancelAnimationFrame(glideRafId);
-        glideRafId = null;
-      }
+      gliding = false;
       renderActorX = pos.actorX;
       applyActorTransform(!isDragging && Math.abs(targetActorVx) <= 0.01);
       return;
     }
 
-    startActorGlideLoop();
+    if (!gliding) {
+      lastGlideFrameAt = performance.now();
+      if (!spineObj && drawing) app.start();
+    }
+    gliding = true;
   }
 
-  const player = createAudioPlayer(window.arkPet, () => config);
+  const player = createAudioPlayer(api, () => config);
 
   function resolveAnimations(spine) {
     const names = (spine.skeleton?.data?.animations || []).map((a) => a.name);
@@ -172,6 +190,7 @@
     const animName = animMap[kind] || animMap.idle;
     if (!animName) return;
     try {
+      if (drawing === false && (!loop || kind !== currentAnimKind)) advanceHiddenPose(spineObj);
       const targetScale = kind === 'move' ? timeScale : 1.0;
       spineObj.state.timeScale = targetScale;
       if (loop && currentAnimKind === kind) {
@@ -231,29 +250,33 @@
     }
   }
 
-  window.addEventListener('resize', () => {
+  listen('resize', () => {
+    viewportWidth = window.innerWidth || ACTOR_W;
     updateOverlayEdgeClamp();
   });
 
+  let currentModel;
   let loadVersion = 0;
   async function loadOperator(operatorId, reload = false) {
     const request = ++loadVersion;
-    const assets = await window.arkPet.getOperatorAssets(operatorId);
+    const assets = await api.getOperatorAssets(operatorId);
     if (request !== loadVersion) return;
-    if (assets && !reload && spineObj && window.__petLoadedOperator === assets.id) return;
+    if (assets && !reload && spineObj && root.dataset.operator === assets.id) return;
     if (!assets) {
       showBubble('欢迎使用 ArkMates', '尚未配置干员素材库', '点击此气泡打开设置终端，可在线下载或选择已有目录', '__open_settings__', 0);
       return;
     }
 
-
+    let next;
     try {
-      const resource = await PIXI.Assets.load(assets.skelUrl);
+      next = await acquireModel(assets.skelUrl);
+      const { resource } = next;
       if (request !== loadVersion) return;
       if (!resource || !resource.spineData) {
         throw new Error('SpineData empty');
       }
       renderQuality.applySpineTextureClarity(resource, PIXI);
+      const replacement = new PIXI.spine.Spine(resource.spineData);
 
       if (spineObj) {
         app.stage.removeChild(spineObj);
@@ -261,11 +284,16 @@
         spineObj = null;
       }
 
-      spineObj = new PIXI.spine.Spine(resource.spineData);
+      currentModel?.release();
+      currentModel = next;
+      next = null;
+      spineObj = replacement;
       animMap = resolveAnimations(spineObj);
       currentAnimKind = null;
       cachedPetTopY = null;
+      app.stage.resetBuffer();
       app.stage.addChild(spineObj);
+      if (drawing) app.start();
       applyVisualTransform(false);
       // Sample rest-pose head height once so status pills stay rock-steady while walking
       playAnim('idle', true);
@@ -282,12 +310,19 @@
         playAnim('move', true, false, 1.0);
       }
       if (currentAlertTool === '__open_settings__') hideBubble();
-      window.__petLoadedOperator = assets.id;
-      window.__petAnimations = Object.values(animMap);
+      root.dataset.operator = assets.id;
+      delete root.dataset.error;
+      if (document.querySelector('[data-pet]') === root) {
+        window.__petLoadedOperator = assets.id;
+        window.__petAnimations = Object.values(animMap);
+      }
     } catch (err) {
       if (request !== loadVersion) return;
-      window.__petLoadError = String(err.message || err);
+      root.dataset.error = String(err.message || err);
+      if (document.querySelector('[data-pet]') === root) window.__petLoadError = root.dataset.error;
       showBubble('模型加载失败', assets.name, String(err.message || err), null);
+    } finally {
+      next?.release();
     }
   }
 
@@ -297,7 +332,7 @@
     alertTitle.textContent = title;
     alertDetail.textContent = detail;
     alertBubble.classList.remove('hidden');
-    window.arkPet.setWalkPause('alert', true);
+    api.setWalkPause('alert', true);
     requestAnimationFrame(positionOverlay);
 
     if (alertHideTimer) clearTimeout(alertHideTimer);
@@ -305,7 +340,7 @@
       alertHideTimer = setTimeout(() => {
         alertBubble.classList.add('hidden');
         currentAlertTool = null;
-        window.arkPet.setWalkPause('alert', false);
+        api.setWalkPause('alert', false);
       }, autoHideMs);
     }
   }
@@ -314,14 +349,15 @@
     if (alertHideTimer) clearTimeout(alertHideTimer);
     alertBubble.classList.add('hidden');
     currentAlertTool = null;
-    window.arkPet.setWalkPause('alert', false);
+    api.setWalkPause('alert', false);
   }
 
-  new ResizeObserver(positionOverlay).observe(topOverlay);
+  const overlayObserver = new ResizeObserver(positionOverlay);
+  overlayObserver.observe(topOverlay);
 
-  function petRectangles() {
+  function petRectangles(updateHitBox = false) {
     if (!spineObj) return null;
-    const b = spineObj.getBounds();
+    const b = spineObj.getBounds(true);
     // Clip to the actual canvas, including the landing animation.
     const stage = stageWrap.getBoundingClientRect();
     const sx = stage.width / ACTOR_W;
@@ -332,7 +368,15 @@
       stage.left + Math.min(ACTOR_W, b.x + b.width + pad) * sx,
       stage.top + Math.min(ACTOR_H, b.y + b.height + pad) * sy,
     ];
-    return { hit: rect(10), body: rect(0) };
+    const hit = rect(10);
+    let hitTransform;
+    if (updateHitBox && !solo && sx && sy) {
+      const edges = [(hit[0] - stage.left) / sx, (hit[1] - stage.top) / sy,
+        (hit[2] - hit[0]) / sx, (hit[3] - hit[1]) / sy];
+      const [x, y, width, height] = edges;
+      hitTransform = `translate(${x}px, ${y}px) scale(${Math.max(0, width)}, ${Math.max(0, height)})`;
+    }
+    return { hit, body: rect(0), hitTransform };
   }
 
   function isPointOverPet(x, y) {
@@ -340,11 +384,10 @@
     return r && x >= r[0] && y >= r[1] && x < r[2] && y < r[3];
   }
 
-  const guide = document.getElementById('track-guide');
   const guideTools = guide.querySelector('.guide-tools');
   const guideLeft = guide.querySelector('[data-drag="left"] span');
   const guideRight = guide.querySelector('[data-drag="right"] span');
-  const readout = document.getElementById('guide-readout');
+  const readout = part('guide-readout');
   const guideTargets = [...guide.querySelectorAll(':scope > [data-drag]'), guideTools];
   let guideDrag = null;
   let dragFrame = null;
@@ -354,7 +397,8 @@
     if (guide.dataset.mode !== 'edit') return [];
     return guideTargets.map(el => {
       const { left, top, right, bottom } = el.getBoundingClientRect();
-      return [left, top, right, bottom];
+      const offset = parseFloat(root.style.top) || 0;
+      return [left, top - offset, right, bottom - offset];
     });
   }
 
@@ -365,7 +409,7 @@
     if (dragFrame !== null) return;
     dragFrame = requestAnimationFrame(() => {
       dragFrame = null;
-      window.arkPet.updateGuide(guideDrag.action);
+      api.updateGuide(guideDrag.action);
     });
   }
 
@@ -377,8 +421,8 @@
     dragFrame = null;
     if (target.hasPointerCapture(id)) target.releasePointerCapture(id);
     if (commit) {
-      window.arkPet.updateGuide(action, true);
-      window.arkPet.guideDragging(false);
+      api.updateGuide(action, true);
+      api.guideDragging(false);
     }
   }
 
@@ -391,24 +435,24 @@
       target, id: event.pointerId, x: event.screenX, y: event.screenY,
       action: { type: target.dataset.drag, dx: 0, dy: 0 },
     };
-    window.arkPet.guideDragging(true);
+    api.guideDragging(true);
   });
   // A fast release can land on another element before pointer capture takes effect.
-  window.addEventListener('pointermove', moveGuide, true);
-  window.addEventListener('pointerup', event => {
+  listen('pointermove', moveGuide, true);
+  listen('pointerup', event => {
     moveGuide(event);
     releaseGuide(event);
   }, true);
   for (const type of ['pointercancel', 'lostpointercapture']) {
-    window.addEventListener(type, event => releaseGuide(event), true);
+    listen(type, event => releaseGuide(event), true);
   }
-  window.addEventListener('blur', () => releaseGuide());
+  listen('blur', () => releaseGuide());
   function finishGuide() {
     releaseGuide();
-    window.arkPet.setGuide('off');
+    api.setGuide('off');
   }
-  document.getElementById('guide-done').addEventListener('click', finishGuide);
-  window.addEventListener('keydown', event => {
+  part('guide-done').addEventListener('click', finishGuide);
+  listen('keydown', event => {
     if (event.key === 'Escape' && guide.dataset.mode !== 'off') {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -416,7 +460,8 @@
     }
   }, true);
 
-  window.arkPet.onGuideState(({ mode, geometry: g, fade }) => {
+  api.onGuideState(({ mode, geometry: g, fade }) => {
+    guideFadingUntil = fade ? performance.now() + 200 : 0;
     const editing = mode === 'edit';
     if (!editing) releaseGuide(null, false);
     guide.inert = !editing;
@@ -437,26 +482,74 @@
   });
 
   let previousRegions = '';
-  function publishHitRegions() {
-    const { hit: pet, body } = petRectangles() || {};
+  function readHitRegions() {
+    const { hit: pet, body, hitTransform } = petRectangles(true) || {};
     const regions = pet ? [pet] : [];
-    // display:none (including a hidden ancestor) yields an empty client rect.
-    for (const el of [...statusList.querySelectorAll('.status-pill'), pomodoroPill, alertBubble]) {
+    function addOverlay(el) {
       const r = el.getBoundingClientRect();
       if (r.width && r.height) regions.push([r.left, r.top, r.right, r.bottom]);
     }
-    const key = JSON.stringify([regions, guideHandles, body]);
+    if (!statusList.classList.contains('hidden')) {
+      for (const el of statusList.children) addOverlay(el);
+    }
+    if (!pomodoroPill.classList.contains('hidden')) addOverlay(pomodoroPill);
+    if (!alertBubble.classList.contains('hidden')) addOverlay(alertBubble);
+    if (hitTransform) hitBox.style.transform = hitTransform;
+    const offset = parseFloat(root.style.top) || 0;
+    const local = rect => offset && rect ? [rect[0], rect[1] - offset, rect[2], rect[3] - offset] : rect;
+    const localRegions = regions.map(local);
+    const localBody = local(body);
+    const key = JSON.stringify([localRegions, guideHandles, localBody]);
     if (key === previousRegions) return;
     previousRegions = key;
-    window.arkPet.setHitRegions(regions, guideHandles, body);
+    return [localRegions, guideHandles, localBody];
   }
 
-  // Sample the displayed pose independently of mouse events and the glide loop.
-  setInterval(() => {
-    if (!isDragging) publishHitRegions();
-  }, 32);
+  function publishHitRegions() {
+    const regions = readHitRegions();
+    if (regions) api.setHitRegions(...regions);
+  }
 
-  window.addEventListener('mousemove', (e) => {
+  // Visibility comes from the deployment list. With backgroundThrottling off,
+  // document.hidden can remain false even after the native window is hidden.
+  let stopSampling;
+  function syncDrawing(cfg) {
+    const visible = cfg.pets?.find(p => p.id === petId)?.visible !== false;
+    if (visible === drawing) return;
+    drawing = visible;
+    if (!visible) {
+      // Mouse events still arrive for other actors in this same document.
+      isDragging = false;
+      dragMoved = false;
+      stopSampling?.();
+      stopSampling = null;
+      app.stop();
+      gliding = false;
+      renderActorX = targetActorX;
+      applyActorTransform(true);
+      return;
+    }
+    if (spineObj) {
+      advanceHiddenPose(spineObj);
+      app.render();
+      previousRegions = '';
+      publishHitRegions();
+    }
+    app.start();
+    stopSampling = api.sampleRegions(() => isDragging ? null : readHitRegions());
+  }
+
+  function cancelDrag() {
+    if (!isDragging) return;
+    isDragging = false;
+    if (dragMoved) api.saveWindowPos();
+    else api.setWalkPause('drag', false);
+    dragMoved = false;
+  }
+  listen('blur', cancelDrag);
+  listen('pointercancel', cancelDrag, true);
+
+  listen('mousemove', (e) => {
     if (isDragging) {
       if (!config?.lockPosition) {
         const dx = e.screenX - dragLastScreenX;
@@ -469,7 +562,7 @@
           targetActorX = renderActorX;
           targetActorVx = 0;
           applyActorTransform();
-          window.arkPet.moveWindowBy(dx, dy);
+          api.moveWindowBy(dx, dy);
         }
       }
     }
@@ -483,30 +576,30 @@
       dragMoved = false;
       dragLastScreenX = e.screenX;
       dragLastScreenY = e.screenY;
-      window.arkPet.setWalkPause('drag', true);
+      api.setWalkPause('drag', true);
     } else if (e.button === 2 && isPointOverPet(e.clientX, e.clientY)) {
-      window.arkPet.showContextMenu();
+      api.showContextMenu();
     }
   });
 
-  window.addEventListener('mouseup', (e) => {
+  listen('mouseup', (e) => {
     if (!isDragging) return;
     isDragging = false;
-    if (dragMoved && glideRafId === null) applyActorTransform(true);
+    if (dragMoved && !gliding) applyActorTransform(true);
     publishHitRegions();
     if (dragMoved) {
       // Release the drag pause and start recovery atomically in the main process.
-      window.arkPet.saveWindowPos();
+      api.saveWindowPos();
       return;
     }
-    window.arkPet.setWalkPause('drag', false);
+    api.setWalkPause('drag', false);
     if (e.button === 0) {
       player.click();
       // Single click headpat interaction: pause walking briefly while playing interact animation
-      window.arkPet.setWalkPause('interact', true);
+      api.setWalkPause('interact', true);
       if (interactPauseTimer) clearTimeout(interactPauseTimer);
       interactPauseTimer = setTimeout(() => {
-        window.arkPet.setWalkPause('interact', false);
+        api.setWalkPause('interact', false);
       }, 1800);
       playAnim('interact', false, true, 1.0);
     }
@@ -517,7 +610,7 @@
     if (isPointOverPet(e.clientX, e.clientY)) {
       publishHitRegions();
       player.cancelClick();
-      window.arkPet.toggleChat();
+      api.toggleChat();
     }
   });
 
@@ -528,9 +621,9 @@
 
   alertBubble.addEventListener('click', () => {
     if (currentAlertTool === '__open_settings__') {
-      window.arkPet.openSettings();
+      api.openSettings();
     } else if (currentAlertTool) {
-      window.arkPet.focusTool(currentAlertTool);
+      api.focusTool(currentAlertTool);
     }
     hideBubble();
   });
@@ -539,9 +632,9 @@
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       if (currentAlertTool === '__open_settings__') {
-        window.arkPet.openSettings();
+        api.openSettings();
       } else if (currentAlertTool) {
-        window.arkPet.focusTool(currentAlertTool);
+        api.focusTool(currentAlertTool);
       }
       hideBubble();
     } else if (e.key === 'Escape') {
@@ -550,9 +643,9 @@
   });
 
   // Subscribe to main-process events
-  window.arkPet.onActorPos(syncActorPos);
-  window.arkPet.onPetLanded(({ impactSpeed }) => {
-    if (!isDragging && glideRafId === null) applyActorTransform(true);
+  api.onActorPos(syncActorPos);
+  api.onPetLanded(({ impactSpeed }) => {
+    if (!isDragging && !gliding) applyActorTransform(true);
     if (!isDragging && impactSpeed >= 180 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       stageWrap.classList.add('pet-land');
     }
@@ -561,7 +654,7 @@
     if (event.animationName === 'petLandSquash') stageWrap.classList.remove('pet-land');
   });
 
-  window.arkPet.onConfigChanged(async (nextCfg, refreshOperator) => {
+  api.onConfigChanged(async (nextCfg, refreshOperator) => {
     // Downloading the configured default may replace a fallback without changing operatorId.
     const rootChanged = nextCfg.arkPetsRoot !== config?.arkPetsRoot;
     const opChanged = nextCfg.operatorId !== config?.operatorId || refreshOperator;
@@ -573,14 +666,16 @@
     if (opChanged || rootChanged || changed('defaults') || changed('perOperator')) player.cancelClick();
     if (opChanged || rootChanged || !nextCfg.soundEnabled || changed('alerts')) player.cancelAlert();
     config = nextCfg;
+    syncDrawing(config);
     if (opChanged || rootChanged) {
       await loadOperator(config.operatorId, rootChanged);
     } else {
+      if (scaleChanged) app.stage.resetBuffer();
       applyVisualTransform(scaleChanged);
     }
   });
 
-  window.arkPet.onWalkState((st) => {
+  api.onWalkState((st) => {
     if (!st) return;
     isWalkingNow = Boolean(st.moving);
     if (st.facing === 1 || st.facing === -1) {
@@ -633,7 +728,7 @@
       pill.appendChild(dot);
       pill.appendChild(text);
       if (toolId) {
-        pill.addEventListener('click', () => window.arkPet.focusTool(toolId));
+        pill.addEventListener('click', () => api.focusTool(toolId));
       }
       frag.appendChild(pill);
     }
@@ -642,7 +737,7 @@
     return true;
   }
 
-  window.arkPet.onMonitorStatus((evt) => {
+  api.onMonitorStatus((evt) => {
     const active = Array.isArray(evt.activeTools) ? evt.activeTools : [];
     const listChanged = renderStatusList(active);
     if (active.length > 0) {
@@ -670,13 +765,13 @@
     }
   });
 
-  window.arkPet.onReminder((evt) => {
+  api.onReminder((evt) => {
     playAnim('interact', false, true);
     player.alert(evt.tool);
     showBubble('贴心提醒', evt.title, evt.detail, null, 15000);
   });
 
-  window.arkPet.onPomodoroTick((st) => {
+  api.onPomodoroTick((st) => {
     if (st && st.active) {
       const m = String(Math.floor(st.remainingSec / 60)).padStart(2, '0');
       const s = String(st.remainingSec % 60).padStart(2, '0');
@@ -688,15 +783,40 @@
     }
   });
 
-  window.arkPet.onPetReact(() => playAnim('interact', false, true));
+  api.onPetReact(() => playAnim('interact', false, true));
 
-  // Initial boot
-  (async () => {
-    config = await window.arkPet.getConfig();
-    if (typeof window.arkPet.getActorPos === 'function') {
-      const initPos = await window.arkPet.getActorPos();
-      syncActorPos(initPos);
-    }
-    await loadOperator(config.operatorId);
-  })();
-})();
+  window.petSurface.boot(petId).then(data => {
+    if (!data || lifecycle.signal.aborted || config) return;
+    config = data.config;
+    syncDrawing(config);
+    syncActorPos(data.position);
+    return loadOperator(config.operatorId);
+  });
+
+  return {
+    setSolo(value) {
+      if (value === solo) return;
+      solo = value;
+      // With one visible actor, native passthrough plus isPointOverPet
+      // already enforces the exact hit region. As soon as a sibling is
+      // visible, restore the local hit box for stacking and click routing.
+      stageWrap.style.pointerEvents = solo ? 'auto' : '';
+      hitBox.hidden = solo;
+      if (!solo && drawing && !root.hidden) publishHitRegions();
+    },
+    dispose() {
+      lifecycle.abort();
+      loadVersion++;
+      stopWatchingDpr();
+      overlayObserver.disconnect();
+      stopSampling?.();
+      clearTimeout(alertHideTimer);
+      clearTimeout(interactPauseTimer);
+      cancelAnimationFrame(dragFrame);
+      player.dispose();
+      app.destroy();
+      spineObj = null;
+      currentModel?.release();
+    },
+  };
+}

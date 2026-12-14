@@ -1,4 +1,4 @@
-// One player per window. A newer interaction invalidates unresolved IPC as
+// One player per actor or settings preview. A newer interaction invalidates unresolved IPC as
 // well as media already playing, including slow first-time downloads.
 function createAudioPlayer(api, getConfig, report = () => {}) {
   const playing = new Map();
@@ -11,7 +11,7 @@ function createAudioPlayer(api, getConfig, report = () => {}) {
   let voiceTimer;
 
   function wake() { lastSfxStart = -Infinity; }
-  api.onAudioWake?.(wake);
+  const unsubscribeWake = api.onAudioWake?.(wake);
   globalThis.navigator?.mediaDevices?.addEventListener('devicechange', wake);
 
   async function bounded(task, ms) {
@@ -54,9 +54,23 @@ function createAudioPlayer(api, getConfig, report = () => {}) {
   async function playAudioUrl(url, channel, volume) {
     stop(channel);
     const audio = new Audio(url);
-    playing.set(channel, () => audio.pause());
+    const release = () => {
+      if (playing.get(channel) !== release) return;
+      playing.delete(channel);
+      audio.onended = audio.onerror = null;
+      audio.pause();
+      audio.removeAttribute?.('src');
+      audio.load?.();
+    };
+    audio.onended = audio.onerror = release;
+    playing.set(channel, release);
     audio.volume = volume;
-    await audio.play();
+    try {
+      await audio.play();
+    } catch (error) {
+      release();
+      throw error;
+    }
   }
 
   // Cache only the short, shared click. Voices and custom alerts stay streamed.
@@ -249,7 +263,15 @@ function createAudioPlayer(api, getConfig, report = () => {}) {
     await playChime().catch(() => report('无法播放合成音'));
   }
 
-  return { click, alert, cancelClick, cancelAlert };
+  function dispose() {
+    cancelAlert();
+    cancelClick();
+    globalThis.navigator?.mediaDevices?.removeEventListener('devicechange', wake);
+    if (typeof unsubscribeWake === 'function') unsubscribeWake();
+    clickBuffer = null;
+    context?.close?.().catch(() => {});
+  }
+  return { click, alert, cancelClick, cancelAlert, dispose };
 }
 
 if (typeof module !== 'undefined') module.exports = { createAudioPlayer };

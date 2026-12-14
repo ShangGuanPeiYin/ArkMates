@@ -1,0 +1,320 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { EventEmitter } = require('node:events');
+const { ConfigStore, normalizeConfig } = require('../src/main/configStore');
+const { PetManager } = require('../src/main/petManager');
+const { registerSurfaceIpc } = require('../src/main/surfaceIpc');
+
+class Window extends EventEmitter {
+  constructor({ x, y, width, height }) {
+    super();
+    this.bounds = { x, y, width, height };
+    this.sent = [];
+    this.webContents = Object.assign(new EventEmitter(), {
+      send: (...args) => this.sent.push(args),
+      isDestroyed: () => this.dead,
+      getZoomFactor: () => 1,
+    });
+  }
+  loadFile() {}
+  removeMenu() {}
+  setAlwaysOnTop() {}
+  setIgnoreMouseEvents(flag) {
+    this.passThrough = flag;
+  }
+  showInactive() {
+    this.visible = true;
+  }
+  hide() {
+    this.visible = false;
+  }
+  isFocusable() {
+    return false;
+  }
+  isVisible() {
+    return this.visible;
+  }
+  isDestroyed() {
+    return !!this.dead;
+  }
+  getContentBounds() {
+    return this.bounds;
+  }
+  setBounds(rect) {
+    this.bounds = rect;
+  }
+  destroy() {
+    this.dead = true;
+    this.emit('closed');
+  }
+  ready() {
+    this.webContents.emit('did-finish-load');
+    this.emit('ready-to-show');
+  }
+}
+
+function setup(t, displays = 1) {
+  const primary = {
+    bounds: { x: 0, y: 0, width: 1400, height: 1040 },
+    workArea: { x: 0, y: 0, width: 1400, height: 1000 },
+  };
+  const other = {
+    bounds: { x: -1100, y: 0, width: 1100, height: 840 },
+    workArea: { x: -1100, y: 0, width: 1100, height: 800 },
+  };
+  const screen = {
+    getAllDisplays: () => (displays === 1 ? [primary] : [primary, other]),
+    getDisplayNearestPoint: p => (displays !== 1 && p.x < 0 ? other : primary),
+    getPrimaryDisplay: () => primary,
+    getCursorScreenPoint: () => ({ x: 400, y: 650 }),
+  };
+  const configStore = Object.create(ConfigStore.prototype);
+  configStore.data = normalizeConfig({
+    pets: ['a', 'b'].map((id, i) => ({
+      id,
+      operatorId: 'model' + i,
+      windowX: 200,
+      windowY: 300 + i * 100,
+      walk: { enabled: false, snapToGround: false },
+    })),
+    activePetId: 'a',
+  });
+  configStore.update = function (patch) {
+    this.data = normalizeConfig({ ...this.data, ...patch });
+    return this.getAll();
+  };
+  const manager = new PetManager({
+    BrowserWindow: Window,
+    screen,
+    configStore,
+    settings: () => null,
+    context: { record() {} },
+  });
+  t.after(() => manager.destroyAll());
+  manager.initFromConfig();
+  const [a, b] = manager.instances.values();
+  for (const w of new Set([a.petWindow, b.petWindow])) w.ready();
+  return {
+    manager,
+    a,
+    b,
+    win: a.petWindow,
+    connect: () => {
+      displays = 2;
+      manager.handleDisplayChange();
+    },
+  };
+}
+
+test('two heights share a surface while keeping local hits, anchors, and exclusive drag', t => {
+  const { manager, a, b, win } = setup(t);
+  assert.equal(a.petWindow, b.petWindow);
+  assert.deepEqual(win.bounds, { x: 0, y: 0, width: 1400, height: 1040 });
+  const rect = [345, 205, 470, 305];
+  a.hit([rect], [], rect);
+  assert.equal(win.passThrough, true);
+  b.hit([rect], [], rect);
+  assert.equal(win.passThrough, false);
+  assert.equal(b.getChatAnchor().petRect.top, 605);
+  a.pause('drag', true);
+  b.hit([], [], null);
+  assert.equal(win.passThrough, false);
+  a.pause('drag', false);
+  assert.equal(win.passThrough, true);
+  b.hit([rect], [], rect);
+  manager.togglePetVisible('b');
+  assert.equal(win.isVisible(), true);
+  assert.equal(win.passThrough, true);
+  assert.equal(win.bounds.height, 1040);
+  assert.equal(b.walkController.timer, null);
+  manager.togglePetVisible('a');
+  assert.equal(win.isVisible(), false);
+  manager.showAll();
+  assert.ok(b.walkController.timer);
+  assert.equal(win.isVisible(), true);
+  b.hit([rect], [], rect);
+  assert.equal(win.passThrough, false);
+  manager.removePet('b');
+  assert.equal(win.passThrough, true);
+  assert.ok(!win.dead && !b.walkController.timer);
+});
+
+test('route only live ids belonging to the sending window; ignore stale and foreign messages', async t => {
+  const { manager, a, b, win } = setup(t);
+  const channels = {};
+  const ipc = { handle: (key, fn) => (channels[key] = fn), on: (key, fn) => (channels[key] = fn) };
+  const calls = [];
+  registerSurfaceIpc(ipc, manager, {
+    chat: id => calls.push(id),
+    menu: pet => calls.push(pet.id),
+    settings: id => calls.push(id),
+  });
+  const send = channels['surface:command'],
+    boot = channels['surface:boot'];
+  const event = { sender: win.webContents };
+  assert.equal(boot(event, 'b').config.operatorId, 'model1');
+  assert.equal(boot({ sender: {} }, 'b'), null);
+  send({ sender: {} }, 'b', 'chat');
+  send(event, undefined, 'chat');
+  send(event, 'a', 'chat');
+  send(event, 'b', 'menu');
+  send(event, 'b', 'settings');
+  const prev = a.coordinates();
+  send(event, 'b', 'move', 100, 50);
+  assert.equal(b.coordinates().x, 300);
+  assert.deepEqual(a.coordinates(), prev);
+  manager.removePet('b');
+  send(event, 'b', 'chat');
+  assert.deepEqual(calls, ['a', 'b', 'b']);
+  assert.equal(boot(event, 'b'), null);
+});
+
+test('hide during drag releases pause and ignores delayed input for an invisible sibling', t => {
+  const { manager, b, win } = setup(t);
+  const ipc = {
+    on(_, listener) {
+      this.command = listener;
+    },
+    handle() {},
+  };
+  registerSurfaceIpc(ipc, manager, {});
+  const send = (...args) => ipc.command({ sender: win.webContents }, b.id, ...args);
+  send('pause', 'drag', true);
+  send('move', 42, 12);
+  const dropped = b.coordinates();
+  manager.togglePetVisible(b.id);
+  assert.equal(win.passThrough, true);
+  assert.equal(b.walkController.pauseReasons.has('drag'), false);
+  send('pause', 'drag', true);
+  send('move', 90, 50);
+  assert.deepEqual(b.coordinates(), dropped);
+  manager.showAll();
+  assert.equal(b.walkController.isPaused(), false);
+  assert.equal(win.passThrough, true);
+});
+
+test('renderer navigation clears renderer-owned pauses but preserves chat', t => {
+  const { a, b, win } = setup(t);
+  a.pause('chat', true);
+  a.pause('alert', true);
+  b.pause('interact', true);
+  b.pause('drag', true);
+  b.move(25, 10);
+  win.webContents.emit('did-start-loading');
+  assert.deepEqual([...a.walkController.pauseReasons], ['chat']);
+  assert.equal(b.walkController.isPaused(), false);
+  assert.equal(win.passThrough, true);
+});
+
+test('connecting a second display keeps live overlays until a pet crosses a seam', t => {
+  const { manager, a, b, win, connect } = setup(t);
+  a.pause('chat', true);
+  b.pause('drag', true);
+  connect();
+  assert.equal(manager.instances.get('a'), a);
+  assert.equal(manager.instances.get('b'), b);
+  assert.equal(win.passThrough, false);
+  assert.equal(b.coordinates().y, 400);
+  b.move(-700, 0);
+  const newA = manager.instances.get('a');
+  assert.equal(manager.active, newA);
+  assert.equal(manager.instances.get('b'), b);
+  assert.equal(b.petWindow, win);
+  assert.equal(b.petWindow.bounds.x, -1100);
+  assert.equal(newA.petWindow.bounds.x, 0);
+  assert.notEqual(newA.petWindow, win);
+  assert.equal(newA.walkController.pauseReasons.has('chat'), true);
+  assert.equal(manager.getByWebContents(win.webContents, 'a'), undefined);
+  assert.equal(win.passThrough, false);
+  b.save();
+  assert.equal(win.passThrough, true);
+});
+
+test('a switched primary display does not move the shared surface away from its members', t => {
+  const { manager, b, win, connect } = setup(t);
+  connect();
+  const secondary = manager.screen.getAllDisplays()[1];
+  manager.screen.getPrimaryDisplay = () => secondary;
+  manager.handleDisplayChange();
+  b.move(10, 20);
+  assert.equal(manager.instances.get('b'), b);
+  assert.deepEqual(win.bounds, { x: 0, y: 0, width: 1400, height: 1040 });
+  assert.equal(b.coordinates().y, 420);
+});
+
+test('hotplug during a vertical drag with ground snapping defers landing until drop', t => {
+  const { manager, b, connect, win } = setup(t);
+  manager.updatePet('b', { walk: { enabled: true, snapToGround: true } });
+  b.pause('drag', true);
+  b.move(30, -180);
+  const held = b.coordinates();
+  connect();
+  assert.deepEqual(b.coordinates(), held);
+  assert.equal(manager.instances.get('b'), b);
+  assert.equal(win.passThrough, false);
+  b.move(-10, 10);
+  assert.equal(b.coordinates().y, held.y + 10);
+  b.save();
+  assert.equal(b.walkController.mode, 'falling');
+  assert.equal(win.passThrough, true);
+});
+
+test('new actors use their own window after a live monitor connection', t => {
+  const { manager, a, b, win, connect } = setup(t);
+  connect();
+  manager.addPet();
+  assert.notEqual(manager.active.petWindow, win);
+  assert.equal(a.petWindow, b.petWindow);
+});
+
+test('a display layout that separates an existing group preserves the dragging window', t => {
+  const { manager, a, b, win, connect } = setup(t);
+  b.pause('drag', true);
+  const [original] = manager.screen.getAllDisplays();
+  const lower = {
+    workArea: { x: 0, y: 700, width: 1400, height: 500 },
+    bounds: { x: 0, y: 700, width: 1400, height: 540 },
+  };
+  manager.screen.getDisplayNearestPoint = p => (p.y >= 700 ? lower : original);
+  connect();
+  assert.notEqual(manager.instances.get('a'), a);
+  assert.equal(manager.instances.get('b'), b);
+  assert.equal(b.petWindow, win);
+  assert.equal(win.passThrough, false);
+  assert.equal(b.coordinates().area.y, 700);
+});
+
+test('one cursor read per batch, including when another member has just been removed', t => {
+  const { manager, a, b, win } = setup(t);
+  const channels = {};
+  const ipc = { handle() {}, on: (key, fn) => (channels[key] = fn) };
+  registerSurfaceIpc(ipc, manager, {});
+  let reads = 0;
+  manager.screen.getCursorScreenPoint = () => {
+    reads++;
+    return { x: 400, y: 650 };
+  };
+  const rect = [345, 205, 470, 305];
+  const send = channels['surface:regions'];
+  const event = { sender: win.webContents };
+  const rows = [a, b].map(pet => [pet.id, [rect], [], rect]);
+  send({ sender: {} }, rows);
+  send(event, [[null], 1]);
+  assert.equal(reads, 0);
+  send(event, rows);
+  assert.equal(reads, 1);
+  assert.equal(win.passThrough, false);
+  assert.equal(a.getChatAnchor().petRect.top, 505);
+  assert.equal(b.getChatAnchor().petRect.top, 605);
+  manager.removePet('b');
+  const moved = [345, 320, 470, 360];
+  send(event, [['a', [moved], [], moved], rows[1]]);
+  assert.equal(win.passThrough, false);
+  assert.equal(a.getChatAnchor().petRect.top, 620);
+  assert.equal(b.layer.isDestroyed(), true);
+});
+
+test('already connected screens always use independent native windows', t => {
+  const { a, b } = setup(t, 2);
+  assert.notEqual(a.petWindow, b.petWindow);
+});

@@ -1,8 +1,6 @@
-const path = require('path');
+const { createPetSurface } = require('./petSurface');
 const { WalkController, computeTrackBounds } = require('./walkController');
 const { createWalkGuide } = require('./walkGuide');
-const { createPetMouse } = require('./petMouse');
-const { createPetBandWindow, showPetWindow } = require('./petWindow');
 const PET_WIN_W = 360;
 const PET_WIN_H = 420;
 
@@ -10,10 +8,10 @@ const MAX_PETS = 8;
 
 class PetInstance {
   constructor(id, deps) {
-    const { BrowserWindow, screen, configStore, context, settings, updatePet } = deps;
+    const { screen, configStore, context, settings, updatePet } = deps;
     const getConfig = () => configStore.getAll(id);
     const isActive = () => configStore.data.activePetId === id;
-    let petWindow, petMouse, walkController, walkGuide, petBody;
+    let layer, petWindow, petMouse, walkController, walkGuide, petBody;
     let visible = getConfig().pets.find(p => p.id === id).visible;
     let petBandWorkArea = null;
     let petActorScreenX = 0;
@@ -42,7 +40,7 @@ class PetInstance {
       petBandWorkArea = nextArea;
       petBandY = nextY;
       if (changed && petWindow && !petWindow.isDestroyed()) {
-        petWindow.setBounds({
+        layer.setBounds({
           x: nextArea.x,
           y: nextY,
           width: nextArea.width,
@@ -72,7 +70,7 @@ class PetInstance {
 
     function sendPetActorPos(payload) {
       if (petWindow && !petWindow.isDestroyed()) {
-        petWindow.webContents.send('pet:actor-pos', buildActorPosPayload(payload));
+        layer.send('pet:actor-pos', buildActorPosPayload(payload));
       }
     }
 
@@ -113,21 +111,28 @@ class PetInstance {
       petActorScreenX = x;
       petBandY = Math.round(y);
 
-      petWindow = createPetBandWindow(BrowserWindow, {
+      layer = (deps.surface || createPetSurface(deps)).attach(id, {
         width: petBandWorkArea.width,
         height: PET_WIN_H,
         x: petBandWorkArea.x,
         y: petBandY,
-      }, () => visible);
-      petMouse = createPetMouse(petWindow, screen);
-      petWindow.webContents.once('did-finish-load', () => {
+      }, visible);
+      petWindow = layer.win;
+      petMouse = layer.mouse;
+      layer.on('ready', () => {
         sendPetActorPos({ x: petActorScreenX, vx: 0, immediate: true });
       });
-      petWindow.loadFile(path.join(__dirname, '..', 'renderer', 'pet.html'), { query: { petId: id } });
 
-      petWindow.webContents.on('render-process-gone', () => walkGuide?.stop());
-      petWindow.webContents.on('did-start-loading', () => walkGuide?.stop());
-      petWindow.on('closed', () => {
+      const resetInput = () => {
+        walkGuide?.stop();
+        cancelDrag();
+        // Timers owned by the former page will no longer release these.
+        walkController?.setPauseReason('interact', false);
+        walkController?.setPauseReason('alert', false);
+      };
+      layer.on('render-process-gone', resetInput);
+      layer.on('did-start-loading', resetInput);
+      layer.on('closed', () => {
         walkGuide?.stop();
         petMouse = null;
         petWindow = null;
@@ -145,9 +150,9 @@ class PetInstance {
       return { workArea, petRect };
     }
 
-    function hit(regions, handles, body) {
+    function hit(regions, handles, body, sample) {
       petBody = Array.isArray(body) && body.length === 4 && body.every(Number.isFinite) ? body : null;
-      petMouse.update(regions, handles);
+      petMouse.update(regions, handles, sample);
     }
     function move(dx, dy) {
       if (!petWindow || petWindow.isDestroyed()) return;
@@ -163,12 +168,23 @@ class PetInstance {
         x: Math.round(dragPosition.x + anchorX),
         y: Math.round(dragPosition.y + anchorY),
       }).workArea;
+      if (area.x !== petBandWorkArea.x || area.y !== petBandWorkArea.y) {
+        deps.beforeCrossing?.(id);
+      }
       petActorScreenX = Math.max(area.x - anchorX, Math.min(area.x + area.width - anchorX, dragPosition.x));
       const minY = area.y - anchorY;
       const maxY = area.y + area.height - anchorY;
       syncPetBandWindow(area, Math.max(minY, Math.min(maxY, dragPosition.y)));
       sendPetActorPos({ x: petActorScreenX, vx: 0, immediate: true });
     }
+    function cancelDrag() {
+      if (!walkController?.pauseReasons.has('drag')) return;
+      petMouse?.setDragging(false);
+      if (dragPosition) walkController.releaseFromDrag(true);
+      else walkController.setPauseReason('drag', false);
+      dragPosition = null;
+    }
+
     function save() {
       petMouse.setDragging(false);
       dragPosition = null;
@@ -223,11 +239,11 @@ class PetInstance {
       },
       onLanded: (info) => {
         if (info.impactSpeed >= 180 && isActive()) context.record('landed', getConfig().ai.context);
-        if (petWindow && !petWindow.isDestroyed()) petWindow.webContents.send('pet:landed', info);
+        if (petWindow && !petWindow.isDestroyed()) layer.send('pet:landed', info);
       },
       onVisualState: (state) => {
         if (petWindow && !petWindow.isDestroyed()) {
-          petWindow.webContents.send('walk:state', state);
+          layer.send('walk:state', state);
         }
       },
       onPositionPersist: (windowX, windowY) => {
@@ -242,10 +258,10 @@ class PetInstance {
       getWalk: () => getConfig().walk,
       persist: walk => updatePet(id, { walk }),
       send: state => {
-        for (const win of [petWindow, (isActive() && settings())]) {
-          if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) {
-            win.webContents.send('walk:guide-state', state);
-          }
+        layer.send('walk:guide-state', state);
+        const win = isActive() && settings();
+        if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) {
+          win.webContents.send('walk:guide-state', state);
         }
       },
     });
@@ -257,6 +273,20 @@ class PetInstance {
         x: Math.round(petActorScreenX + PET_WIN_W / 2),
         y: Math.round(petBandY + PET_WIN_H * 0.8),
       }).workArea;
+      if (walkController.pauseReasons.has('drag')) {
+        // A monitor notification is not a drop. Keep the current drag
+        // position in the new work area instead of snapping to the track.
+        const anchorX = PET_WIN_W / 2;
+        const anchorY = Math.round(PET_WIN_H * 0.8);
+        const minX = nextWorkArea.x - anchorX;
+        const minY = nextWorkArea.y - anchorY;
+        petActorScreenX = Math.max(minX, Math.min(minX + nextWorkArea.width, petActorScreenX));
+        const y = Math.max(minY, Math.min(minY + nextWorkArea.height, petBandY));
+        if (dragPosition) dragPosition = { x: petActorScreenX, y };
+        syncPetBandWindow(nextWorkArea, y);
+        sendPetActorPos({ immediate: true });
+        return;
+      }
       const cfg = getConfig();
       const { x, y } = placement(nextWorkArea, cfg, petActorScreenX, petBandY);
       petActorScreenX = x;
@@ -270,27 +300,27 @@ class PetInstance {
       walkGuide.publish();
     };
 
-    petWindow.once('closed', () => walkController.stop());
+    layer.once('closed', () => walkController.stop());
     Object.assign(this, { id, hit, move, save, pause, getChatAnchor, handleDisplayChange,
-      walkController, walkGuide, petMouse, petWindow,
+      walkController, walkGuide, petMouse, petWindow, layer,
       position: () => buildActorPosPayload({ immediate: true }),
       coordinates: () => ({ x: petActorScreenX, y: petBandY, area: getPetBandWorkArea() }),
       setVisible(value) {
         visible = value;
         walkController.setPauseReason('hidden', !visible);
-        if (visible) showPetWindow(petWindow);
-        else petWindow.hide();
+        if (!visible) cancelDrag();
+        layer.setVisible(visible);
       },
       destroy() {
         walkController.stop();
-        if (petWindow && !petWindow.isDestroyed()) petWindow.destroy();
+        layer.destroy();
       },
     });
     if (!visible) this.setVisible(false);
   }
 
   send(channel, ...args) {
-    if (!this.petWindow.isDestroyed()) this.petWindow.webContents.send(channel, ...args);
+    this.layer.send(channel, ...args);
   }
 }
 
@@ -298,14 +328,23 @@ class PetManager {
   constructor(deps) {
     this.store = deps.configStore;
     this.instances = new Map();
-    this.create = deps.create || (id => new PetInstance(id, { ...deps, updatePet: this.updatePet.bind(this) }));
+    this.screen = deps.screen;
+    this.surface = (deps.grouped ?? deps.screen?.getAllDisplays?.().length === 1) ? createPetSurface(deps) : null;
+    this.create = deps.create || (id => new PetInstance(id, {
+      ...deps, surface: this.surface, updatePet: this.updatePet.bind(this),
+      beforeCrossing: key => this.splitGroup(this.instances.get(key)),
+    }));
     this.activeTools = [];
     this.changed = deps.changed || (() => {});
   }
 
   get active() { return this.instances.get(this.store.data.activePetId); }
-  getByWebContents(wc) {
+  getByWebContents(wc, id) {
     if (!wc) return undefined;
+    if (id !== undefined) {
+      const i = this.instances.get(id);
+      return i && !i.petWindow.isDestroyed() && i.petWindow.webContents === wc ? i : undefined;
+    }
     return [...this.instances.values()].find(i => !i.petWindow.isDestroyed() && i.petWindow.webContents === wc);
   }
 
@@ -315,8 +354,10 @@ class PetManager {
       const instance = this.create(id);
       this.instances.set(id, instance);
       // Windows logout/shutdown can skip app's before-quit event.
-      instance.petWindow.on('query-session-end', () => this.savePositions());
-      instance.petWindow.webContents.once('did-finish-load', () => {
+      if (![...this.instances.values()].some(i => i !== instance && i.petWindow === instance.petWindow)) {
+        instance.petWindow.on('query-session-end', () => this.savePositions());
+      }
+      (instance.layer || instance.petWindow.webContents).on(instance.layer ? 'ready' : 'did-finish-load', () => {
         if (this.instances.has(id)) this.sendStatus(this.pet(id), { state: 'idle' });
       });
     }
@@ -435,7 +476,52 @@ class PetManager {
   setActivePet(id) { this.pet(id); return this.commit({ activePetId: id }); }
   togglePetVisible(id) { return this.updatePet(id, { visible: !this.pet(id).visible }); }
   showAll() { return this.commit({ pets: this.store.data.pets.map(p => ({ ...p, visible: true })) }); }
-  handleDisplayChange() { for (const i of this.instances.values()) i.handleDisplayChange(); }
+  splitGroup(keep) {
+    // Keep the native capture on the actor being dragged. Leave existing
+    // independent windows alone, even when more than one monitor is added.
+    if (!keep) return;
+    const peers = [...this.instances.values()].filter(i => i !== keep && i.petWindow === keep.petWindow);
+    if (!peers.length) return;
+    this.surface = null;
+    this.savePositions();
+    const chat = peers.find(i => i.walkController.pauseReasons.has('chat'));
+    for (const peer of peers) {
+      this.instances.delete(peer.id);
+      peer.destroy();
+    }
+    this.initFromConfig();
+    if (chat) this.instances.get(chat.id)?.walkController.setPauseReason('chat', true);
+  }
+
+  handleDisplayChange() {
+    if (this.screen?.getAllDisplays?.().length > 1) {
+      // Existing groups can keep their live DOM, timers and audio until
+      // they actually span displays. Start new pets in independent windows.
+      this.surface = null;
+      const groups = new Map();
+      for (const instance of this.instances.values()) {
+        const win = instance.petWindow;
+        if (!groups.has(win)) groups.set(win, []);
+        groups.get(win).push(instance);
+      }
+      for (const group of groups.values()) {
+        if (group.length < 2) continue;
+        const monitors = new Set(group.map(instance => {
+          const { x, y } = instance.coordinates();
+          const area = this.screen.getDisplayNearestPoint({
+            x: Math.round(x + PET_WIN_W / 2),
+            y: Math.round(y + PET_WIN_H * 0.8),
+          }).workArea;
+          return area.x + ':' + area.y;
+        }));
+        if (monitors.size > 1) {
+          this.splitGroup(group.find(i => i.walkController.pauseReasons.has('drag')) ||
+            group.find(i => i === this.active) || group[0]);
+        }
+      }
+    }
+    for (const i of this.instances.values()) i.handleDisplayChange();
+  }
   destroyAll() {
     for (const i of this.instances.values()) i.destroy();
     this.instances.clear();

@@ -7,52 +7,58 @@
   <link rel="stylesheet" href="./pet.css" />
 </head>
 <body>
-  <div id="app">
-    <div id="track-guide" data-mode="off" aria-hidden="true">
+  <template id="pet-template">
+  <div data-part="app">
+    <div data-part="track-guide" data-mode="off" aria-hidden="true">
       <div class="guide-rail" aria-hidden="true"></div>
       <button type="button" data-drag="pan" aria-label="平移巡逻区间"></button>
       <button type="button" data-drag="left" aria-label="拖动左边界"><span></span></button>
       <button type="button" data-drag="right" aria-label="拖动右边界"><span></span></button>
       <div class="guide-tools">
-        <span id="guide-readout"></span>
+        <span data-part="guide-readout"></span>
         <button type="button" data-drag="height">↕ 高度</button>
-        <button type="button" id="guide-done">完成</button>
+        <button type="button" data-part="guide-done">完成</button>
       </div>
     </div>
-    <div id="pet-actor">
-      <div id="top-overlay">
-      <div id="status-list" class="hidden" role="status" aria-live="polite" aria-label="正在运行的 AI 工具"></div>
+    <div data-part="pet-actor">
+      <div data-part="top-overlay">
+      <div data-part="status-list" class="hidden" role="status" aria-live="polite" aria-label="正在运行的 AI 工具"></div>
 
-      <div id="pomodoro-pill" class="hidden" role="status" aria-live="polite">
+      <div data-part="pomodoro-pill" class="hidden" role="status" aria-live="polite">
         <svg class="hud-icon" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="8" cy="9" r="5.2" />
           <path d="M8 6.2V9l1.8 1.2M6.2 2h3.6" />
         </svg>
-        <span id="pomodoro-text">25:00</span>
+        <span data-part="pomodoro-text">25:00</span>
       </div>
 
-      <div id="alert-bubble" class="hidden" role="status" aria-live="polite" tabindex="0">
+      <div data-part="alert-bubble" class="hidden" role="status" aria-live="polite" tabindex="0">
         <div class="alert-header">
-          <span id="alert-tag" class="tag">完成</span>
-          <button id="alert-close" type="button" class="icon-btn" title="关闭提醒" aria-label="关闭提醒">
+          <span data-part="alert-tag" class="tag">完成</span>
+          <button data-part="alert-close" type="button" class="icon-btn" title="关闭提醒" aria-label="关闭提醒">
             <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
               <path d="M4 4l8 8M12 4l-8 8" />
             </svg>
           </button>
         </div>
-        <div id="alert-title" class="alert-title">任务已完成</div>
-        <div id="alert-detail" class="alert-detail">点击气泡切回对应窗口</div>
+        <div data-part="alert-title" class="alert-title">任务已完成</div>
+        <div data-part="alert-detail" class="alert-detail">点击气泡切回对应窗口</div>
       </div>
     </div>
 
-      <div id="stage-wrap"></div>
+      <div data-part="stage-wrap"><div data-part="body-hit"></div></div>
     </div>
   </div>
 
+  </template>
   <script src="../../node_modules/pixi.js/dist/pixi.min.js"></script>
   <script src="../../node_modules/pixi-spine/dist/pixi-spine.js"></script>
   <script src="./renderQuality.js"></script>
   <script src="./audioPlayer.js"></script>
+  <script src="./modelCache.js"></script>
+  <script src="./petStage.js"></script>
+  <script src="./petScene.js"></script>
   <script src="./pet.js"></script>
+  <script src="./petHost.js"></script>
 </body>
 </html>
