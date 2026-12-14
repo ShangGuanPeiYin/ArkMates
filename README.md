@@ -3,16 +3,16 @@
   <h1>ArkMates</h1>
   <p><strong>AI 任务完成时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.8.3 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.8.4 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.3/ArkMates-Setup-1.8.3.exe">Windows 安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.3/ArkMates-1.8.3-win-x64.zip">Windows 便携版</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.3/ArkMates-1.8.3-linux-amd64.deb">Ubuntu DEB</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.3/ArkMates-1.8.3-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.3/ArkMates-1.8.3-mac-arm64.dmg">macOS arm64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.3/ArkMates-1.8.3-mac-arm64.zip">arm64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.3/ArkMates-1.8.3-mac-x64.dmg">macOS x64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.3/ArkMates-1.8.3-mac-x64.zip">x64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.4/ArkMates-Setup-1.8.4.exe">Windows 安装版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.4/ArkMates-1.8.4-win-x64.zip">Windows 便携版</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.4/ArkMates-1.8.4-linux-amd64.deb">Ubuntu DEB</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.4/ArkMates-1.8.4-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.4/ArkMates-1.8.4-mac-arm64.dmg">macOS arm64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.4/ArkMates-1.8.4-mac-arm64.zip">arm64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.4/ArkMates-1.8.4-mac-x64.dmg">macOS x64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.4/ArkMates-1.8.4-mac-x64.zip">x64 ZIP</a> ·
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
   </p>
 </div>
@@ -360,7 +360,7 @@ ArkMates/
 | [assetRoot.test.js](./tests/assetRoot.test.js) | 默认位置、已有素材库、取消确认、不可写时重选、新目录下载与复用 |
 | [assets.test.js](./tests/assets.test.js) | 请求注入、双向换源、超时与取消、自定义镜像、空索引保护、特殊字符与无后缀骨骼、目录越界、坏缓存修复、写入失败清理、批量失败统计与错误原因 |
 | [monitors.test.js](./tests/monitors.test.js) | 配置持久化、默认值合并及 Antigravity、Codex 和 DSH 状态识别 |
-| [sessionMonitor.test.js](./tests/sessionMonitor.test.js) | 长任务恢复、文件时间不更新、多会话并行、启动顺序、分段写入、DSH 压缩日志、延迟缓存去重、中断和短任务 |
+| [sessionMonitor.test.js](./tests/sessionMonitor.test.js) | 长任务恢复、文件时间不更新、多会话并行、启动顺序、分段写入、DSH 压缩日志分次写入、延迟缓存去重、中断和短任务 |
 | [claudeCodeMonitor.test.js](./tests/claudeCodeMonitor.test.js) | 无安装环境、自定义目录、历史去重、工具调用、思考、子代理、异常中断、并发项目、四工具共存和独立通知音 |
 | [walk.test.js](./tests/walk.test.js) | 步幅与动画同步、亚像素位置、巡逻边界、拖拽落地、阻尼回升、越界归位与中断 |
 | [walkGuide.test.js](./tests/walkGuide.test.js) | [巡逻标尺](./src/main/walkGuide.js) 的跨屏坐标、四种拖拽、键盘微调、穿透与退出清理 |

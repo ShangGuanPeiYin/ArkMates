@@ -181,7 +181,10 @@ test('DSH journal detects turns before projections, handles split frames and nev
   fs.appendFileSync(file, start.subarray(0, 8));
   await mon.poll();
   assert.deepEqual(states(), []);
-  fs.appendFileSync(file, start.subarray(8));
+  fs.appendFileSync(file, start.subarray(8, -1));
+  await mon.poll();
+  assert.deepEqual(states(), []);
+  fs.appendFileSync(file, start.subarray(-1));
   await mon.poll();
   assert.deepEqual(states(), ['working']);
   fs.appendFileSync(file, frame(109, 6, 'aborted'));

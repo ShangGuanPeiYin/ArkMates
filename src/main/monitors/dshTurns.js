@@ -25,9 +25,12 @@ async function sessionLogs(dir, cacheDir) {
 async function readTurns(file, cursor) {
   const stat = await fs.lstat(file);
   if (!stat.isFile()) return [];
-  if (cursor.ino !== stat.ino || cursor.offset > stat.size) cursor.offset = 0;
+  if (cursor.ino !== stat.ino || cursor.size > stat.size) {
+    cursor.offset = 0;
+    cursor.size = undefined;
+  }
   cursor.ino = stat.ino;
-  if (cursor.offset === stat.size) return [];
+  if (cursor.size === stat.size) return [];
   const start = Math.max(cursor.offset || 0, stat.size - WINDOW);
   const handle = await fs.open(file, 'r');
   try {
@@ -45,9 +48,13 @@ async function readTurns(file, cursor) {
         continue;
       }
       if (!frame.engine.bytesWritten) break;
+      // Node 22 can report success with partial output at EOF. Retry the
+      // last frame on growth. Already handled sequences are filtered upstream.
+      const frameStart = i;
       budget -= frame.buffer.length;
       i += frame.engine.bytesWritten;
-      cursor.offset = start + i;
+      cursor.offset = start + (i === bytesRead ? frameStart : i);
+      if (frame.buffer.at(-1) !== 10) continue;
       const text = frame.buffer.toString('utf8');
       if (!text.includes('turn/')) continue;
       for (const line of text.split('\n')) {
@@ -60,6 +67,7 @@ async function readTurns(file, cursor) {
           time: row.time, cancelled: !!kind && kind !== 'completed' });
       }
     }
+    if (budget > 0) cursor.size = start + bytesRead;
     return turns;
   } finally {
     await handle.close();

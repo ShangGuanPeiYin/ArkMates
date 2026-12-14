@@ -1,7 +1,7 @@
 {
   "name": "ark-ai-pet",
   "productName": "ArkMates",
-  "version": "1.8.3",
+  "version": "1.8.4",
   "license": "GPL-3.0-only",
   "description": "ArkMates — 明日方舟干员 桌面伴侣，支持本地 Spine 渲染与 Antigravity / Codex / DSH / Claude Code 对话完成提醒",
   "main": "src/main/index.js",
