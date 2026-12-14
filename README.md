@@ -338,10 +338,10 @@ ArkMates/
 - 感谢 [@isHarryh](https://github.com/isHarryh) 维护 [Ark-Models](https://github.com/isHarryh/Ark-Models)，提供 Spine 模型和目录索引。
 - 感谢 [Kengxxiao/ArknightsGameData](https://github.com/Kengxxiao/ArknightsGameData) 整理游戏数据，以及 [PRTS](https://prts.wiki/) 和 [ArknightsAssets2](https://github.com/ArknightsAssets/ArknightsAssets2) 提供音频资源。
 - 仓库和安装包不附带干员模型文件、游戏音频或官方档案与台词原文。应用按需获取相关素材，版权归原权利人所有。
-- 《明日方舟》相关角色、世界观、音频与美术素材的版权归 **上海鹰角网络科技有限公司（Hypergryph）** 所有。ArkMates 为非官方开源粉丝工具，仅供学习与个人使用，请勿用于任何商业用途。
+- 《明日方舟》相关角色、世界观、音频与美术素材的版权归 **上海鹰角网络科技有限公司（Hypergryph）** 所有。ArkMates 为非官方、免费、非商业性质的开源粉丝项目，不授予任何《明日方舟》相关游戏素材的商业使用权。
 
 ## 开源协议
 
-- 本项目自有源代码采用 [GNU General Public License v3.0 (GPL-3.0)](https://www.gnu.org/licenses/gpl-3.0.html) 开源协议发布。你可以自由使用、修改和分发本项目代码，但衍生作品必须继续采用 GPL-3.0 协议开源，并保留原作者版权与协议声明。
+- 本项目自有源代码采用 [GNU General Public License v3.0 (GPL-3.0)](https://www.gnu.org/licenses/gpl-3.0.html) 开源协议发布。你可以自由使用、修改和分发本项目代码；对外分发基于本项目的衍生作品时，须遵守 GPL-3.0 的相关许可及源码提供义务，并保留原作者版权与协议声明。
 - 本项目不提供任何明示或暗示的担保（详见 GPL-3.0 原文条款）。
 - **范围说明**：上述 GPL-3.0 协议仅适用于 ArkMates 本身的代码，不涵盖任何第三方游戏素材与知识产权，也不覆盖第三方依赖库各自的许可条款（例如 `pixi-spine` 及 Esoteric Software LLC 的 [Spine Runtimes License](https://esotericsoftware.com/spine-runtimes-license)）。使用或二次分发时请同时遵守相关第三方协议。
