@@ -3,16 +3,16 @@
   <h1>ArkMates</h1>
   <p><strong>AI 任务完成时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.8.0 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.8.1 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.0/ArkMates-Setup-1.8.0.exe">Windows 安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.0/ArkMates-1.8.0-win-x64.zip">Windows 便携版</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.0/ArkMates-1.8.0-linux-amd64.deb">Ubuntu DEB</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.0/ArkMates-1.8.0-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.0/ArkMates-1.8.0-mac-arm64.dmg">macOS arm64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.0/ArkMates-1.8.0-mac-arm64.zip">arm64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.0/ArkMates-1.8.0-mac-x64.dmg">macOS x64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.0/ArkMates-1.8.0-mac-x64.zip">x64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.1/ArkMates-Setup-1.8.1.exe">Windows 安装版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.1/ArkMates-1.8.1-win-x64.zip">Windows 便携版</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.1/ArkMates-1.8.1-linux-amd64.deb">Ubuntu DEB</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.1/ArkMates-1.8.1-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.1/ArkMates-1.8.1-mac-arm64.dmg">macOS arm64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.1/ArkMates-1.8.1-mac-arm64.zip">arm64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.1/ArkMates-1.8.1-mac-x64.dmg">macOS x64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.1/ArkMates-1.8.1-mac-x64.zip">x64 ZIP</a> ·
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
   </p>
 </div>
@@ -31,8 +31,8 @@ ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT 和 Clau
    - **Windows x64** 运行 Setup 安装程序，或完整解压便携 ZIP 后启动 `ArkMates.exe`。
    - **Ubuntu x64** 在下载目录执行 `sudo apt install ./ArkMates-*-linux-amd64.deb`，或给 .AppImage 添加执行权限后双击运行。X11 下可用 `sudo apt install xdotool wmctrl` 启用窗口检测与切换，Wayland 下自动停用这两项功能。
    - **macOS** Apple 芯片选 arm64，Intel 选 x64。打开 DMG 或解压 ZIP，将 ArkMates 拖入「应用程序」。本版使用临时签名，未经 Apple 公证。若提示「无法验证开发者」，请先核对来源和文件完整性，再参考 [Apple 的首次打开说明](https://support.apple.com/zh-cn/102445)。若提示「已损坏」，请停止打开，重新从本项目发布页下载并核对 SHA-256。若仍失败，请反馈系统版本、芯片型号和下载文件名。窗口检测和切换需要按提示允许辅助功能及自动化权限。
-2. **获取干员目录。** 在「01 干员与素材」点击「在线获取干员目录」，或选择已有的本地素材文件夹。
-3. **选择干员。** 在「01 干员与素材」搜索干员，点击带「云端」标记的卡片即可下载并部署。已有 ArkPets 或 Ark-Models 素材时，点击「选择已有本地文件夹」，选中包含 `models_data.json` 的根目录。
+2. **获取干员目录。** 在「01 干员与素材」点击「在线获取干员目录」。核对保存位置后点击「确认下载」，也可点击「更改目录…」选择或新建文件夹。已有 ArkPets 或 Ark-Models 素材时，点击「选择已有本地文件夹」，选中包含 `models_data.json` 的根目录。
+3. **选择干员。** 搜索干员，点击带「云端」标记的卡片，确认下载目录后即可下载并部署。已有的本地模型可直接使用。
 4. **按需配置 AI 对话。** 工具监测、桌面巡逻、点击互动和番茄钟都不需要 API Key。如果想和干员聊天，需在「04 番茄钟与对话」点击「配置模型」，填写你自己的模型 API Key（或连接本地 Ollama）。
 
 关掉设置窗口后，桌宠会继续运行。双击系统托盘图标即可重新打开设置。需要重新加载程序时，右键托盘图标选择「重启软件」。重启会中断正在进行的对话生成、下载和番茄钟。
@@ -56,6 +56,10 @@ ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT 和 Clau
 ![干员选择、服装预览和两路独立音量](./assets/screenshots/settings-operators.png)
 
 **素材库管理** 默认收起。点击右上角的「素材库管理」，可以选择目录、同步目录、切换下载源，或使用「下载热门(5)」「全部下载」。
+
+**下载位置** Windows 首次下载默认使用 `ArkMates.exe` 所在目录下的 `ark-models`，例如 `D:\ArkMates\ark-models`。安装版更新或卸载时保留这个文件夹。已有素材库的用户继续使用原目录。AppImage 默认保存在文件旁的 `ark-models`，源码版在项目根目录，macOS 和 DEB 版在用户数据目录下。
+
+同步索引、下载单个模型和批量下载前都会显示保存路径，每批只确认一次。取消确认不会发起下载。目录不可写时请改选有写入权限的文件夹。下载成功后会记住所选目录，原有素材不会自动搬移。改到空文件夹下载模型时，程序会复制当前目录索引。想继续使用原来的模型，可以通过「选择目录」切回原素材库。
 
 - **内置下载源** 默认先用 jsDelivr，也可优先选择 GitHub Raw。遇到网络中断、超时或 HTTP 5xx 时会短暂等待并重试一次。内置源仍不可用或内容校验失败时，会尝试另一个源。
 - **自定义镜像** 请填写以 `http://` 或 `https://` 开头的仓库根地址，根目录中应包含 `models_data.json`。选择自定义镜像后只请求该镜像，地址无效时会显示错误。
@@ -233,8 +237,8 @@ Claude Code 的免打扰需要识别到受支持的终端或编辑器，且标�
 | 更新偏好、版本摘要、提醒时间和已读记录 | `%APPDATA%\ArkMates\update-state.json` |
 | 会话、摘要和长期记忆 | `%APPDATA%\ArkMates\companion-memory.json` |
 | 干员档案与专属补充 | `%APPDATA%\ArkMates` 下的 `operator-lore.json`、`operator-lore-notes.json` |
-| 模型与目录索引 | 用户选择的素材目录，在线获取时默认使用 `%APPDATA%\ArkMates\ark-models` |
-| 游戏音频 | 素材目录下的 `arkmates-audio`，未配置素材目录时使用 `%APPDATA%\ArkMates\arkmates-audio` |
+| 模型与目录索引 | 下载前确认的素材目录。Windows 默认使用 `安装目录\ark-models`，旧版已有的 `%APPDATA%\ArkMates\ark-models` 仍可使用 |
+| 游戏音频 | 随素材库按需缓存到其下的 `arkmates-audio` |
 
 - **工具监测**只读检查本机会话和日志。监测本身不会把工具对话或代码发给模型。
 - **模型连接**会向所选接口发送请求。「测试连接」仅发送简短测试消息。聊天会附带相关历史、摘要和记忆，启用干员档案时还可能附带档案、台词和专属补充。记忆整理会发送待整理的消息、摘要和记忆。
@@ -273,6 +277,7 @@ ArkMates/
 ├── .interface-design/system.md     # 界面设计规范
 ├── assets/                         # 应用和托盘图标、README 截图
 ├── CHANGELOG.md                    # 版本记录与发布说明来源
+├── scripts/installer.nsh           # Windows 更新和卸载时保留素材库
 ├── scripts/launcher.cs             # 本地 Electron 启动器源码
 ├── scripts/releaseNotes.js         # 按版本提取更新条目并分组
 ├── scripts/release-install.md      # 发布页的通用检查更新与安装说明
@@ -297,6 +302,7 @@ ArkMates/
 │   │   ├── walkGuide.js            # 桌面巡逻标尺、交互滑轨同步与拖拽保存
 │   │   ├── chatWindow.js           # 独立对话窗、停靠避让、尺寸与置顶
 │   │   ├── chatShortcut.js         # 对话总开关与热键联动、注册和注销
+│   │   ├── assetRoot.js            # 下载路径确认、旧库识别与新目录初始化
 │   │   ├── assetCatalog.js         # 本地与云端索引、骨骼格式识别与贴图路径处理
 │   │   ├── assetDownloader.js      # 系统代理请求、双向换源、取消、原子写入与批量统计
 │   │   ├── assetValidation.js      # 索引条目、目录边界、文件内容与本地缓存校验
@@ -345,6 +351,7 @@ ArkMates/
 | [updateUI.test.js](./tests/updateUI.test.js) | 设置面板和更新弹窗的按钮、进度、错误及状态切换 |
 | [releaseNotes.test.js](./tests/releaseNotes.test.js) | 版本匹配、日志分组、发布正文生成、弹窗摘要、旧版本兼容与手动回看 |
 | [audioCache.test.js](./tests/audioCache.test.js) | 双源下载去重、中日配回退、独立音量与继承、零音量跳过、工具覆盖、本地文件安全、空闲和系统唤醒、高延迟设备、坏缓存修复、慢下载、播放停滞、备用音顺序与连点取消 |
+| [assetRoot.test.js](./tests/assetRoot.test.js) | 默认位置、已有素材库、取消确认、不可写时重选、新目录下载与复用 |
 | [assets.test.js](./tests/assets.test.js) | 请求注入、双向换源、超时与取消、自定义镜像、空索引保护、特殊字符与无后缀骨骼、目录越界、坏缓存修复、写入失败清理、批量失败统计与错误原因 |
 | [monitors.test.js](./tests/monitors.test.js) | 配置持久化、默认值合并及 Antigravity、Codex 和 DSH 状态识别 |
 | [claudeCodeMonitor.test.js](./tests/claudeCodeMonitor.test.js) | 无安装环境、自定义目录、历史去重、工具调用、思考、子代理、异常中断、并发项目、四工具共存和独立通知音 |

@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { ConfigStore } = require('./configStore');
+const { defaultAssetRoot, resolveAssetRoot, confirmAssetRoot, targetCatalog } = require('./assetRoot');
 const { createLoginStartup } = require('./loginStartup');
 const { createUpdateHost } = require('./updateHost');
 const { AudioCache, AUDIO_EXTENSIONS, audioRoot, cachePath, customAudioPath } = require('./audioCache');
@@ -53,6 +54,7 @@ let loadedLore = null;
 let memoryStore = null;
 const consolidatingThreads = new Set();
 let catalog = null;
+let defaultCacheRoot;
 let monitorManager = null;
 
 let pomodoroTimer = null;
@@ -60,24 +62,6 @@ let pomodoroEndAt = 0;
 let waterTimer = null;
 let activeDownloadController = null;
 let downloadProgress = null;
-
-function getDefaultCacheRoot() {
-  return path.join(app.getPath('userData'), 'ark-models');
-}
-
-function resolveInitialAssetsRoot(configuredRoot) {
-  if (configuredRoot && fs.existsSync(path.join(configuredRoot, 'models_data.json'))) {
-    return configuredRoot;
-  }
-  const cacheRoot = getDefaultCacheRoot();
-  if (fs.existsSync(path.join(cacheRoot, 'models_data.json'))) {
-    return cacheRoot;
-  }
-  if (configuredRoot) {
-    return configuredRoot;
-  }
-  return '';
-}
 
 function broadcastDownloadProgress(payload) {
   downloadProgress = payload.phase === 'downloading' ? payload : null;
@@ -119,8 +103,11 @@ function createTrayIcon() {
 
 let audioCache;
 function currentAudioCache() {
-  const root = audioRoot(configStore.getAll().arkPetsRoot, app.getPath('userData'));
-  if (audioCache?.root !== root) audioCache = new AudioCache(root, (url, opts) => net.fetch(url, opts));
+  const root = audioRoot(catalog.arkPetsRoot, app.getPath('userData'));
+  if (audioCache?.root !== root) audioCache = new AudioCache(root, (url, opts) => {
+    if (!catalog.hasIndex) throw new Error('请先确认素材目录');
+    return net.fetch(url, opts);
+  });
   return audioCache;
 }
 
@@ -300,7 +287,9 @@ function createTray() {
 function applyConfigPatch(patch, id) {
   const prev = configStore.getAll();
   const next = configStore.update(patch, id);
-  if (patch.arkPetsRoot && patch.arkPetsRoot !== prev.arkPetsRoot) catalog.setRoot(next.arkPetsRoot);
+  if (patch.arkPetsRoot && (patch.arkPetsRoot !== prev.arkPetsRoot || patch.arkPetsRoot !== catalog.arkPetsRoot)) {
+    catalog.setRoot(next.arkPetsRoot);
+  }
   manager.sync(prev, next);
   publishConfig(prev, next, patch);
   return next;
@@ -595,9 +584,15 @@ function registerIpc() {
     });
   }
 
+  function confirmDownload(controller, action) {
+    return confirmAssetRoot({
+      current: catalog.arkPetsRoot, action, dialog, parent: settingsWindow, signal: controller.signal,
+    });
+  }
+
   ipcMain.handle('catalog:meta', () => ({
     ...catalog.getCatalogMeta(),
-    defaultCacheRoot: getDefaultCacheRoot(),
+    defaultCacheRoot,
     isDownloading: Boolean(downloadProgress),
     downloadProgress,
   }));
@@ -627,23 +622,28 @@ function registerIpc() {
     const cfg = configStore.getAll();
     const mirror = opts.mirror || cfg.assetSource?.mirror || 'jsdelivr';
     const customBaseUrl = opts.customBaseUrl ?? cfg.assetSource?.customBaseUrl ?? '';
-    const targetRoot = cfg.arkPetsRoot || getDefaultCacheRoot();
+    const targetRoot = await confirmDownload(controller, '下载并同步干员目录');
+    if (!targetRoot) return { ok: false, canceled: true };
 
     await downloadCatalogIndex(targetRoot, { mirror, customBaseUrl, fetchImpl, signal: controller.signal });
     const patch = { assetSource: { mirror, customBaseUrl } };
-    if (!cfg.arkPetsRoot) patch.arkPetsRoot = targetRoot;
+    if (cfg.arkPetsRoot !== targetRoot || catalog.arkPetsRoot !== targetRoot) patch.arkPetsRoot = targetRoot;
     else catalog.load();
     applyConfigPatch(patch);
     return { ok: true, meta: catalog.getCatalogMeta() };
   });
 
   catalogTask('catalog:download-operator', async (controller, id) => {
-    const entry = catalog.getEntry(id);
-    if (!entry) {
+    const requested = catalog.getEntry(id);
+    if (!requested) {
       return { ok: false, error: '干员不存在于当前目录索引中' };
     }
     const cfg = configStore.getAll();
-    const targetRoot = catalog.arkPetsRoot || cfg.arkPetsRoot || getDefaultCacheRoot();
+    const targetRoot = await confirmDownload(controller, '下载「' + requested.name + '」的模型素材');
+    if (!targetRoot) return { ok: false, canceled: true };
+    const target = targetCatalog(catalog, targetRoot);
+    const entry = target.getEntry(id);
+    if (!entry) return { ok: false, error: '所选目录中没有这款模型，请先同步目录。' };
     let progress = { mode: 'single' };
     try {
       await downloadOperatorAssets(entry, targetRoot, {
@@ -657,9 +657,10 @@ function registerIpc() {
         customBaseUrl: cfg.assetSource?.customBaseUrl || '',
       });
       controller.signal.throwIfAborted();
-      if (catalog.getEntry(id) !== entry || !catalog.refreshEntryStatus(id)) {
+      if (target.getEntry(id) !== entry || !target.refreshEntryStatus(id)) {
         throw new Error('素材目录已变更或文件不完整，请重新选择服装。');
       }
+      if (target !== catalog) applyConfigPatch({ arkPetsRoot: targetRoot });
       broadcastDownloadProgress({ ...progress, phase: 'done', completed: progress.total });
       return { ok: true, meta: catalog.getCatalogMeta() };
     } catch (err) {
@@ -671,18 +672,20 @@ function registerIpc() {
 
   catalogTask('catalog:download-batch', async (controller, mode = 'starter') => {
     const cfg = configStore.getAll();
-    const targetRoot = catalog.arkPetsRoot || cfg.arkPetsRoot || getDefaultCacheRoot();
     if (!catalog.hasIndex) {
       return { ok: false, error: '请先获取在线干员目录' };
     }
+    const targetRoot = await confirmDownload(controller, mode === 'all' ? '下载全部模型素材' : '下载热门干员素材');
+    if (!targetRoot) return { ok: false, canceled: true };
+    const target = targetCatalog(catalog, targetRoot);
 
     let entries = [];
     if (mode === 'all') {
-      entries = catalog.getAllEntries();
+      entries = target.getAllEntries();
     } else {
-      entries = STARTER_OPERATOR_IDS.map((id) => catalog.getEntry(id)).filter(Boolean);
+      entries = STARTER_OPERATOR_IDS.map((id) => target.getEntry(id)).filter(Boolean);
       if (entries.length === 0) {
-        entries = catalog.getAllEntries().slice(0, 5);
+        entries = target.getAllEntries().slice(0, 5);
       }
     }
 
@@ -695,7 +698,8 @@ function registerIpc() {
         signal: controller.signal,
         onProgress: (p) => broadcastDownloadProgress({ ...p, mode }),
       });
-      catalog.load();
+      if (target === catalog) catalog.load();
+      else if (!result.cancelled && result.phase !== 'failed') applyConfigPatch({ arkPetsRoot: targetRoot });
       for (const i of manager.instances.values()) i.send('config:changed', configStore.getAll(i.id), true);
       if (result.phase === 'failed') {
         return { ok: false, result, error: `${result.failed} 个模型下载失败：${result.errorSummary}` };
@@ -899,11 +903,15 @@ app.whenReady().then(() => {
     ].filter(Boolean),
   });
 
-  const effectiveRoot = resolveInitialAssetsRoot(cfg.arkPetsRoot);
-  if (effectiveRoot && effectiveRoot !== cfg.arkPetsRoot) {
+  defaultCacheRoot = defaultAssetRoot({
+    userData: userDataDir, packaged: app.isPackaged,
+    appPath: app.getAppPath(), exe: process.execPath, platform: process.platform, appImage: process.env.APPIMAGE,
+  });
+  const effectiveRoot = resolveAssetRoot(cfg.arkPetsRoot, defaultCacheRoot, userDataDir);
+  catalog = new AssetCatalog(effectiveRoot);
+  if (catalog.hasIndex && effectiveRoot !== cfg.arkPetsRoot) {
     configStore.update({ arkPetsRoot: effectiveRoot });
   }
-  catalog = new AssetCatalog(effectiveRoot);
   memoryStore = new MemoryStore(path.join(userDataDir, 'companion-memory.json'), name =>
     catalog.getAllEntries().find(item => item.type === 'Operator' && item.name === name)?.id);
   conversations = new ConversationService({

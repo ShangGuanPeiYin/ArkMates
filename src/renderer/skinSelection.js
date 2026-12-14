@@ -19,6 +19,7 @@ const skinSelection = {
     if (skin.unavailable) throw new Error('该单位暂无可用素材');
     if (!skin.downloaded) {
       const result = await api.downloadOperator(skin.id);
+      if (result?.canceled) return null;
       if (!result?.ok) throw new Error(result?.error || '下载失败，请切换下载源重试');
     }
     return api.updateConfig({ operatorId: skin.id });

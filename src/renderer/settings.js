@@ -291,9 +291,8 @@
     deploying = true;
     const status = button.querySelector('small, .op-cloud-tag, .op-deployed-tag, .op-skin');
     const text = status?.textContent;
-    if (!skin.downloaded) flashSaved('正在下载 ' + skin.skinLabel + '…');
     button.setAttribute('aria-busy', 'true');
-    if (!skin.downloaded && status) status.textContent = '下载中…';
+    if (!skin.downloaded && status) status.textContent = '处理中…';
     try {
       const target = currentCfg.activePetId;
       const controls = petSettings(currentCfg, window.arkPet);
@@ -301,6 +300,7 @@
         downloadOperator: window.arkPet.downloadOperator,
         updateConfig: create ? controls.add : controls.replace,
       });
+      if (!saved) return flashSaved('已取消下载');
       if (!create && saved.activePetId !== target) {
         await loadPreviewOperator(saved.operatorId);
         return;
@@ -485,13 +485,17 @@
     const prevText = triggerBtn ? triggerBtn.textContent : '';
     if (triggerBtn) {
       triggerBtn.disabled = true;
-      triggerBtn.textContent = '同步中…';
+      triggerBtn.textContent = '获取目录中…';
     }
     try {
       const res = await window.arkPet.syncCatalogIndex({
         mirror: cfgMirror.value,
         customBaseUrl: cfgCustomMirror.value.trim(),
       });
+      if (res?.canceled) {
+        flashSaved('已取消同步');
+        return res;
+      }
       if (!res?.ok) {
         flashSaved(`目录同步失败：${res?.error || '请尝试切换下载源'}`);
         return res;
@@ -519,6 +523,7 @@
     btnDlStarter.disabled = btnDlAll.disabled = true;
     const res = await window.arkPet.downloadBatch(mode);
     await refreshCatalogMeta();
+    if (res?.canceled) return flashSaved('已取消下载');
     await renderOperators(opSearch.value);
     flashSaved(res?.result ? batchMessage(res.result) : `下载失败：${res?.error || '请检查网络或切换下载源'}`);
   }
