@@ -9,6 +9,8 @@ class CodexMonitor extends JsonlMonitor {
     this.sessionsDir = sessionsDir || path.join(home, 'sessions');
   }
 
+  get watchDir() { return this.sessionsDir; }
+
   async listFiles() {
     const files = [];
     async function visit(dir, depth) {

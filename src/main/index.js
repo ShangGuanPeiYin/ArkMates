@@ -928,6 +928,8 @@ app.whenReady().then(() => {
     if (evt.state === 'completed') context.record('task', configStore.getAll().ai.context);
     let mutedByFocus = false;
     if (evt.state === 'completed' && configStore.getAll().dndWhenFocused) {
+      // The foreground check gates sound and bubbles, not the live status list.
+      if (!evt.stillWorking) manager.monitorStatus({ state: 'idle', activeTools: evt.activeTools });
       mutedByFocus = await isToolFocused(evt.tool);
       if (!monitorManager.monitors[evt.tool]?.enabled) return;
     }

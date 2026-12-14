@@ -163,3 +163,52 @@ test('Antigravity keeps separate turns and ignores generic messages after the fi
   await mon.poll();
   assert.deepEqual(states(), ['working', 'completed', 'idle']);
 });
+
+test('DSH journal detects turns before projections, handles split frames and never replays delayed cache or abort', async t => {
+  const { zstdCompressSync } = require('node:zlib');
+  const { root, mon, states } = fixture(t, DshMonitor);
+  const file = path.join(root, 'sessions', 'workspace', 'session-a', 'session.v4.jsonl.zstd');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const frame = (seq, turn, kind) => zstdCompressSync(Buffer.from(JSON.stringify({
+    type: kind ? 'turn/end' : 'turn/start', time: Date.now(), seq,
+    data: { turn, reason: kind ? { kind } : undefined },
+  }) + '\n'));
+  snapshot(root, 'a', false, 5, 80);
+  fs.writeFileSync(file, Buffer.concat([frame(65, 5), frame(80, 5, 'completed')]));
+  await mon.poll();
+  assert.deepEqual(states(), []);
+  const start = frame(82, 6);
+  fs.appendFileSync(file, start.subarray(0, 8));
+  await mon.poll();
+  assert.deepEqual(states(), []);
+  fs.appendFileSync(file, start.subarray(8));
+  await mon.poll();
+  assert.deepEqual(states(), ['working']);
+  fs.appendFileSync(file, frame(109, 6, 'aborted'));
+  await mon.poll();
+  snapshot(root, 'a', true, 6, 91);
+  await mon.poll();
+  snapshot(root, 'a', false, 6, 109);
+  await mon.poll();
+  assert.deepEqual(states(), ['working', 'idle']);
+  fs.appendFileSync(file, Buffer.concat([frame(111, 7), frame(124, 7, 'completed')]));
+  await mon.poll();
+  snapshot(root, 'a', false, 7, 124);
+  await mon.poll();
+  assert.deepEqual(states(), ['working', 'idle', 'working', 'completed']);
+});
+
+test('DSH journal restores only the current turn when no projection has been written', async t => {
+  const { zstdCompressSync } = require('node:zlib');
+  const { root, mon, states } = fixture(t, DshMonitor);
+  const file = path.join(root, 'sessions', 'workspace', 'session-b', 'session.v4.jsonl.zstd');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const lines = ['turn/start', 'turn/end', 'turn/start', 'step/end'].map((type, seq) =>
+    JSON.stringify({ type, seq, time: Date.now(), data: { turn: 1 + Math.floor(seq / 2) } }));
+  fs.writeFileSync(file, zstdCompressSync(Buffer.from(lines.join('\n') + '\n')));
+  await mon.poll();
+  await mon.poll();
+  assert.deepEqual(states(), ['working']);
+  mon.stop();
+  assert.equal(mon.active.size, 0);
+});

@@ -3,16 +3,16 @@
   <h1>ArkMates</h1>
   <p><strong>AI 任务完成时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.8.2 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.8.3 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.2/ArkMates-Setup-1.8.2.exe">Windows 安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.2/ArkMates-1.8.2-win-x64.zip">Windows 便携版</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.2/ArkMates-1.8.2-linux-amd64.deb">Ubuntu DEB</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.2/ArkMates-1.8.2-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.2/ArkMates-1.8.2-mac-arm64.dmg">macOS arm64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.2/ArkMates-1.8.2-mac-arm64.zip">arm64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.2/ArkMates-1.8.2-mac-x64.dmg">macOS x64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.2/ArkMates-1.8.2-mac-x64.zip">x64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.3/ArkMates-Setup-1.8.3.exe">Windows 安装版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.3/ArkMates-1.8.3-win-x64.zip">Windows 便携版</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.3/ArkMates-1.8.3-linux-amd64.deb">Ubuntu DEB</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.3/ArkMates-1.8.3-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.3/ArkMates-1.8.3-mac-arm64.dmg">macOS arm64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.3/ArkMates-1.8.3-mac-arm64.zip">arm64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.3/ArkMates-1.8.3-mac-x64.dmg">macOS x64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.3/ArkMates-1.8.3-mac-x64.zip">x64 ZIP</a> ·
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
   </p>
 </div>
@@ -117,7 +117,7 @@ Claude Code 的免打扰需要识别到受支持的终端或编辑器，且标�
 | 默认通知音 | 选择「跟随默认通知音」的工具，以及番茄钟和喝水提醒 |
 | 工具卡上的通知音 | 只覆盖该工具。选「静音」仍保留动作与气泡 |
 | 启用通知音、通知音量 | 控制工具完成和定时提醒，不影响单击干员的音效与语音 |
-| 前台窗口自动免打扰 | 对应工具在前台时只保留干员动作，不弹气泡、不响铃 |
+| 前台窗口自动免打扰 | 对应工具在前台时只保留干员动作，不弹气泡、不响铃。运行标记会先更新，无需等待前台窗口检查 |
 
 可选双音节合成音、五种游戏音效、当前干员的信赖触摸语音、本地文件或静音。信赖触摸语音跟随干员配音语种，音量跟随通知音量。支持 MP3、WAV、OGG、M4A 和 FLAC，文件丢失或无法播放时会回退到合成音。
 
@@ -130,8 +130,10 @@ Claude Code 的免打扰需要识别到受支持的终端或编辑器，且标�
 | --- | --- | --- |
 | Antigravity | `~/.gemini/antigravity/brain/<会话>/.system_generated/logs/transcript.jsonl` | 按会话读取用户输入、工具调用和最终回复，工具调用期间保留运行标记 |
 | OpenAI Codex | `~/.codex/sessions` 或 `$CODEX_HOME/sessions` 下的 `rollout-*.jsonl` | 按文件追踪新增记录，用任务开始、执行进度、完成和中断事件判断状态。自定义路径需让 ArkMates 也能读取相同的环境变量 |
-| DSH NEXT | `~/.dsh/storages/session_projcache/sessions/session-*.json` | 优先读取每轮任务的开始和结束状态。没有会话缓存目录的旧版才依据 `~/.dsh/logs/desktop-next.log` 的任务活动和静默期估算，可能有误差 |
+| DSH NEXT | `~/.dsh/sessions` 下的 `session.v4.jsonl.zstd` 和 `~/.dsh/storages/session_projcache/sessions` | 直接识别任务起止和中断事件，用会话缓存补充缺失记录。没有这些记录的旧版依据 `~/.dsh/logs/desktop-next.log` 的活动和静默期估算，可能有误差 |
 | Claude Code | `~/.claude/projects/<项目>/*.jsonl` 或 `$CLAUDE_CONFIG_DIR/projects` | 识别用户输入、最终回复的 `end_turn` 和 `turn_duration`。中断或连续 30 分钟无日志写入时清除运行状态，不发送完成提醒 |
+
+Windows 和 macOS 会监听 Codex 与 DSH 会话目录的变化，合并短时间内的连续写入后立即检查。文件通知不可用时仍会定时检查。客户端写入本机记录前，桌宠无法得知最新任务状态。
 
 </details>
 
@@ -318,7 +320,8 @@ ArkMates/
 │   │   ├── conversationService.js  # 流式请求、停止、重生成与会话隔离
 │   │   ├── memoryStore.js          # 多会话、分层记忆与旧版迁移
 │   │   ├── monitors/               # Antigravity、Codex、DSH、Claude Code 监听器及状态管理
-│   │   │   └── sessionMonitor.js   # 会话状态汇总、增量读取和中断清理
+│   │   │   ├── dshTurns.js         # 从 DSH 分帧压缩日志中提取任务起止事件
+│   │   │   └── sessionMonitor.js   # 文件监听、会话状态汇总、增量读取和中断清理
 │   │   ├── windowHelper.js         # 跨平台前台窗口检测与切换
 │   │   └── preload.js              # 主进程与渲染进程之间的接口
 │   └── renderer/
@@ -357,7 +360,7 @@ ArkMates/
 | [assetRoot.test.js](./tests/assetRoot.test.js) | 默认位置、已有素材库、取消确认、不可写时重选、新目录下载与复用 |
 | [assets.test.js](./tests/assets.test.js) | 请求注入、双向换源、超时与取消、自定义镜像、空索引保护、特殊字符与无后缀骨骼、目录越界、坏缓存修复、写入失败清理、批量失败统计与错误原因 |
 | [monitors.test.js](./tests/monitors.test.js) | 配置持久化、默认值合并及 Antigravity、Codex 和 DSH 状态识别 |
-| [sessionMonitor.test.js](./tests/sessionMonitor.test.js) | 长任务恢复、文件时间不更新、多会话并行、启动顺序、分段写入、DSH 任务边界和短任务 |
+| [sessionMonitor.test.js](./tests/sessionMonitor.test.js) | 长任务恢复、文件时间不更新、多会话并行、启动顺序、分段写入、DSH 压缩日志、延迟缓存去重、中断和短任务 |
 | [claudeCodeMonitor.test.js](./tests/claudeCodeMonitor.test.js) | 无安装环境、自定义目录、历史去重、工具调用、思考、子代理、异常中断、并发项目、四工具共存和独立通知音 |
 | [walk.test.js](./tests/walk.test.js) | 步幅与动画同步、亚像素位置、巡逻边界、拖拽落地、阻尼回升、越界归位与中断 |
 | [walkGuide.test.js](./tests/walkGuide.test.js) | [巡逻标尺](./src/main/walkGuide.js) 的跨屏坐标、四种拖拽、键盘微调、穿透与退出清理 |

@@ -1,0 +1,69 @@
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { zstdDecompressSync } = require('node:zlib');
+const { entries } = require('./sessionMonitor');
+
+const MAGIC = Buffer.from('28b52ffd', 'hex');
+const WINDOW = 256 * 1024;
+
+async function sessionLogs(dir, cacheDir) {
+  const logs = new Map();
+  if (!zstdDecompressSync) return logs;
+  for (const group of await entries(dir)) {
+    if (!group.isDirectory()) continue;
+    const folder = path.join(dir, group.name);
+    for (const session of await entries(folder)) {
+      if (!session.isDirectory() || !session.name.startsWith('session-')) continue;
+      logs.set(path.join(cacheDir, session.name + '.json'), path.join(folder, session.name, 'session.v4.jsonl.zstd'));
+    }
+  }
+  return logs;
+}
+
+// Each append is a Zstd frame with one or more JSONL records. Keep only
+// boundaries and sequence numbers. A partial final frame is retried next poll.
+async function readTurns(file, cursor) {
+  const stat = await fs.lstat(file);
+  if (!stat.isFile()) return [];
+  if (cursor.ino !== stat.ino || cursor.offset > stat.size) cursor.offset = 0;
+  cursor.ino = stat.ino;
+  if (cursor.offset === stat.size) return [];
+  const start = Math.max(cursor.offset || 0, stat.size - WINDOW);
+  const handle = await fs.open(file, 'r');
+  try {
+    const data = Buffer.alloc(stat.size - start);
+    const { bytesRead } = await handle.read(data, 0, data.length, start);
+    const turns = [];
+    let i = 0;
+    let budget = 8 * 1024 * 1024;
+    while (budget > 0 && (i = data.indexOf(MAGIC, i)) !== -1 && i < bytesRead) {
+      let frame;
+      try {
+        frame = zstdDecompressSync(data.subarray(i, bytesRead), { info: true, maxOutputLength: 4 * 1024 * 1024 });
+      } catch {
+        i += MAGIC.length;
+        continue;
+      }
+      if (!frame.engine.bytesWritten) break;
+      budget -= frame.buffer.length;
+      i += frame.engine.bytesWritten;
+      cursor.offset = start + i;
+      const text = frame.buffer.toString('utf8');
+      if (!text.includes('turn/')) continue;
+      for (const line of text.split('\n')) {
+        if (!line.includes('turn/')) continue;
+        let row;
+        try { row = JSON.parse(line); } catch { continue; }
+        if (!Number.isInteger(row?.seq) || !['turn/start', 'turn/end'].includes(row.type)) continue;
+        const kind = row.data?.reason?.kind;
+        turns.push({ seq: row.seq, open: row.type === 'turn/start', turns: row.data?.turn,
+          time: row.time, cancelled: !!kind && kind !== 'completed' });
+      }
+    }
+    return turns;
+  } finally {
+    await handle.close();
+  }
+}
+
+module.exports = { sessionLogs, readTurns };

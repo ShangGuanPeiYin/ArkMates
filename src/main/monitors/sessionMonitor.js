@@ -1,4 +1,5 @@
 const fs = require('node:fs/promises');
+const { watch } = require('node:fs');
 const { BaseMonitor } = require('./baseMonitor');
 
 const STALE_MS = 30 * 60 * 1000;
@@ -20,8 +21,31 @@ class SessionMonitor extends BaseMonitor {
     this.scanning = false;
   }
 
+  start() {
+    if (!this.enabled || this.timer) return;
+    super.start();
+    // Native recursive notifications on Windows and macOS. Keep polling for
+    // open writers, missed notifications and folders created after startup.
+    if (!this.watchDir || !['win32', 'darwin'].includes(process.platform)) return;
+    try {
+      const watcher = watch(this.watchDir, { recursive: true, persistent: false }, () => {
+        if (this.watcher !== watcher || this.pending) return;
+        this.pending = setTimeout(() => {
+          this.pending = null;
+          if (this.watcher === watcher) this._safeTick();
+        }, 100);
+      });
+      watcher.on('error', () => watcher.close());
+      this.watcher = watcher;
+    } catch { /* Missing or inaccessible folders are covered by polling. */ }
+  }
+
   stop() {
     super.stop();
+    this.watcher?.close();
+    this.watcher = null;
+    clearTimeout(this.pending);
+    this.pending = null;
     this.reset();
     if (this.enabled) this.state = 'idle';
   }

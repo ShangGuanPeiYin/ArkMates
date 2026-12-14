@@ -3,6 +3,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { SessionMonitor, STALE_MS } = require('./sessionMonitor');
 const { BaseMonitor } = require('./baseMonitor');
+const { sessionLogs, readTurns } = require('./dshTurns');
 
 class DshMonitor extends SessionMonitor {
   constructor(dshDir) {
@@ -10,50 +11,79 @@ class DshMonitor extends SessionMonitor {
     this.dshDir = dshDir || path.join(os.homedir(), '.dsh');
     this.log = path.join(this.dshDir, 'logs', 'desktop-next.log');
     this.quiesceMs = 3500;
+    this.watchDir = path.join(this.dshDir, 'sessions');
   }
 
   async listFiles() {
     const dir = path.join(this.dshDir, 'storages', 'session_projcache', 'sessions');
+    this.logs = await sessionLogs(this.watchDir, dir).catch(() => new Map());
     try {
       const files = await fs.readdir(dir, { withFileTypes: true });
-      return files.filter(f => f.isFile() && /^session-.*\.json$/.test(f.name)).map(f => path.join(dir, f.name));
+      const snapshots = files.filter(f => f.isFile() && /^session-.*\.json$/.test(f.name)).map(f => path.join(dir, f.name));
+      return [...new Set([...this.logs.keys(), ...snapshots])];
     } catch (err) {
       if (err.code !== 'ENOENT') throw err;
-      return [this.log]; // Legacy clients without session projections.
+      return this.logs.size ? [...this.logs.keys()] : [this.log];
     }
   }
 
-  async readChanges(file, files) {
+  async snapshot(file, cursor) {
     const stat = await fs.lstat(file);
-    if (files !== this.files || !stat.isFile()) return;
-    const prev = files.get(file);
-    if (file === this.log) return this.readLegacyLog(stat, prev);
-    if (prev && prev.mtime === stat.mtimeMs && prev.size === stat.size && prev.ino === stat.ino) {
-      if (Date.now() - prev.lastChange > STALE_MS) this.update(file, 'cancel');
-      return;
-    }
-    // A snapshot can be mid-rewrite. Only advance after a complete, valid boundary.
-    const raw = await fs.readFile(file, 'utf8');
-    if (files !== this.files) return;
-    const rows = JSON.parse(raw)?.record?.rows;
+    if (!stat.isFile() || stat.size > 4 * 1024 * 1024) return;
+    const key = [stat.ino, stat.mtimeMs, stat.size].join('|');
+    if (cursor.key === key) return;
+    const rows = JSON.parse(await fs.readFile(file, 'utf8'))?.record?.rows;
     const boundary = rows?.turnBoundary?.val;
     const start = boundary?.openTurnStartSeq;
     const open = Number.isInteger(start) ? true : start === null ? false : rows?.approvalState?.val?.turnOpen;
     if (typeof open !== 'boolean') return;
-    const turns = boundary?.lastTurn ?? rows.sessionStats?.val?.turns;
+    cursor.key = key;
     const promptAt = rows.sessionListMetadata?.val?.lastPromptAt;
-    const lastChange = prev ? Date.now() : Math.max(stat.mtimeMs, Number(promptAt) || 0);
-    files.set(file, { mtime: stat.mtimeMs, size: stat.size, ino: stat.ino, lastChange, open, turns });
-    if (open) {
-      if (Date.now() - lastChange < STALE_MS) this.update(file, 'start');
-    } else if (prev?.open) {
-      this.update(file, 'done');
-    } else if ((prev && Number.isInteger(turns) && turns > prev.turns) ||
-        (!prev && !this.baseline && promptAt >= this.since && turns > 0)) {
-      // A short round can start and finish entirely between two samples.
-      this.update(file, 'start');
-      this.update(file, 'done');
+    return { open, seq: rows.turnBoundary?.seq, turns: boundary?.lastTurn ?? rows.sessionStats?.val?.turns,
+      time: Math.max(stat.mtimeMs, Number(promptAt) || 0), promptAt };
+  }
+
+  async readChanges(file, files) {
+    if (file === this.log) {
+      const stat = await fs.lstat(file);
+      if (files === this.files && stat.isFile()) this.readLegacyLog(stat, files.get(file));
+      return;
     }
+    const cursor = files.get(file) || { journal: {} };
+    const log = this.logs.get(file);
+    const [events, snapshot] = await Promise.all([
+      log ? readTurns(log, cursor.journal).catch(() => []) : [],
+      this.snapshot(file, cursor).catch(() => undefined),
+    ]);
+    if (files !== this.files) return;
+    files.set(file, cursor);
+    if (snapshot) events.push(snapshot);
+    // The projection can arrive seconds after the journal. Both use the same
+    // event sequence, so a delayed snapshot cannot undo a newer turn boundary.
+    const changes = events.filter(e => !Number.isInteger(e.seq) || e.seq > (cursor.seq ?? -1) ||
+      (e === snapshot && !log && e.seq === cursor.seq));
+    const initial = cursor.open === undefined && (this.baseline || changes.every(e => e.time < this.since));
+    const newSession = cursor.open === undefined && !initial;
+    if (initial) changes.sort((a, b) => (a.seq ?? -1) - (b.seq ?? -1));
+    for (const e of initial ? changes.slice(-1) : changes) {
+      if (newSession && e.time < this.since) continue;
+      if (Number.isInteger(e.seq) && e.seq < cursor.seq) continue;
+      if (Number.isInteger(e.seq)) cursor.seq = e.seq;
+      const time = Number(e.time) || Date.now();
+      cursor.lastChange = initial ? time : Date.now();
+      if (e.open) {
+        if (!initial || Date.now() - time < STALE_MS) this.update(file, 'start');
+      } else if (cursor.open) {
+        this.update(file, e.cancelled ? 'cancel' : 'done');
+      } else if (!initial && !e.cancelled && ((cursor.open === false && e.turns > cursor.turns) ||
+          (cursor.open === undefined && e.promptAt >= this.since && e.turns > 0))) {
+        this.update(file, 'start');
+        this.update(file, 'done');
+      }
+      cursor.open = e.open;
+      cursor.turns = e.turns;
+    }
+    if (Date.now() - cursor.lastChange > STALE_MS) this.update(file, 'cancel');
   }
 
   readLegacyLog(stat, prev) {
