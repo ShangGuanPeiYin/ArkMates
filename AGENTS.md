@@ -2,6 +2,8 @@
 
 默认自动提交、推送并发布更新，无需停下来反复询问用户确认。**每次更新项目，都必须完成以下全部动作**：
 - **同步更新 `README.md`**（功能说明、使用指引、版本号、三平台下载链接、目录与测试说明与代码保持一致）；
+- **每次软件发布都同步更新官网**（`E:\Software_my\boke`）。GitHub 最新正式版的 8 个安装包全部上传后，更新 `content/arkmates/index.md` 中的静态回退版本，检查首页主按钮、下载区 8 个直链和两处版本号。保留网页自动跟随最新完整正式版的逻辑，文件名改变时同步修改模板和测试。按官网仓库 AGENTS.md 构建并发布，核对线上 https://www.fromfuture.top/arkmates/ 与 GitHub Release 一致，汇报部署结果；
+- **macOS 保持免费临时签名**，检查两个架构的 DMG 与 ZIP，不引入付费签名或公证依赖；
 - **提交并 `git push origin main`**；
 - **更新 GitHub Release，必须包含 Windows、Ubuntu、macOS 三个系统的安装包/压缩包**（Windows x64 EXE/ZIP、Ubuntu x64 DEB/AppImage、macOS arm64 & x64 DMG/ZIP）。
 

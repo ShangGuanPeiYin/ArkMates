@@ -10,6 +10,21 @@ function createAudioPlayer(api, getConfig, report = () => {}) {
   let lastSfxStart = -Infinity;
   let voiceTimer;
 
+  function wake() { lastSfxStart = -Infinity; }
+  api.onAudioWake?.(wake);
+  globalThis.navigator?.mediaDevices?.addEventListener('devicechange', wake);
+
+  async function bounded(task, ms) {
+    let timer;
+    try {
+      return await Promise.race([task, new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Error('Audio timed out')), ms);
+      })]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   function alertVolume() {
     const value = getConfig()?.soundVolume;
     return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0.65;
@@ -45,68 +60,103 @@ function createAudioPlayer(api, getConfig, report = () => {}) {
   }
 
   // Cache only the short, shared click. Voices and custom alerts stay streamed.
-  function decodeClick(url) {
+  function decodeClick(ctx, url) {
     const root = getConfig()?.arkPetsRoot;
     if (clickBuffer?.url !== url || clickBuffer.root !== root) {
-      const data = fetch(url).then(response => {
-        if (!response.ok) throw Error('Click unavailable');
-        return response.arrayBuffer();
-      }).then(bytes => context.decodeAudioData(bytes));
+      const data = fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(2000) })
+        .then(response => {
+          if (!response.ok) throw Error('Click unavailable');
+          return response.arrayBuffer();
+        }).then(bytes => ctx.decodeAudioData(bytes));
       clickBuffer = { url, root, data };
-      data.catch(() => {
-        if (clickBuffer?.data === data) clickBuffer = null;
-      });
     }
     return clickBuffer.data;
   }
 
-  async function playSfx(url, volume, current) {
+  // A local synthesized click with its own warm-up. Independent of Web Audio,
+  // network access and the game asset cache. Wait for ended, not play().
+  async function backupClick(volume) {
+    const audio = new Audio('./click-fallback.wav');
+    audio.volume = volume;
+    let finish;
+    const ended = new Promise((resolve, reject) => {
+      finish = resolve;
+      audio.onended = resolve;
+      audio.onerror = () => reject(Error('Fallback click unavailable'));
+    });
+    const cancel = () => { audio.pause(); finish(); };
+    playing.set('sfx', cancel);
     try {
-      context ??= new AudioContext({ latencyHint: 'interactive' });
-      const suspended = context.state !== 'running';
-      const [buffer] = await Promise.all([decodeClick(url), context.resume()]);
-      if (!current()) return;
-
-      // The ~127 ms click can end before an idle output device wakes. Feed a
-      // brief, inaudible signal (-100 dBFS) only on cold starts, never on loop.
-      const now = performance.now();
-      const cold = suspended || now - lastSfxStart >= 10000;
-      const leadMs = cold ? 200 : Math.max(0, lastSfxStart - now);
-      const start = context.currentTime + leadMs / 1000;
-      const gain = context.createGain();
-      gain.gain.value = volume;
-      gain.connect(context.destination);
-      const source = context.createBufferSource();
-      source.buffer = buffer;
-      source.connect(gain);
-      const primer = leadMs ? context.createConstantSource() : null;
-      if (primer) {
-        primer.offset.value = 0.00001;
-        primer.connect(gain);
-        primer.start();
-        primer.stop(start);
+      await bounded(Promise.all([audio.play(), ended]), 3000);
+    } finally {
+      if (playing.get('sfx') === cancel) {
+        cancel();
+        playing.delete('sfx');
       }
-      const stopSfx = () => {
-        source.stop();
-        primer?.stop();
-        gain.disconnect();
-      };
-      // A newly opened device can leave the audio clock behind wall time.
-      // Wait for actual playback before counting the rest of the voice gap.
-      const ended = new Promise(resolve => {
-        source.onended = () => {
-          gain.disconnect();
-          if (playing.get('sfx') === stopSfx) playing.delete('sfx');
-          resolve(Math.max(0, 180 - buffer.duration * 1000));
-        };
-      });
-      source.start(start);
-      playing.set('sfx', stopSfx);
-      lastSfxStart = now + leadMs;
-      return ended;
-    } catch {
-      if (current()) await playAudioUrl(url, 'sfx', volume);
     }
+    return 50;
+  }
+
+  async function playSfx(options, result, current) {
+    const { sfxUrl, clickSfxVolume: volume } = result;
+    if (!context || context.state === 'closed') {
+      context = new AudioContext({ latencyHint: 'interactive' });
+      wake();
+    }
+    const ctx = context;
+    if (ctx.state !== 'running') wake();
+    // Decoding and output startup can both stall. Neither can start a late
+    // source once the corresponding wait has expired.
+    const decoded = decodeClick(ctx, sfxUrl);
+    const [buffer] = await Promise.all([
+      bounded(decoded, 2500).catch(error => {
+        if (clickBuffer?.data === decoded) {
+          clickBuffer = null;
+          if (current()) void Promise.resolve(api.resolveClickAudio({ ...options, repairClick: true })).catch(() => {});
+        }
+        throw error;
+      }),
+      bounded(ctx.resume(), 2500),
+    ]);
+    if (!current()) return;
+    const now = performance.now();
+    const latency = (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
+    const leadMs = now - lastSfxStart >= 5000
+      ? Math.min(900, Math.max(360, latency * 2000 + 100))
+      : Math.max(0, lastSfxStart - now);
+    const start = ctx.currentTime + leadMs / 1000;
+    const gain = ctx.createGain();
+    gain.gain.value = volume;
+    gain.connect(ctx.destination);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(gain);
+    // Keep output active only during this short pre-roll.
+    const primer = leadMs ? ctx.createConstantSource() : null;
+    if (primer) {
+      primer.offset.value = 0.00001;
+      primer.connect(gain);
+      primer.start();
+      primer.stop(start);
+    }
+    const ended = new Promise(resolve => { source.onended = resolve; });
+    const cancel = () => {
+      gain.disconnect();
+      source.stop();
+      primer?.stop();
+    };
+    source.start(start);
+    playing.set('sfx', cancel);
+    lastSfxStart = now + leadMs;
+    try {
+      await bounded(ended, leadMs + buffer.duration * 1000 + 2500);
+    } finally {
+      if (playing.get('sfx') === cancel) {
+        cancel();
+        playing.delete('sfx');
+      }
+    }
+    return Math.max(0, 180 - buffer.duration * 1000);
   }
 
   async function playChime() {
@@ -132,48 +182,51 @@ function createAudioPlayer(api, getConfig, report = () => {}) {
     await context.resume();
   }
 
-  function click(previewOverride) {
+  async function click(previewOverride) {
     cancelClick();
     const version = clickVersion;
+    const current = () => version === clickVersion;
     const operatorId = getConfig()?.operatorId;
     if (!operatorId) return;
-    let voiceStarted = false;
-    const canPlaySfx = () => version === clickVersion && !voiceStarted;
-    async function play(channel) {
-      try {
-        const options = { operatorId, previewOverride, channel };
-        const result = await api.resolveClickAudio(options);
-        if (version !== clickVersion) return;
-        const url = result[channel + 'Url'];
-        const volume = channel === 'sfx' ? result.clickSfxVolume : result.clickVoiceVolume;
-        if (volume === 0) return;
-        if (url && channel === 'sfx') {
-          if (canPlaySfx()) return await playSfx(url, volume, canPlaySfx);
-          return;
+    const options = { operatorId, previewOverride, channel: 'sfx' };
+    let gap = 180;
+    try {
+      const result = await bounded(api.resolveClickAudio(options), 4000);
+      if (!current()) return;
+      if (result.clickSfxVolume > 0 && (result.sfxUrl || result.fallbackClick)) {
+        if (result.sfxUrl) {
+          try {
+            gap = await playSfx(options, result, current);
+          } catch {
+            if (!current()) return;
+            wake();
+            if (context && !chimeGain) {
+              context.close?.().catch(() => {});
+              context = null;
+            }
+            gap = await backupClick(result.clickSfxVolume);
+          }
+        } else {
+          gap = await backupClick(result.clickSfxVolume);
         }
-        if (url) {
-          voiceStarted = true;
-          await playAudioUrl(url, channel, volume);
-        } else if (previewOverride?.[channel === 'sfx' ? 'clickSfxEnabled' : 'clickVoiceEnabled']) {
-          report(channel === 'sfx' ? '点击音效暂不可用' : '当前干员语音暂不可用');
-        }
-      } catch {
-        if (version === clickVersion) report('互动音频播放失败');
+      } else if (previewOverride?.clickSfxEnabled && result.clickSfxVolume > 0) {
+        report('点击音效暂不可用');
       }
+    } catch {
+      if (current()) report('点击音效播放失败');
     }
-    // A stalled download or suspended device must not block voice forever.
-    let voiceRequested = false;
-    function requestVoice() {
-      if (version !== clickVersion || voiceRequested) return;
-      voiceRequested = true;
-      play('voice');
-    }
-    voiceTimer = setTimeout(requestVoice, 1500);
-    play('sfx').then((gapMs = 180) => {
-      if (version !== clickVersion || voiceRequested) return;
-      clearTimeout(voiceTimer);
-      voiceTimer = setTimeout(requestVoice, gapMs);
-    });
+    if (!current()) return;
+    voiceTimer = setTimeout(async () => {
+      if (!current()) return;
+      try {
+        const result = await api.resolveClickAudio({ ...options, channel: 'voice' });
+        if (!current() || result.clickVoiceVolume === 0) return;
+        if (result.voiceUrl) await playAudioUrl(result.voiceUrl, 'voice', result.clickVoiceVolume);
+        else if (previewOverride?.clickVoiceEnabled) report('当前干员语音暂不可用');
+      } catch {
+        if (current()) report('互动语音播放失败');
+      }
+    }, gap);
   }
 
   async function alert(toolId, preview = false) {

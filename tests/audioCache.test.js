@@ -220,35 +220,39 @@ test('rapid taps stop previous playback and double-click invalidates a late voic
   const original = global.Audio;
   global.Audio = FakeAudio;
   t.after(() => { if (original) global.Audio = original; else delete global.Audio; });
-  const timers = [];
-  t.mock.method(global, 'setTimeout', callback => timers.push(callback));
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   let resolveVoice;
   const player = createAudioPlayer({
     resolveClickAudio: ({ channel }) => channel === 'voice'
-      ? new Promise(resolve => { resolveVoice = resolve; }) : { sfxUrl: 'sfx', clickSfxVolume: 0.12 },
+      ? new Promise(resolve => { resolveVoice = resolve; }) : { fallbackClick: true, clickSfxVolume: 0.12 },
   }, () => ({ ...DEFAULT_CONFIG, soundVolume: 0 }));
-  player.click();
-  timers.shift()();
+  async function tap() {
+    const done = player.click();
+    await new Promise(resolve => setImmediate(resolve));
+    played.at(-1).onended();
+    await done;
+    t.mock.timers.tick(50);
+  }
+  await tap();
   resolveVoice({ voiceUrl: 'first', clickVoiceVolume: 0.83 });
   await Promise.resolve();
-  assert.deepEqual(played.map(a => a.url), ['sfx', 'first']);
+  assert.deepEqual(played.map(a => a.url), ['./click-fallback.wav', 'first']);
   assert.deepEqual(played.map(a => a.volume), [0.12, 0.83]);
-  player.click();
+  await tap();
   assert.ok(played.every(a => a.paused));
-  timers.shift()();
   player.cancelClick();
   resolveVoice({ voiceUrl: 'late' });
   await Promise.resolve();
-  assert.equal(played.length, 2);
+  assert.equal(played.length, 3);
   player.click();
   player.cancelClick();
-  timers.shift()();
+  t.mock.timers.tick(5000);
   await Promise.resolve();
-  assert.equal(played.length, 2);
+  assert.equal(played.length, 3);
 });
 
 function clickFixture(t) {
-  const sources = [], primers = [], media = [];
+  const sources = [], primers = [], media = [], audios = [], requests = [];
   const cfg = { operatorId, arkPetsRoot: 'one' };
   const ctx = {
     state: 'running', currentTime: 5, decodes: 0,
@@ -279,7 +283,7 @@ function clickFixture(t) {
   });
   global.AudioContext = class { constructor() { return ctx; } };
   global.Audio = class {
-    constructor(url) { this.url = url; }
+    constructor(url) { this.url = url; audios.push(this); }
     play() { media.push(this.url); }
     pause() {}
   };
@@ -293,19 +297,24 @@ function clickFixture(t) {
     t.mock.timers.tick(ms);
     await flush();
   }
+  let wake;
   const player = createAudioPlayer({
-    resolveClickAudio: ({ channel }) => channel === 'sfx'
-      ? { sfxUrl: 'click', clickSfxVolume: 0.42 } : { voiceUrl: 'voice', clickVoiceVolume: 0.5 },
+    onAudioWake: cb => { wake = cb; },
+    resolveClickAudio: options => {
+      requests.push(options);
+      return options.channel === 'sfx'
+        ? { sfxUrl: 'click', clickSfxVolume: 0.42 } : { voiceUrl: 'voice', clickVoiceVolume: 0.5 };
+    },
   }, () => cfg);
-  return { player, cfg, ctx, sources, primers, media, tick, flush };
+  return { player, cfg, ctx, sources, primers, media, tick, flush, audios, requests, wake };
 }
 
 test('cold clicks wait for the device and actual clip end, warm clicks reuse decoded audio', async t => {
   const { player, cfg, ctx, sources, primers, media, tick, flush } = clickFixture(t);
   player.click();
   await flush();
-  assert.equal(sources[0].startTime, 5.2);
-  assert.equal(primers[0].end, 5.2);
+  assert.equal(sources[0].startTime, 5.36);
+  assert.equal(primers[0].end, 5.36);
   assert.equal(sources[0].volume, 0.42);
   await tick(700); // Simulate the output clock lagging behind wall time.
   assert.deepEqual(media, []);
@@ -319,10 +328,12 @@ test('cold clicks wait for the device and actual clip end, warm clicks reuse dec
   await flush();
   assert.equal(sources[1].startTime, 5);
   assert.equal(primers.length, 1);
+  sources[1].onended();
+  await flush();
   await tick(15000);
   player.click();
   await flush();
-  assert.equal(sources[2].startTime, 5.2);
+  assert.equal(sources[2].startTime, 5.36);
   assert.equal(ctx.decodes, 1);
   await tick(500);
   ctx.state = 'suspended';
@@ -330,7 +341,7 @@ test('cold clicks wait for the device and actual clip end, warm clicks reuse dec
   player.click();
   await flush();
   assert.equal(ctx.state, 'running');
-  assert.equal(sources[3].startTime, 5.2);
+  assert.equal(sources[3].startTime, 5.36);
   assert.equal(ctx.decodes, 2);
   player.cancelClick();
   assert.ok(sources[3].stopped);
@@ -339,31 +350,103 @@ test('cold clicks wait for the device and actual clip end, warm clicks reuse dec
   assert.equal(media.length, count);
 });
 
-test('a stalled click cannot block voice or play after it', async t => {
+test('a slow decode beyond 1.5 seconds still plays the original click before voice', async t => {
   const { player, ctx, sources, media, tick, flush } = clickFixture(t);
   let finish;
   ctx.decodeAudioData = () => new Promise(resolve => { finish = resolve; });
   player.click();
   await flush();
   await tick(1500);
-  assert.deepEqual(media, ['voice']);
+  assert.deepEqual(media, []);
   finish({ duration: 0.125 });
   await flush();
-  assert.equal(sources.length, 0);
+  assert.equal(sources.length, 1);
+  sources[0].onended();
+  await flush();
+  await tick(55);
   assert.deepEqual(media, ['voice']);
 });
 
 test('failed click decodes fall back to media playback and retry next time', async t => {
-  const { player, ctx, sources, media, flush } = clickFixture(t);
+  const { player, ctx, sources, media, flush, requests } = clickFixture(t);
   ctx.decodeAudioData = () => { throw Error('decode failed'); };
   player.click();
   await flush();
-  assert.deepEqual(media, ['click']);
+  assert.deepEqual(media, ['./click-fallback.wav']);
+  assert.equal(requests[1].repairClick, true);
   ctx.decodeAudioData = () => ({ duration: 0.125 });
   player.click();
   await flush();
   assert.equal(sources.length, 1);
 });
+
+test('slow downloads use the backup only when audible, then reuse the completed cache', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let finish;
+  const cache = new AudioCache(fixture(t), () => new Promise(resolve => { finish = resolve; }));
+  const options = { operatorId, channel: 'sfx' };
+  const silent = await cache.click(audio, { ...options, previewOverride: { clickSfxEnabled: false } });
+  assert.equal(silent.fallbackClick, undefined);
+  assert.equal(finish, undefined);
+  const pending = cache.click(audio, options);
+  t.mock.timers.tick(1200);
+  assert.equal((await pending).fallbackClick, true);
+  finish(mp3());
+  await cache.pending.get(click);
+  assert.ok((await cache.click(audio, options)).sfxUrl);
+});
+
+test('repair replaces a broken click atomically, sharing and limiting retries', async t => {
+  const dir = fixture(t);
+  const file = cachePath(dir, click);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, 'broken');
+  let calls = 0;
+  const cache = new AudioCache(dir, async () => { calls++; return mp3(); });
+  const options = { operatorId, channel: 'sfx', repairClick: true };
+  await Promise.all([cache.click(audio, options), cache.click(audio, options)]);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'ID3 audio');
+  await cache.click(audio, options);
+  assert.equal(calls, 1);
+});
+
+test('resume primes a recently used high-latency output even when the context reports running', async t => {
+  const { player, ctx, sources, wake, flush, tick } = clickFixture(t);
+  player.click();
+  await flush();
+  sources[0].onended();
+  await flush();
+  await tick(600);
+  wake();
+  ctx.outputLatency = 0.3;
+  player.click();
+  await flush();
+  assert.equal(sources[1].startTime, 5.7);
+});
+
+for (const stall of ['decode', 'resume', 'playback']) {
+  test('stalled ' + stall + ' plays one backup before voice, with no late source', async t => {
+    const { player, ctx, media, sources, audios, tick, flush } = clickFixture(t);
+    let release;
+    if (stall !== 'playback') {
+      ctx[stall === 'decode' ? 'decodeAudioData' : 'resume'] = () => new Promise(resolve => { release = resolve; });
+    }
+    player.click();
+    await flush();
+    await tick(3100);
+    assert.deepEqual(media, ['./click-fallback.wav']);
+    assert.equal(audios[0].volume, 0.42);
+    if (stall === 'playback') assert.equal(sources[0].stopped, true);
+    release?.({ duration: 0.125 });
+    await tick(500);
+    assert.deepEqual(media, ['./click-fallback.wav']);
+    audios[0].onended();
+    await flush();
+    await tick(50);
+    assert.deepEqual(media, ['./click-fallback.wav', 'voice']);
+    assert.equal(sources.length, stall === 'playback' ? 1 : 0);
+  });
+}
 
 test('disabled alerts, explicit silence and failed playback respect preview and fallback semantics', async t => {
   const config = { ...DEFAULT_CONFIG, soundEnabled: false };

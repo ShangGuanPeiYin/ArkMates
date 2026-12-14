@@ -105,12 +105,12 @@ class AudioCache {
     return null;
   }
 
-  async get(rel) {
+  async get(rel, refresh = false) {
     try {
       const file = cachePath(this.root, rel);
       if (!file) return null;
       const stat = fs.statSync(file, { throwIfNoEntry: false });
-      if (stat?.isFile() && stat.size) return 'arkpet://audio/cache/' + rel;
+      if (!refresh && stat?.isFile() && stat.size) return 'arkpet://audio/cache/' + rel;
       if (this.missingUntil.get(rel) > Date.now()) return MISSING;
       if (!this.pending.has(rel)) {
         this.pending.set(rel, this.download(rel, file).finally(() => this.pending.delete(rel)));
@@ -132,15 +132,34 @@ class AudioCache {
     return jp === MISSING ? null : jp;
   }
 
-  async click(audio, { operatorId, previewOverride, channel }, type) {
+  async clickSound(repair) {
+    // Keep downloading in the background on slow networks. Only replace the
+    // fixed click file, atomically, and share repairs across pet windows.
+    const refresh = repair && !(this.retryClickAfter > Date.now());
+    if (refresh) this.retryClickAfter = Date.now() + 30000;
+    let timer;
+    try {
+      return await Promise.race([
+        this.get(CLICK, refresh),
+        new Promise(resolve => { timer = setTimeout(resolve, 1200, null); }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async click(audio, { operatorId, previewOverride, channel, repairClick }, type) {
     const settings = resolveClickSettings(audio, operatorId, type, previewOverride);
     const { clickSfxVolume, clickVoiceVolume } = settings;
+    const audible = channel !== 'voice' && settings.clickSfxEnabled && clickSfxVolume > 0;
     const [sfx, voiceUrl] = await Promise.all([
-      channel !== 'voice' && settings.clickSfxEnabled && clickSfxVolume > 0 ? this.get(CLICK) : null,
+      audible ? this.clickSound(channel === 'sfx' && repairClick === true) : null,
       channel !== 'sfx' && settings.clickVoiceEnabled && clickVoiceVolume > 0
         ? this.voice(resolveLoreCharId(operatorId, type), settings.voiceLang, 'cn_034') : null,
     ]);
-    return { sfxUrl: sfx === MISSING ? null : sfx, voiceUrl, clickSfxVolume, clickVoiceVolume };
+    const sfxUrl = sfx === MISSING ? null : sfx;
+    return { sfxUrl, voiceUrl, clickSfxVolume, clickVoiceVolume,
+      ...(audible && !sfxUrl ? { fallbackClick: true } : {}) };
   }
 
   async alert(audio, options, type) {

@@ -3,16 +3,16 @@
   <h1>ArkMates</h1>
   <p><strong>AI 任务完成时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.6.4 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.6.5 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.4/ArkMates-Setup-1.6.4.exe">Windows 安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.4/ArkMates-1.6.4-win-x64.zip">Windows 便携版</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.4/ArkMates-1.6.4-linux-amd64.deb">Ubuntu DEB</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.4/ArkMates-1.6.4-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.4/ArkMates-1.6.4-mac-arm64.dmg">macOS arm64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.4/ArkMates-1.6.4-mac-arm64.zip">arm64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.4/ArkMates-1.6.4-mac-x64.dmg">macOS x64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.4/ArkMates-1.6.4-mac-x64.zip">x64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.5/ArkMates-Setup-1.6.5.exe">Windows 安装版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.5/ArkMates-1.6.5-win-x64.zip">Windows 便携版</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.5/ArkMates-1.6.5-linux-amd64.deb">Ubuntu DEB</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.5/ArkMates-1.6.5-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.5/ArkMates-1.6.5-mac-arm64.dmg">macOS arm64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.5/ArkMates-1.6.5-mac-arm64.zip">arm64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.5/ArkMates-1.6.5-mac-x64.dmg">macOS x64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.6.5/ArkMates-1.6.5-mac-x64.zip">x64 ZIP</a> ·
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
   </p>
 </div>
@@ -65,7 +65,8 @@
 
 ### 点击音效与互动语音
 
-- **闲置后首次点击。** 首次播放或闲置约 10 秒后，会先用约 0.2 秒唤醒音频输出，再播放短音效，播完后接上语音。音效加载超时仍会尝试播放语音。
+- **闲置后首次点击。** 首次播放、闲置约 5 秒、系统唤醒或音频设备变更后，会根据输出延迟预热约 0.36～0.9 秒。正常连点无需重复预热。短音效播完后再接语音。
+- **音效异常时。** 下载过慢、解码失败或设备长时间无响应时，会按原音量尝试播放内置的合成短音。损坏的点击音效会在后台重新下载。关闭音效或将音量调为零也会关闭备用音。
 - **先设默认值。** 选择「全局默认」，分别开关基建点击音效和干员语音。两路音量均默认为 65%，可在 0%～100% 之间调整。点击「试听点击效果」检查组合。
 - **再按桌宠调整。** 选择「当前桌宠」并修改任一点击设置后，音效和语音均独立保存。点击「恢复跟随默认」即可重新使用全局默认值。
 - **选择配音。** 支持中配和日配。两个来源都找不到中配时，会尝试日配。敌方单位只播放点击音效。连续点击会停止上一句，避免叠音。
@@ -224,6 +225,8 @@
 
 版本记录统一写入 [CHANGELOG.md](./CHANGELOG.md)。运行 `node scripts/releaseNotes.js` 可预览当前版本的 GitHub Release 正文。
 
+发布后同步核对[官网](https://www.fromfuture.top/arkmates/)的主下载按钮、三个平台的八个文件和版本号。官网在打开时检查 GitHub 最新正式版，接口不可用或附件不完整时保留上次发布时写入的完整下载链接。
+
 ```powershell
 git clone https://github.com/ShangGuanPeiYin/ArkMates.git
 cd ArkMates
@@ -284,7 +287,8 @@ ArkMates/
 │   └── renderer/
 │       ├── pet.*                   # Spine 画布、同层移动、状态胶囊与提醒
 │       ├── chat.*                  # 对话消息、标题栏工具和多行输入
-│       ├── audioPlayer.js          # 点击音效解码缓存、空闲唤醒、语音衔接与分通道取消
+│       ├── audioPlayer.js          # 解码缓存、输出预热、顺序播放、超时恢复与取消
+│       ├── click-fallback.wav      # 本地合成的备用点击音，含预热段
 │       ├── renderQuality.js        # 高清超采样、Spine 纹理过滤与显示缩放监听
 │       ├── skinSelection.js        # 服装选择优先级、翻页与按需下载部署
 │       ├── petSettings.js          # 队列编号、部署与互动音频接口选择
@@ -304,7 +308,7 @@ ArkMates/
 | :--- | :--- |
 | [updates.test.js](./tests/updates.test.js) | 正式版比较、忽略与手动检查、安装版识别、取消下载、校验失败与发布页回退 |
 | [releaseNotes.test.js](./tests/releaseNotes.test.js) | 版本匹配、日志分组、发布正文生成、弹窗摘要、旧版本兼容与手动回看 |
-| [audioCache.test.js](./tests/audioCache.test.js) | 双源下载去重、中日配回退、独立音量与继承、零音量跳过、工具覆盖、本地文件安全、闲置唤醒、播放顺序、解码重试、超时、连点取消和合成音降级 |
+| [audioCache.test.js](./tests/audioCache.test.js) | 双源下载去重、中日配回退、独立音量与继承、零音量跳过、工具覆盖、本地文件安全、空闲和系统唤醒、高延迟设备、坏缓存修复、慢下载、播放停滞、备用音顺序与连点取消 |
 | [assets.test.js](./tests/assets.test.js) | 请求注入、双向换源、超时与取消、自定义镜像、空索引保护、特殊字符与无后缀骨骼、目录越界、坏缓存修复、写入失败清理、批量失败统计与错误原因 |
 | [monitors.test.js](./tests/monitors.test.js) | 配置持久化、默认值合并及三种 AI 工具的状态识别 |
 | [walk.test.js](./tests/walk.test.js) | 步幅与动画同步、亚像素位置、巡逻边界、拖拽落地、阻尼回升、越界归位与中断 |

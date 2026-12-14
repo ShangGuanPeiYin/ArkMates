@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, protocol, net, globalShortcut, nativeImage, screen, dialog, shell } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, protocol, net, globalShortcut, nativeImage, screen, dialog, shell, powerMonitor } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -931,6 +931,10 @@ app.whenReady().then(() => {
   registerAssetProtocol();
   registerIpc();
   manager.initFromConfig();
+  powerMonitor.on('resume', () => {
+    for (const instance of manager.instances.values()) instance.send('audio:wake');
+    if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.webContents.send('audio:wake');
+  });
   if (!isSmokeTest) setInterval(() => manager.savePositions(), 30000).unref();
   chatWindow = createChatWindow(BrowserWindow, {
     configStore, getAnchor: () => manager.active.getChatAnchor(),
