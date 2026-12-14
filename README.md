@@ -3,16 +3,16 @@
   <h1>ArkMates</h1>
   <p><strong>AI 任务完成时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.8.5 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.8.6 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.5/ArkMates-Setup-1.8.5.exe">Windows 安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.5/ArkMates-1.8.5-win-x64.zip">Windows 便携版</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.5/ArkMates-1.8.5-linux-amd64.deb">Ubuntu DEB</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.5/ArkMates-1.8.5-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.5/ArkMates-1.8.5-mac-arm64.dmg">macOS arm64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.5/ArkMates-1.8.5-mac-arm64.zip">arm64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.5/ArkMates-1.8.5-mac-x64.dmg">macOS x64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.5/ArkMates-1.8.5-mac-x64.zip">x64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.6/ArkMates-Setup-1.8.6.exe">Windows 安装版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.6/ArkMates-1.8.6-win-x64.zip">Windows 便携版</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.6/ArkMates-1.8.6-linux-amd64.deb">Ubuntu DEB</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.6/ArkMates-1.8.6-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.6/ArkMates-1.8.6-mac-arm64.dmg">macOS arm64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.6/ArkMates-1.8.6-mac-arm64.zip">arm64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.6/ArkMates-1.8.6-mac-x64.dmg">macOS x64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.6/ArkMates-1.8.6-mac-x64.zip">x64 ZIP</a> ·
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
   </p>
 </div>
@@ -76,6 +76,7 @@ ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT 和 Clau
 - **先设默认值。** 选择「全局默认」，分别开关基建点击音效和干员语音。两路音量均默认为 65%，可在 0%～100% 之间调整。点击「试听点击效果」检查组合。
 - **再按桌宠调整。** 选择「当前桌宠」并修改任一点击设置后，音效和语音均独立保存。点击「恢复跟随默认」即可重新使用全局默认值。
 - **选择配音。** 在「当前桌宠」的「配音语种」下拉框中选择该干员已有的配音，再点「试听点击效果」。例如塔露拉有中配、日配和俄语，陈还有英语、韩语和中文方言。只有一种配音时会自动选中并锁定，包括仅有联动原声的干员。敌方单位只播放点击音效。连续点击会停止上一句，避免叠音。
+- **随机配音。** 有两种及以上配音的干员可在「配音语种」选择「随机」。每次试听、点击互动或播放信赖触摸通知音时，从当前干员可用的语种中等概率抽取一次，连续两次可能相同。也可以把「全局默认」设为随机，单语干员仍使用唯一配音。
 - **设置首选语种。** 「全局默认」支持中配、日配、英语、韩语、中文方言、俄语、意大利语、德语、法语和西班牙语。点击互动和信赖触摸通知音共用语种。切换到缺少首选配音的干员时，优先使用中配、日配或其他可用录音，切回后保留原偏好。
 - **换装与更新。** 优先使用时装独立录音，缺少时查找该干员同语种的常规录音。两个下载源都确认文件不存在才尝试其他录音。软件内置语种索引，无需开启聊天。游戏新增干员或配音后，可在「04 番茄钟与对话」的干员档案中点击「同步档案库」或「更新档案」补充索引。
 
@@ -293,7 +294,7 @@ ArkMates/
 ├── scripts/release-install.md      # 发布页的通用检查更新与安装说明
 ├── scripts/verify-macos.sh         # 校验两种架构的 DMG 和 ZIP 内的应用
 ├── src/
-│   ├── voiceLanguages.js           # 全局和当前桌宠的语种选项、提示与优先级
+│   ├── voiceLanguages.js           # 全局和当前桌宠的语种、随机选项与回退提示
 │   ├── main/
 │   │   ├── updates.js              # 正式版及平台附件检查、下载校验和安装
 │   │   ├── updateManager.js        # 启动及定期检查、提醒调度、下载与安装选择
@@ -366,7 +367,7 @@ ArkMates/
 | [updateUI.test.js](./tests/updateUI.test.js) | 设置面板和更新弹窗的按钮、进度、错误及状态切换 |
 | [releaseNotes.test.js](./tests/releaseNotes.test.js) | 版本匹配、日志分组、发布正文生成、弹窗摘要、旧版本兼容与手动回看 |
 | [audioCache.test.js](./tests/audioCache.test.js) | 双源下载去重、中日配回退、独立音量与继承、零音量跳过、工具覆盖、本地文件安全、空闲和系统唤醒、高延迟设备、坏缓存修复、慢下载、播放停滞、备用音顺序与连点取消 |
-| [voiceCatalog.test.js](./tests/voiceCatalog.test.js) | 逐条核对语种路径、单语与联动原声、全局及桌宠偏好、换装、试听、信赖触摸、双源缺失、离线复用与档案更新 |
+| [voiceCatalog.test.js](./tests/voiceCatalog.test.js) | 随机选项门槛与逐次抽取、逐条核对语种路径、单语与联动原声、全局及桌宠偏好、换装、试听、信赖触摸、双源缺失、离线复用与档案更新 |
 | [assetRoot.test.js](./tests/assetRoot.test.js) | 默认位置、已有素材库、取消确认、不可写时重选、新目录下载与复用 |
 | [assets.test.js](./tests/assets.test.js) | 请求注入、双向换源、超时与取消、自定义镜像、空索引保护、特殊字符与无后缀骨骼、目录越界、坏缓存修复、写入失败清理、批量失败统计与错误原因 |
 | [monitors.test.js](./tests/monitors.test.js) | 配置持久化、默认值合并及 Antigravity、Codex 和 DSH 状态识别 |

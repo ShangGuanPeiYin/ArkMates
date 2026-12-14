@@ -122,7 +122,9 @@ function normalizeAudio(audio) {
       if (Number.isFinite(value?.[key])) result[key] = Math.max(0, Math.min(1, value[key]));
     }
     const lang = value?.voiceLang;
-    if (typeof lang === 'string' && lang !== 'original' && Object.hasOwn(voiceLanguages, lang)) result.voiceLang = lang;
+    if (lang === 'random' || (typeof lang === 'string' && lang !== 'original' && Object.hasOwn(voiceLanguages, lang))) {
+      result.voiceLang = lang;
+    }
     return result;
   }
   const defaults = click(audio?.defaults, DEFAULT_CONFIG.audio.defaults);

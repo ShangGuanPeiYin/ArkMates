@@ -864,7 +864,7 @@
     }
     const key = selection.choices.join(',');
     if (language.dataset.choices !== key) {
-      const options = selection.choices.map(code => new Option(voiceLanguages[code], code));
+      const options = selection.choices.map(code => new Option(code === 'random' ? '随机' : voiceLanguages[code], code));
       language.replaceChildren(...(options.length ? options : [new Option('无可用配音', '')]));
       language.dataset.choices = key;
     }

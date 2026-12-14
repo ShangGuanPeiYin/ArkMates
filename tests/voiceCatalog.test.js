@@ -34,8 +34,44 @@ test('current pet choices, global preferences, linked voices, empty records and 
   assert.equal(voiceSelection(options('4247_oxi'), 'ru', false).value, 'ru');
   assert.equal(voiceSelection(options('4247_oxi'), 'en', false).value, 'cn');
   assert.equal(voiceSelection(options('4247_oxi'), 'en', true).value, 'en');
-  assert.equal(voiceSelection([], 'en', true).choices.length, 10);
+  assert.equal(voiceSelection([], 'en', true).choices.length, 11);
   assert.match(voiceSelection(['original'], 'jp', false).hint, /仅有联动原声/);
+});
+
+test('random is offered for two or more voices and never changes the actual track list', () => {
+  for (const list of Object.values(index)) {
+    const before = [...list];
+    const selection = voiceSelection(list, 'random', false);
+    assert.equal(selection.choices.includes('random'), before.length >= 2);
+    assert.equal(selection.value, before.length >= 2 ? 'random' : before[0]);
+    assert.deepEqual(list, before);
+  }
+  assert.ok(voiceSelection([], 'random', true).choices.includes('random'));
+});
+
+test('random persists, rolls on every tap, preview and trust alert, and skips single-voice rolls', async t => {
+  const root = temp(t);
+  const file = path.join(root, 'cfg.json');
+  const store = new ConfigStore(file);
+  const id = store.getAll().activePetId;
+  store.update({ audio: { defaults: { voiceLang: 'random' } } });
+  store.updatePet(id, { audio: { voiceLang: 'random' } });
+  const cfg = new ConfigStore(file).getAll();
+  assert.equal(cfg.audio.defaults.voiceLang, 'random');
+  assert.equal(cfg.pets[0].audio.voiceLang, 'random');
+  const cache = new AudioCache(root, async () => mp3());
+  const rolls = [0, 0.5, 0.999, 0];
+  t.mock.method(Math, 'random', () => rolls.shift());
+  const operatorId = '4247_oxi';
+  const click = () => cache.click(cfg.audio, { operatorId, channel: 'voice' });
+  assert.match((await click()).voiceUrl, /voice_cn\//);
+  assert.match((await tap(cache, operatorId, 'random')).voiceUrl, /voice\/char_/);
+  const alert = await cache.alert(cfg.audio, { operatorId, soundOverride: 'operator_cn036' });
+  assert.match(alert.url, /voice_custom\/char_4247_oxi\/cn_036/);
+  assert.match((await tap(cache, '456_ash', 'random')).voiceUrl, /voice\/char_456_ash/);
+  assert.equal(rolls.length, 1);
+  assert.match((await click()).voiceUrl, /voice_cn\//);
+  assert.equal(rolls.length, 0);
 });
 
 test('every indexed voice resolves to a permitted click and trust path, with no arbitrary folders', t => {

@@ -127,6 +127,9 @@ class AudioCache {
   async voice(operatorId, type, lang, line) {
     const tracks = this.voices.tracks(operatorId, type);
     const languages = Object.keys(tracks);
+    if (lang === 'random' && languages.length >= 2) {
+      lang = languages[Math.floor(Math.random() * languages.length)];
+    }
     if (languages.includes(lang)) languages.unshift(lang);
     for (const code of new Set(languages)) {
       for (const folder of tracks[code]) {
