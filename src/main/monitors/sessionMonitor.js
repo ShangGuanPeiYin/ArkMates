@@ -1,0 +1,144 @@
+const fs = require('node:fs/promises');
+const { BaseMonitor } = require('./baseMonitor');
+
+const STALE_MS = 30 * 60 * 1000;
+const MAX_READ = 4 * 1024 * 1024;
+const INITIAL_TAIL = 256 * 1024;
+
+// One indicator per tool, one completion per session. Never forward transcript data.
+class SessionMonitor extends BaseMonitor {
+  constructor(...args) {
+    super(...args);
+    this.reset();
+  }
+
+  reset() {
+    this.files = new Map();
+    this.active = new Set();
+    this.since = Date.now();
+    this.baseline = true;
+    this.scanning = false;
+  }
+
+  stop() {
+    super.stop();
+    this.reset();
+    if (this.enabled) this.state = 'idle';
+  }
+
+  update(file, event) {
+    if (event === 'start') {
+      this.active.add(file);
+      this._emitState('working', this.label + ' 正在执行任务…');
+    } else if (event && this.active.delete(file)) {
+      if (event === 'done') {
+        this._emitState('completed', this.label + ' 已完成本轮回复。', this.active.size > 0);
+      } else if (!this.active.size) this._emitState('idle');
+    }
+  }
+
+  async poll() {
+    if (!this.enabled || this.scanning) return;
+    this.scanning = true;
+    const files = this.files;
+    try {
+      const paths = await this.listFiles();
+      if (files !== this.files) return;
+      const seen = new Set(paths);
+      for (let i = 0; i < paths.length; i += 8) {
+        if (files !== this.files) return;
+        // A locked or partially replaced session must not block the others.
+        await Promise.allSettled(paths.slice(i, i + 8).map(file => this.readChanges(file, files)));
+      }
+      if (files !== this.files) return;
+      for (const file of files.keys()) {
+        if (!seen.has(file)) {
+          files.delete(file);
+          this.update(file, 'cancel');
+        }
+      }
+      this.baseline = false;
+    } finally {
+      if (files === this.files) this.scanning = false;
+    }
+  }
+}
+
+async function entries(dir) {
+  try { return await fs.readdir(dir, { withFileTypes: true }); } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+}
+
+class JsonlMonitor extends SessionMonitor {
+  async readChanges(file, files) {
+    const stat = await fs.lstat(file);
+    if (this.files !== files || !stat.isFile()) return;
+    let cursor = files.get(file);
+    if (cursor && (cursor.ino !== stat.ino || stat.size < cursor.offset)) {
+      this.update(file, 'cancel');
+      cursor = null;
+    }
+    if (!cursor) {
+      // A bounded initial snapshot can restore ongoing work without replaying history.
+      const offset = this.baseline ? Math.max(0, stat.size - INITIAL_TAIL) : 0;
+      cursor = { ino: stat.ino, offset, skip: offset > 0, initial: this.baseline,
+        historyEnd: this.baseline ? 0 : stat.size, lastWrite: stat.mtimeMs };
+      files.set(file, cursor);
+    }
+    if (cursor.offset === stat.size || cursor.incompleteSize === stat.size) {
+      if (cursor.mtime !== undefined && cursor.mtime !== stat.mtimeMs) cursor.lastWrite = stat.mtimeMs;
+      cursor.mtime = stat.mtimeMs;
+      if (Date.now() - cursor.lastWrite > STALE_MS) this.update(file, 'cancel');
+      cursor.initial = false;
+      return;
+    }
+    const handle = await fs.open(file, 'r');
+    try {
+      const buf = Buffer.allocUnsafe(Math.min(MAX_READ, stat.size - cursor.offset));
+      const { bytesRead } = await handle.read(buf, 0, buf.length, cursor.offset);
+      if (!bytesRead || files !== this.files) return;
+      const data = buf.subarray(0, bytesRead);
+      const end = data.lastIndexOf(10);
+      cursor.mtime = stat.mtimeMs;
+      // Windows can leave mtime unchanged for the lifetime of an open writer.
+      if (!cursor.initial) cursor.lastWrite = Date.now();
+      if (end < 0) {
+        if (bytesRead === MAX_READ) {
+          cursor.offset += bytesRead;
+          cursor.skip = true;
+        } else cursor.incompleteSize = stat.size;
+        cursor.initial = false;
+        return;
+      }
+      const start = cursor.skip ? data.indexOf(10) + 1 : 0;
+      cursor.skip = false;
+      cursor.incompleteSize = undefined;
+      let initialEvent;
+      for (const line of data.toString('utf8', start, end + 1).split('\n')) {
+        if (!line) continue;
+        let row;
+        try { row = JSON.parse(line); } catch { continue; }
+        const time = Date.parse(row?.timestamp || row?.created_at);
+        // A newly discovered fork may contain entire completed rounds copied from another file.
+        if (cursor.offset < cursor.historyEnd && time < this.since - 1000) continue;
+        const event = this.signal(row, cursor);
+        if (!event) continue;
+        if (cursor.initial) {
+          initialEvent = event;
+          cursor.lastWrite = Number.isFinite(time) ? time : stat.mtimeMs;
+        } else {
+          this.update(file, event);
+        }
+      }
+      cursor.offset += end + 1;
+      cursor.initial = false;
+      if (initialEvent === 'start' && Date.now() - cursor.lastWrite < STALE_MS) this.update(file, 'start');
+    } finally {
+      await handle.close();
+    }
+  }
+}
+
+module.exports = { SessionMonitor, JsonlMonitor, entries, STALE_MS };

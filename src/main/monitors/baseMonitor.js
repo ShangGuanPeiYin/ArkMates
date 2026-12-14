@@ -1,6 +1,5 @@
 const EventEmitter = require('events');
 const fs = require('fs');
-const path = require('path');
 
 /**
  * Base class for read-only local AI tool status monitors.
@@ -16,7 +15,6 @@ class BaseMonitor extends EventEmitter {
     this.enabled = true;
     this.state = 'idle';
     this.timer = null;
-    this.initialized = false;
   }
 
   setEnabled(enabled) {
@@ -45,7 +43,6 @@ class BaseMonitor extends EventEmitter {
   async _safeTick() {
     try {
       await this.poll();
-      this.initialized = true;
     } catch {
       // Keep monitor resilient if log files are temporarily locked or missing.
     }
@@ -87,42 +84,6 @@ class BaseMonitor extends EventEmitter {
     } finally {
       fs.closeSync(fd);
     }
-  }
-
-  /**
-   * Finds the most recently modified file matching predicate recursively.
-   */
-  static findLatestFile(rootDir, predicate, maxDepth = 4) {
-    if (!rootDir || !fs.existsSync(rootDir)) return null;
-    let best = null;
-
-    function walk(dir, depth) {
-      if (depth > maxDepth) return;
-      let entries;
-      try {
-        entries = fs.readdirSync(dir, { withFileTypes: true });
-      } catch {
-        return;
-      }
-      for (const entry of entries) {
-        const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) {
-          walk(full, depth + 1);
-        } else if (entry.isFile() && predicate(entry.name, full)) {
-          try {
-            const st = fs.statSync(full);
-            if (!best || st.mtimeMs > best.mtimeMs) {
-              best = { path: full, mtimeMs: st.mtimeMs, size: st.size };
-            }
-          } catch {
-            // Ignore transient files.
-          }
-        }
-      }
-    }
-
-    walk(rootDir, 0);
-    return best;
   }
 }
 

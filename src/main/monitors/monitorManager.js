@@ -30,13 +30,16 @@ class MonitorManager extends EventEmitter {
       });
     }
 
+    // Delay the first poll until the pet manager and its listeners are ready.
+    this.started = false;
     this.applyConfig(monitorConfig);
   }
 
   applyConfig(monitorConfig = {}) {
     for (const [key, mon] of Object.entries(this.monitors)) {
       const enabled = monitorConfig[key] !== false;
-      mon.setEnabled(enabled);
+      if (this.started) mon.setEnabled(enabled);
+      else mon.enabled = enabled;
       if (!enabled) {
         this.states[key] = 'idle';
       }
@@ -50,14 +53,17 @@ class MonitorManager extends EventEmitter {
   }
 
   startAll() {
+    this.started = true;
     for (const mon of Object.values(this.monitors)) {
       mon.start();
     }
   }
 
   stopAll() {
+    this.started = false;
     for (const mon of Object.values(this.monitors)) {
       mon.stop();
+      this.states[mon.toolId] = 'idle';
     }
   }
 }

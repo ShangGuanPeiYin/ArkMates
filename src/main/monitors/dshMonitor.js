@@ -1,89 +1,78 @@
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { SessionMonitor, STALE_MS } = require('./sessionMonitor');
 const { BaseMonitor } = require('./baseMonitor');
 
-/**
- * Monitors local DSH NEXT (~/.dsh) activity logs and profile state updates.
- * Uses activity-to-quiescence transition detection since DSH plugins log streaming output.
- */
-class DshMonitor extends BaseMonitor {
+class DshMonitor extends SessionMonitor {
   constructor(dshDir) {
     super('dsh', 'DSH 客户端', 1500);
     this.dshDir = dshDir || path.join(os.homedir(), '.dsh');
-    this.lastMtimeMs = 0;
-    this.lastSize = 0;
-    this.activeSince = 0;
-    this.lastChangeAt = 0;
+    this.log = path.join(this.dshDir, 'logs', 'desktop-next.log');
     this.quiesceMs = 3500;
   }
 
-  getLatestActivityTarget() {
-    const candidates = [
-      path.join(this.dshDir, 'logs', 'desktop-next.log'),
-      path.join(this.dshDir, 'profiles', 'desktop'),
-    ];
-    let best = null;
-    for (const c of candidates) {
-      if (!fs.existsSync(c)) continue;
-      try {
-        const st = fs.statSync(c);
-        if (st.isFile()) {
-          if (!best || st.mtimeMs > best.mtimeMs) {
-            best = { mtimeMs: st.mtimeMs, size: st.size };
-          }
-        } else if (st.isDirectory()) {
-          const found = BaseMonitor.findLatestFile(c, () => true, 3);
-          if (found && (!best || found.mtimeMs > best.mtimeMs)) {
-            best = { mtimeMs: found.mtimeMs, size: found.size };
-          }
-        }
-      } catch {
-        // Ignore transient lock.
-      }
+  async listFiles() {
+    const dir = path.join(this.dshDir, 'storages', 'session_projcache', 'sessions');
+    try {
+      const files = await fs.readdir(dir, { withFileTypes: true });
+      return files.filter(f => f.isFile() && /^session-.*\.json$/.test(f.name)).map(f => path.join(dir, f.name));
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err;
+      return [this.log]; // Legacy clients without session projections.
     }
-    return best;
   }
 
-  async poll() {
-    const target = this.getLatestActivityTarget();
-    if (!target) return;
+  async readChanges(file, files) {
+    const stat = await fs.lstat(file);
+    if (files !== this.files || !stat.isFile()) return;
+    const prev = files.get(file);
+    if (file === this.log) return this.readLegacyLog(stat, prev);
+    if (prev && prev.mtime === stat.mtimeMs && prev.size === stat.size && prev.ino === stat.ino) {
+      if (Date.now() - prev.lastChange > STALE_MS) this.update(file, 'cancel');
+      return;
+    }
+    // A snapshot can be mid-rewrite. Only advance after a complete, valid boundary.
+    const raw = await fs.readFile(file, 'utf8');
+    if (files !== this.files) return;
+    const rows = JSON.parse(raw)?.record?.rows;
+    const boundary = rows?.turnBoundary?.val;
+    const start = boundary?.openTurnStartSeq;
+    const open = Number.isInteger(start) ? true : start === null ? false : rows?.approvalState?.val?.turnOpen;
+    if (typeof open !== 'boolean') return;
+    const turns = boundary?.lastTurn ?? rows.sessionStats?.val?.turns;
+    const promptAt = rows.sessionListMetadata?.val?.lastPromptAt;
+    const lastChange = prev ? Date.now() : Math.max(stat.mtimeMs, Number(promptAt) || 0);
+    files.set(file, { mtime: stat.mtimeMs, size: stat.size, ino: stat.ino, lastChange, open, turns });
+    if (open) {
+      if (Date.now() - lastChange < STALE_MS) this.update(file, 'start');
+    } else if (prev?.open) {
+      this.update(file, 'done');
+    } else if ((prev && Number.isInteger(turns) && turns > prev.turns) ||
+        (!prev && !this.baseline && promptAt >= this.since && turns > 0)) {
+      // A short round can start and finish entirely between two samples.
+      this.update(file, 'start');
+      this.update(file, 'done');
+    }
+  }
 
+  readLegacyLog(stat, prev) {
+    const file = this.log;
     const now = Date.now();
-    if (!this.initialized) {
-      this.lastMtimeMs = target.mtimeMs;
-      this.lastSize = target.size;
-      return;
-    }
-
-    // Ignore background heartbeat lines like "[llm-deepseek-account] model listing" every 10 min
-    const logPath = path.join(this.dshDir, 'logs', 'desktop-next.log');
-    if (target.mtimeMs > this.lastMtimeMs || target.size !== this.lastSize) {
-      const tail = BaseMonitor.readTail(logPath, 2048);
-      const lastLine = tail.split(/\r?\n/).filter(Boolean).pop() || '';
-      this.lastMtimeMs = target.mtimeMs;
-      this.lastSize = target.size;
-
-      if (lastLine.includes('model listing from') || lastLine.includes('host.process] exit')) {
-        return;
-      }
-
-      if (!this.activeSince) {
-        this.activeSince = now;
-      }
+    if (!prev || stat.size < prev.size) {
+      this.files.set(file, { size: stat.size });
+      this.lastChangeAt = 0;
+      this.update(file, 'cancel');
+    } else if (stat.size > prev.size) {
+      const lines = BaseMonitor.readTail(file, Math.min(stat.size - prev.size, 8192));
+      prev.size = stat.size;
+      if (!lines.split(/\r?\n/).some(line => !/model listing from|host\.process\] exit/i.test(line)
+        && /running task|streaming|llm.*(?:request|response)|turn[._ ]start/i.test(line))) return;
       this.lastChangeAt = now;
-      this._emitState('working', 'DSH 客户端正在运行...');
-      return;
-    }
-
-    if (this.activeSince && now - this.lastChangeAt >= this.quiesceMs) {
-      const durationMs = now - this.activeSince;
-      this.activeSince = 0;
-      if (durationMs >= 2000) {
-        this._emitState('completed', 'DSH 客户端响应完成！');
-      } else {
-        this._emitState('idle', '');
-      }
+      this.update(file, 'start');
+    } else if (this.lastChangeAt && now - this.lastChangeAt >= this.quiesceMs) {
+      this.lastChangeAt = 0;
+      this.update(file, 'done');
     }
   }
 }
