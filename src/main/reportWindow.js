@@ -55,8 +55,8 @@ async function openReportWindow({ BrowserWindow, screen, icon }, data, localCode
           show();
         } else if (action === 'send' && shown && !sending) {
           sending = true;
-          const received = await send();
-          if (!done && !win.isDestroyed()) contents.send('report:result', received);
+          const result = await send();
+          if (!done && !win.isDestroyed()) contents.send('report:result', result);
         }
       });
       win.loadFile(path.join(__dirname, '../renderer/report.html')).catch(failed);

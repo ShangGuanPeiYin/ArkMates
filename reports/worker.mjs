@@ -12,11 +12,24 @@ export async function syncVersions(db, send) {
     headers: { 'User-Agent': 'ArkMates-Reports', Accept: 'application/vnd.github+json' },
     redirect: 'manual', signal: AbortSignal.timeout(10000)
   };
-  const res = send ? await send(url, options) : await fetch(url, options);
-  if (!res.ok) throw Object.assign(new Error('Release list unavailable'), {
-    operation: 'RELEASES', status: res.status
-  });
-  const releases = await res.json();
+  let releases;
+  try {
+    const res = send ? await send(url, options) : await fetch(url, options);
+    if (!res.ok) throw Object.assign(new Error('Release list unavailable'), {
+      operation: 'RELEASES', status: res.status
+    });
+    releases = await res.json();
+  } catch (error) {
+    // GitHub can throttle anonymous API calls from shared egress addresses.
+    // Read the official stable-release redirect without following it.
+    const latest = 'https://github.com/ShangGuanPeiYin/ArkMates/releases/';
+    const init = { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(6000),
+      headers: { 'User-Agent': 'ArkMates-Reports' } };
+    const response = send ? await send(latest + 'latest', init) : await fetch(latest + 'latest', init);
+    const location = response.headers.get('location');
+    if (response.status !== 302 || !location?.startsWith(latest + 'tag/')) throw error;
+    releases = [{ tag_name: location.slice((latest + 'tag/').length), draft: false, prerelease: false }];
+  }
   if (!Array.isArray(releases)) throw new Error('Invalid release list');
   const versions = [];
   for (const release of releases) {

@@ -41,10 +41,10 @@ api.init(({ data, localCode }) => {
   send.disabled = false;
   decline.focus();
   api.display();
-}, received => {
+}, ({ received, title, message }) => {
   document.body.dataset.state = received ? 'received' : 'failed';
-  byId('headline').textContent = received ? '博士，报告已送达。' : '博士，暂时无法确认送达。';
-  byId('summary').textContent = received ? '云端已接收这份报告，感谢你帮助我们排查问题。' : '本次发送未收到确认，系统不会自动重发。';
+  byId('headline').textContent = title;
+  byId('summary').textContent = message;
   byId('scope').textContent = '本次发送的 5 项信息';
   byId('hint').textContent = '';
   send.hidden = true;

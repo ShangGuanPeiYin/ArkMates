@@ -104,7 +104,7 @@ test('private report pipeline strips secrets, groups events and rejects public d
   await assert.rejects(worker.scheduled({}, env), /GET 401/);
   assert.equal(db.prepare('SELECT status FROM sync_health').get().status, 'GET 401');
   db.exec('UPDATE reports SET lease=0');
-  global.fetch = (url, opts) => url.includes('/releases?') ? new Response(null, { status: 403 }) : send(url, opts);
+  global.fetch = (url, opts) => url.includes('/ArkMates/releases') ? new Response(null, { status: 403 }) : send(url, opts);
   await assert.rejects(worker.scheduled({}, env), /RELEASES 403/);
   assert.match(writes[3].body, /收到 5 次/);
   global.fetch = (url, opts) => url.includes('/releases?') ? Response.json([
@@ -114,4 +114,24 @@ test('private report pipeline strips secrets, groups events and rejects public d
   assert.equal(db.prepare('SELECT version FROM report_versions').get().version, '1.9.0');
   assert.equal(db.prepare('SELECT * FROM sync_health').get(), undefined);
   assert.match(writes[3].body, /收到 5 次/);
+});
+
+test('a rate-limited GitHub API can only fall back to the exact official latest stable release', async t => {
+  const { syncVersions } = await import('../reports/worker.mjs');
+  const { env, db } = fixture(t);
+  const base = 'https://github.com/ShangGuanPeiYin/ArkMates/releases/';
+  function latest(location) {
+    return syncVersions(env.DB, (url, opts) => {
+      if (url.startsWith('https://api.github.com/')) return new Response(null, { status: 403 });
+      assert.equal(url, base + 'latest');
+      assert.equal(opts.method, 'HEAD');
+      assert.equal(opts.redirect, 'manual');
+      assert.equal(new Headers(opts.headers).has('authorization'), false);
+      return new Response(null, { status: 302, headers: { location } });
+    });
+  }
+  for (const invalid of ['https://example.org/tag/v9.9.9', base + 'tag/v9.9.9-rc', base + 'tag/v1.8.7',
+    base + 'tag/v1.9.2?tag/v1.9.3', base + 'tag/v1.9.9/extra']) await assert.rejects(latest(invalid));
+  await latest(base + 'tag/v1.8.17');
+  assert.deepEqual(db.prepare('SELECT version FROM report_versions').all().map(row => row.version), ['1.8.17']);
 });

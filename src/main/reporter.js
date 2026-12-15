@@ -4,6 +4,26 @@ const { report } = require('./reportSchema');
 const endpoint = require('./reportEndpoint.json');
 const { openReportWindow } = require('./reportWindow');
 
+// Never display a remote response body, including error pages from proxies.
+function reportResult(status) {
+  if (status === 202) return {
+    received: true, title: '博士，报告已送达。',
+    message: '云端已接收这份报告，感谢你帮助我们排查问题。'
+  };
+  if (status === 400) return {
+    received: false, title: '博士，服务端未接收报告。',
+    message: '版本或内容未通过校验（HTTP 400），不会自动重发。'
+  };
+  if (status === 429) return {
+    received: false, title: '博士，报告服务暂时繁忙。',
+    message: '提交次数达到上限（HTTP 429），本次未接收，不会自动重发。'
+  };
+  return {
+    received: false, title: '博士，暂时无法确认送达。',
+    message: '本次发送未收到确认，系统不会自动重发。'
+  };
+}
+
 function installReporter(host, url = endpoint.url, post = fetch) {
   if (!/^https:\/\/arkmates-reports\.[a-z0-9-]+\.workers\.dev\/v1\/report$/.test(url)) return;
   const { app, ipcMain, dialog } = host;
@@ -22,7 +42,7 @@ function installReporter(host, url = endpoint.url, post = fetch) {
       : '';
     let submitted = false;
     async function send() {
-      if (submitted || quitting) return false;
+      if (submitted || quitting) return reportResult();
       submitted = true;
       try {
         const res = await post(url, {
@@ -30,8 +50,8 @@ function installReporter(host, url = endpoint.url, post = fetch) {
           body: JSON.stringify(data), redirect: 'error', credentials: 'omit',
           signal: AbortSignal.timeout(8000)
         });
-        return res.status === 202;
-      } catch { return false; }
+        return reportResult(res.status);
+      } catch { return reportResult(); }
     }
     try {
       // A failing GPU can also stop the feedback window from painting.
@@ -52,10 +72,9 @@ function installReporter(host, url = endpoint.url, post = fetch) {
         buttons: ['不发送', '发送本次报告'], defaultId: 0, cancelId: 0, noLink: true
       });
       if (response !== 1 || quitting) return;
-      const received = await send();
+      const result = await send();
       if (!quitting) await dialog.showMessageBox({
-        type: 'info', title: 'ArkMates · 错误反馈',
-        message: received ? '云端已接收报告，谢谢你的帮助。' : '未能确认报告送达，不会自动重发。'
+        type: 'info', title: 'ArkMates · 错误反馈', message: result.title + '\n' + result.message
       });
     } catch { /* Failure to show a dialog never grants consent. */ }
     finally { busy = false; }

@@ -67,7 +67,7 @@ function preview(response, status) {
 }
 
 test('the isolated report preview separates local diagnostics and only approves the original five fields once', async () => {
-  for (const status of [202, 400, 0]) {
+  for (const status of [202, 400, 429, 500, 0]) {
     const { done, win, messages, requests, dialogs } = preview(1, status);
     assert.equal(win.options.webPreferences.sandbox, true);
     assert.equal(win.options.webPreferences.nodeIntegration, false);
@@ -94,7 +94,10 @@ test('the isolated report preview separates local diagnostics and only approves 
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(requests.length, 1);
     assert.deepEqual(JSON.parse(requests[0].body), data);
-    assert.deepEqual(messages.at(-1), { channel: 'report:result', data: status === 202 });
+    const result = messages.at(-1);
+    assert.equal(result.channel, 'report:result');
+    assert.equal(result.data.received, status === 202);
+    assert.match(result.data.message, { 202: /已接收/, 400: /HTTP 400/, 429: /HTTP 429/ }[status] || /未收到确认/);
     win.action('close');
     await done;
     assert.equal(dialogs.length, 0);
