@@ -478,6 +478,57 @@
               </label>
             </div>
           </div>
+
+          <div class="monitor-card">
+            <div class="monitor-left">
+              <div class="tool-badge minimax" translate="no" aria-hidden="true">MX</div>
+              <div class="monitor-copy">
+                <div class="m-title" translate="no">MiniMax Code</div>
+                <div class="m-desc">监测本机任务。审批提醒需要客户端写入运行日志。</div>
+              </div>
+            </div>
+            <div class="monitor-right">
+              <button type="button" class="btn-ghost test-btn" data-tool="minimax">测试提醒</button>
+              <label class="switch" aria-label="开启 MiniMax Code 监测">
+                <input id="mon-minimax" name="monitorMiniMax" type="checkbox" />
+                <span class="slider" aria-hidden="true"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="monitor-card">
+            <div class="monitor-left">
+              <div class="tool-badge kimi" translate="no" aria-hidden="true">KM</div>
+              <div class="monitor-copy">
+                <div class="m-title" translate="no">Kimi Code</div>
+                <div class="m-desc">监测新旧版 Kimi Code 主会话的审批和回复完成。</div>
+              </div>
+            </div>
+            <div class="monitor-right">
+              <button type="button" class="btn-ghost test-btn" data-tool="kimi">测试提醒</button>
+              <label class="switch" aria-label="开启 Kimi Code 监测">
+                <input id="mon-kimi" name="monitorKimi" type="checkbox" />
+                <span class="slider" aria-hidden="true"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="monitor-card">
+            <div class="monitor-left">
+              <div class="tool-badge mimo" translate="no" aria-hidden="true">MI</div>
+              <div class="monitor-copy">
+                <div class="m-title" translate="no">MiMo Code</div>
+                <div class="m-desc">监测本机任务。审批提醒需安装 MiMo 文件 Hook。</div>
+              </div>
+            </div>
+            <div class="monitor-right">
+              <button type="button" class="btn-ghost test-btn" data-tool="mimo">测试提醒</button>
+              <label class="switch" aria-label="开启 MiMo Code 监测">
+                <input id="mon-mimo" name="monitorMiMo" type="checkbox" />
+                <span class="slider" aria-hidden="true"></span>
+              </label>
+            </div>
+          </div>
         </div>
 
         <div class="panel">
@@ -767,7 +818,7 @@
         </header>
 
         <div class="panel">
-          <h2 class="panel-title">启动设置</h2>
+          <h2 class="panel-title">启动与显示</h2>
           <div class="toggle-grid">
             <label class="toggle-row hidden" id="login-startup-row">
               <div class="toggle-copy">
@@ -787,6 +838,16 @@
               </div>
               <span class="switch">
                 <input id="cfg-open-settings" name="openSettingsOnStart" type="checkbox" />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+            <label class="toggle-row">
+              <span class="toggle-copy">
+                <span class="toggle-title">全屏时自动隐藏桌宠</span>
+                <span class="toggle-sub">前台应用全屏时卸载所有桌宠以节省内存，退出全屏后恢复原有显示状态</span>
+              </span>
+              <span class="switch">
+                <input id="cfg-hide-fullscreen" name="hideOnFullscreen" type="checkbox" />
                 <span class="slider" aria-hidden="true"></span>
               </span>
             </label>

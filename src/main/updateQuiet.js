@@ -1,4 +1,4 @@
-// Invoked only before presenting an automatic update. No hooks or polling.
+// Shared by the automatic update prompt and the optional pet visibility check.
 let checkWindows;
 let checkMac;
 

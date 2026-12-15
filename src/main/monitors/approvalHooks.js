@@ -14,8 +14,9 @@ function isObject(value) {
 }
 
 function approvalHook(tool, home, enable) {
-  if (!['codex', 'claude'].includes(tool)) throw new Error('不支持的工具');
+  if (!['codex', 'claude', 'mimo'].includes(tool)) throw new Error('不支持的工具');
   if (!path.isAbsolute(home)) throw new Error('请将工具配置目录设为绝对路径');
+  if (tool === 'mimo') return mimoHook(home, enable);
   const file = path.join(home, tool === 'codex' ? 'hooks.json' : 'settings.json');
   const folder = path.join(home, 'arkmates-approvals');
   const script = path.join(folder, 'notifyApproval.cjs');
@@ -69,6 +70,23 @@ function approvalHook(tool, home, enable) {
   } finally {
     fs.rmSync(temp, { force: true });
   }
+  return { enabled: enable, file };
+}
+
+function mimoHook(home, enable) {
+  const dir = path.join(home, 'hooks');
+  const file = path.join(dir, 'arkmates-approval.js');
+  const source = fs.readFileSync(path.join(__dirname, 'mimoApproval.mjs'), 'utf8');
+  const enabled = fs.existsSync(file);
+  if (enabled && readConfig(file) !== source) throw new Error('同名脚本内容不同，未修改');
+  if (typeof enable !== 'boolean' || enabled === enable) return { enabled, file };
+  if (!fs.statSync(home, { throwIfNoEntry: false })?.isDirectory()) throw new Error('请先启动一次 MiMo Code');
+  for (const folder of [dir, path.join(home, 'arkmates-approvals')]) {
+    if (enable) fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+    if (fs.existsSync(folder) && !fs.lstatSync(folder).isDirectory()) throw new Error('请检查提醒脚本目录');
+  }
+  if (enable) fs.writeFileSync(file, source, { flag: 'wx', mode: 0o600 });
+  else fs.unlinkSync(file);
   return { enabled: enable, file };
 }
 

@@ -3,6 +3,9 @@ const { AntigravityMonitor } = require('./antigravityMonitor');
 const { CodexMonitor } = require('./codexMonitor');
 const { DshMonitor } = require('./dshMonitor');
 const { ClaudeCodeMonitor } = require('./claudeCodeMonitor');
+const { MiniMaxMonitor } = require('./minimaxMonitor');
+const { KimiMonitor } = require('./kimiMonitor');
+const { MimoMonitor } = require('./mimoMonitor');
 
 class MonitorManager extends EventEmitter {
   constructor(monitorConfig = {}) {
@@ -12,13 +15,11 @@ class MonitorManager extends EventEmitter {
       codex: new CodexMonitor(),
       dsh: new DshMonitor(),
       claude: new ClaudeCodeMonitor(),
+      minimax: new MiniMaxMonitor(),
+      kimi: new KimiMonitor(),
+      mimo: new MimoMonitor(),
     };
-    this.states = {
-      antigravity: 'idle',
-      codex: 'idle',
-      dsh: 'idle',
-      claude: 'idle',
-    };
+    this.states = Object.fromEntries(Object.keys(this.monitors).map(id => [id, 'idle']));
 
     for (const [key, mon] of Object.entries(this.monitors)) {
       mon.on('status', (evt) => {

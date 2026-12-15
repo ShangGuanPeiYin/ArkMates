@@ -5,7 +5,7 @@ const { ALERT_SOUND_PRESETS } = require('./audioCache');
 const { voiceLanguages } = require('../voiceLanguages');
 const { resolveOperatorBaseId } = require('./loreStore');
 
-const TOOL_IDS = ['antigravity', 'codex', 'dsh', 'claude'];
+const TOOL_IDS = ['antigravity', 'codex', 'dsh', 'claude', 'minimax', 'kimi', 'mimo'];
 const DEFAULT_CONFIG = {
   audio: {
     defaults: {
@@ -46,14 +46,10 @@ const DEFAULT_CONFIG = {
     speedMultiplier: 1.0,
   },
   openSettingsOnStart: true,
+  hideOnFullscreen: false,
   ignoredUpdateVersion: '',
   chatGuideSeen: false,
-  monitors: {
-    antigravity: true,
-    codex: true,
-    dsh: true,
-    claude: true,
-  },
+  monitors: Object.fromEntries(TOOL_IDS.map(id => [id, true])),
   reminders: {
     pomodoroMinutes: 25,
     waterEnabled: false,
@@ -189,6 +185,7 @@ function normalizePet(raw, defaults) {
 
 function normalizeConfig(input) {
   const config = deepMerge(DEFAULT_CONFIG, input);
+  config.hideOnFullscreen = config.hideOnFullscreen === true;
   if (input?.walk?.enabled === undefined && typeof input?.randomWalk === 'boolean') {
     config.walk = { ...config.walk, enabled: input.randomWalk };
   }

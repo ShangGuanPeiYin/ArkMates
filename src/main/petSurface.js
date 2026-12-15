@@ -6,7 +6,7 @@ const { createInputRepair } = require('./petInputWin');
 
 // One transparent surface can contain several independently positioned bands.
 // Members retain their original local coordinates, including hit and guide rects.
-function createPetSurface({ BrowserWindow, screen }) {
+function createPetSurface({ BrowserWindow, screen, suspended = false, onSessionEnd }) {
   const members = new Map();
   let win, bounds, repairInput, ready = false, ignoring = true;
   // A fresh sample function is created for each timer tick or IPC batch.
@@ -23,7 +23,7 @@ function createPetSurface({ BrowserWindow, screen }) {
   const anyVisible = () => [...members.values()].some(m => m.visible);
   function updateInput() {
     const next = ![...members.values()].some(m => m.visible && m.hit);
-    if (next !== ignoring && !win.isDestroyed()) {
+    if (next !== ignoring && win && !win.isDestroyed()) {
       win.setIgnoreMouseEvents(next);
       ignoring = next;
     }
@@ -36,7 +36,7 @@ function createPetSurface({ BrowserWindow, screen }) {
     }
   }
   function layout() {
-    if (!members.size || win.isDestroyed()) return;
+    if (!members.size || !win || win.isDestroyed()) return;
     const active = [...members.values()].filter(m => m.visible);
     if (!active.length) {
       win.hide();
@@ -65,36 +65,66 @@ function createPetSurface({ BrowserWindow, screen }) {
     if (active.length) showPetWindow(win);
   }
 
-  function attach(id, rect, visible) {
-    const first = !win || win.isDestroyed();
-    if (first) {
-      bounds = rect;
-      ready = false;
-      ignoring = true;
-      win = createPetBandWindow(BrowserWindow, rect, anyVisible);
-      repairInput = createInputRepair(win);
-      win.webContents.on('did-finish-load', () => {
-        ready = true;
-        publish();
-        for (const m of members.values()) m.emit('ready');
-      });
-      for (const event of ['did-start-loading', 'render-process-gone']) {
-        win.webContents.on(event, () => {
-          ready = false;
-          for (const m of members.values()) m.emit(event);
-        });
-      }
-      const current = win;
-      win.once('closed', () => {
+  function mount() {
+    if (suspended || !members.size) return;
+    const first = members.values().next().value;
+    bounds = first.bounds;
+    ready = false;
+    ignoring = true;
+    const current = win = createPetBandWindow(BrowserWindow, bounds, anyVisible);
+    for (const m of members.values()) m.win = win;
+    repairInput = createInputRepair(win);
+    if (onSessionEnd) win.on('query-session-end', onSessionEnd);
+    win.webContents.on('did-finish-load', () => {
+      if (win !== current) return;
+      ready = true;
+      publish();
+      for (const m of members.values()) m.emit('ready');
+    });
+    for (const event of ['did-start-loading', 'render-process-gone']) {
+      win.webContents.on(event, () => {
         if (win !== current) return;
-        for (const m of members.values()) m.emit('closed');
-        members.clear();
+        ready = false;
+        for (const m of members.values()) m.emit(event);
       });
     }
+    win.once('closed', () => {
+      if (win !== current) return;
+      for (const m of members.values()) m.emit('closed');
+      members.clear();
+    });
+    if (members.size > 1) layout();
+    win.loadFile(path.join(__dirname, '..', 'renderer', 'pet.html'), { query: { petId: first.id } })
+      ?.catch(error => { if (current === win && !current.isDestroyed()) console.warn('桌宠加载失败', error.message); });
+  }
+
+  // Keep the logical bands and their coordinates, but release Chromium and
+  // all renderer-owned textures, audio and models for the whole surface.
+  function setSuspended(value) {
+    if (suspended === value) return;
+    suspended = value;
+    if (suspended) {
+      const old = win;
+      win = repairInput = null;
+      ready = false;
+      for (const m of members.values()) {
+        m.win = null;
+        m.hit = false;
+        m.emit('hide');
+        m.emit('did-start-loading');
+      }
+      if (old && !old.isDestroyed()) old.destroy();
+    } else {
+      mount();
+      for (const m of members.values()) if (m.visible) m.emit('show');
+    }
+  }
+
+  function attach(id, rect, visible) {
     const member = Object.assign(new EventEmitter(), {
       id, bounds: rect, visible, hit: false,
-      isDestroyed: () => !members.has(id) || win.isDestroyed(),
-      isVisible: sample => member.visible && (!sample ? win.isVisible() : snapshot(sample).visible),
+      isDestroyed: () => members.get(id) !== member || !!win?.isDestroyed(),
+      isVisible: sample => !suspended && member.visible && (!sample ? win.isVisible() : snapshot(sample).visible),
       getContentBounds: sample => {
         const rect = sample ? (snapshot(sample).rect ??= win.getContentBounds()) : win.getContentBounds();
         return { ...rect, y: rect.y + member.bounds.y - bounds.y, height: member.bounds.height };
@@ -107,7 +137,7 @@ function createPetSurface({ BrowserWindow, screen }) {
       setVisible(value) {
         member.visible = value;
         if (!value) member.hit = false;
-        member.emit(value ? 'show' : 'hide');
+        member.emit(value && !suspended ? 'show' : 'hide');
         layout();
       },
       send(channel, ...args) {
@@ -117,7 +147,7 @@ function createPetSurface({ BrowserWindow, screen }) {
         if (!members.delete(id)) return;
         member.emit('closed');
         if (members.size) layout();
-        else if (!win.isDestroyed()) win.destroy();
+        else if (win && !win.isDestroyed()) win.destroy();
       },
       win,
     });
@@ -135,15 +165,15 @@ function createPetSurface({ BrowserWindow, screen }) {
       }
       repairInput?.();
     });
-    if (!visible) member.emit('hide');
-    if (first) win.loadFile(path.join(__dirname, '..', 'renderer', 'pet.html'), { query: { petId: id } });
+    if (!visible || suspended) member.emit('hide');
+    if (!win || win.isDestroyed()) mount();
     else {
       layout();
       if (ready) queueMicrotask(() => { if (!member.isDestroyed()) member.emit('ready'); });
     }
     return member;
   }
-  return { attach };
+  return { attach, setSuspended, get suspended() { return suspended; } };
 }
 
 module.exports = { createPetSurface };

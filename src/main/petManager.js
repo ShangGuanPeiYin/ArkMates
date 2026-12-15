@@ -11,8 +11,9 @@ class PetInstance {
     const { screen, configStore, context, settings, updatePet } = deps;
     const getConfig = () => configStore.getAll(id);
     const isActive = () => configStore.data.activePetId === id;
-    let layer, petWindow, petMouse, walkController, walkGuide, petBody;
-    let visible = getConfig().pets.find(p => p.id === id).visible;
+    const surface = deps.surface || createPetSurface(deps);
+    let layer, petMouse, walkController, walkGuide, petBody;
+    const visible = getConfig().pets.find(p => p.id === id).visible;
     let petBandWorkArea = null;
     let petActorScreenX = 0;
     let petBandY = 0;
@@ -39,7 +40,7 @@ class PetInstance {
         petBandY !== nextY;
       petBandWorkArea = nextArea;
       petBandY = nextY;
-      if (changed && petWindow && !petWindow.isDestroyed()) {
+      if (changed && !layer.isDestroyed()) {
         layer.setBounds({
           x: nextArea.x,
           y: nextY,
@@ -69,7 +70,7 @@ class PetInstance {
     }
 
     function sendPetActorPos(payload) {
-      if (petWindow && !petWindow.isDestroyed()) {
+      if (!layer.isDestroyed()) {
         layer.send('pet:actor-pos', buildActorPosPayload(payload));
       }
     }
@@ -111,19 +112,19 @@ class PetInstance {
       petActorScreenX = x;
       petBandY = Math.round(y);
 
-      layer = (deps.surface || createPetSurface(deps)).attach(id, {
+      layer = surface.attach(id, {
         width: petBandWorkArea.width,
         height: PET_WIN_H,
         x: petBandWorkArea.x,
         y: petBandY,
       }, visible);
-      petWindow = layer.win;
       petMouse = layer.mouse;
       layer.on('ready', () => {
         sendPetActorPos({ x: petActorScreenX, vx: 0, immediate: true });
       });
 
       const resetInput = () => {
+        petBody = null;
         walkGuide?.stop();
         cancelDrag();
         // Timers owned by the former page will no longer release these.
@@ -135,7 +136,6 @@ class PetInstance {
       layer.on('closed', () => {
         walkGuide?.stop();
         petMouse = null;
-        petWindow = null;
       });
     }
     function getChatAnchor() {
@@ -155,7 +155,7 @@ class PetInstance {
       petMouse.update(regions, handles, sample);
     }
     function move(dx, dy) {
-      if (!petWindow || petWindow.isDestroyed()) return;
+      if (layer.isDestroyed() || surface.suspended) return;
       if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
       // Accumulate unclamped deltas so small movements can cross a monitor seam.
       dragPosition ??= { x: petActorScreenX, y: petBandY };
@@ -219,7 +219,7 @@ class PetInstance {
       lockPosition: cfg.lockPosition,
       getWorkArea: () => getPetBandWorkArea(),
       getWindowPos: () => {
-        if (!petWindow || petWindow.isDestroyed()) return null;
+        if (layer.isDestroyed()) return null;
         return { x: petActorScreenX, y: petBandY };
       },
       setWindowBounds: (x, y) => {
@@ -239,12 +239,10 @@ class PetInstance {
       },
       onLanded: (info) => {
         if (info.impactSpeed >= 180 && isActive()) context.record('landed', getConfig().ai.context);
-        if (petWindow && !petWindow.isDestroyed()) layer.send('pet:landed', info);
+        layer.send('pet:landed', info);
       },
       onVisualState: (state) => {
-        if (petWindow && !petWindow.isDestroyed()) {
-          layer.send('walk:state', state);
-        }
+        layer.send('walk:state', state);
       },
       onPositionPersist: (windowX, windowY) => {
         configStore.updatePet(id, { windowX, windowY });
@@ -267,7 +265,7 @@ class PetInstance {
     });
 
     const handleDisplayChange = () => {
-      if (!petWindow || petWindow.isDestroyed()) return;
+      if (layer.isDestroyed()) return;
       walkGuide.stop();
       const nextWorkArea = screen.getDisplayNearestPoint({
         x: Math.round(petActorScreenX + PET_WIN_W / 2),
@@ -301,23 +299,25 @@ class PetInstance {
     };
 
     layer.once('closed', () => walkController.stop());
+    layer.on('hide', () => {
+      walkController.setPauseReason('hidden', true);
+      cancelDrag();
+    });
+    layer.on('show', () => walkController.setPauseReason('hidden', false));
     Object.assign(this, { id, hit, move, save, pause, getChatAnchor, handleDisplayChange,
-      walkController, walkGuide, petMouse, petWindow, layer,
+      walkController, walkGuide, petMouse, surface, layer,
       position: () => buildActorPosPayload({ immediate: true }),
       coordinates: () => ({ x: petActorScreenX, y: petBandY, area: getPetBandWorkArea() }),
-      setVisible(value) {
-        visible = value;
-        walkController.setPauseReason('hidden', !visible);
-        if (!visible) cancelDrag();
-        layer.setVisible(visible);
-      },
+      setVisible: value => layer.setVisible(value),
       destroy() {
         walkController.stop();
         layer.destroy();
       },
     });
-    if (!visible) this.setVisible(false);
+    if (!visible || surface.suspended) walkController.setPauseReason('hidden', true);
   }
+
+  get petWindow() { return this.layer.win; }
 
   send(channel, ...args) {
     this.layer.send(channel, ...args);
@@ -329,9 +329,13 @@ class PetManager {
     this.store = deps.configStore;
     this.instances = new Map();
     this.screen = deps.screen;
-    this.surface = (deps.grouped ?? deps.screen?.getAllDisplays?.().length === 1) ? createPetSurface(deps) : null;
+    this.suspended = false;
+    // Windows logout/shutdown can skip app's before-quit event.
+    const onSessionEnd = () => this.savePositions();
+    this.surface = (deps.grouped ?? deps.screen?.getAllDisplays?.().length === 1)
+      ? createPetSurface({ ...deps, onSessionEnd }) : null;
     this.create = deps.create || (id => new PetInstance(id, {
-      ...deps, surface: this.surface, updatePet: this.updatePet.bind(this),
+      ...deps, surface: this.surface, suspended: this.suspended, onSessionEnd, updatePet: this.updatePet.bind(this),
       beforeCrossing: key => this.splitGroup(this.instances.get(key)),
     }));
     this.activeTools = [];
@@ -341,7 +345,7 @@ class PetManager {
 
   get active() { return this.instances.get(this.store.data.activePetId); }
   getByWebContents(wc, id) {
-    if (!wc) return undefined;
+    if (!wc || this.suspended) return undefined;
     if (id !== undefined) {
       const i = this.instances.get(id);
       return i && !i.petWindow.isDestroyed() && i.petWindow.webContents === wc ? i : undefined;
@@ -354,21 +358,29 @@ class PetManager {
       if (this.instances.has(id)) continue;
       const instance = this.create(id);
       this.instances.set(id, instance);
-      // Windows logout/shutdown can skip app's before-quit event.
-      if (![...this.instances.values()].some(i => i !== instance && i.petWindow === instance.petWindow)) {
-        instance.petWindow.on('query-session-end', () => this.savePositions());
-      }
       (instance.layer || instance.petWindow.webContents).on(instance.layer ? 'ready' : 'did-finish-load', () => {
         if (this.instances.has(id)) this.sendStatus(this.pet(id), { state: 'idle' });
       });
     }
   }
 
+  setSuspended(value) {
+    if (this.suspended === value) return;
+    if (value) {
+      this.active?.walkGuide.stop();
+      this.savePositions();
+    }
+    this.suspended = value;
+    const surfaces = new Set([...this.instances.values()].map(i => i.surface));
+    if (this.surface) surfaces.add(this.surface);
+    for (const surface of surfaces) surface.setSuspended(value);
+  }
+
   savePositions() {
     let changed = false;
     const pets = this.store.data.pets.map(pet => {
       const instance = this.instances.get(pet.id);
-      if (!instance || instance.petWindow.isDestroyed()) return pet;
+      if (!instance || instance.petWindow?.isDestroyed()) return pet;
       const { x, y } = instance.coordinates();
       const windowX = Math.round(x), windowY = Math.round(y);
       if (windowX === pet.windowX && windowY === pet.windowY) return pet;
@@ -486,7 +498,7 @@ class PetManager {
     // Keep the native capture on the actor being dragged. Leave existing
     // independent windows alone, even when more than one monitor is added.
     if (!keep) return;
-    const peers = [...this.instances.values()].filter(i => i !== keep && i.petWindow === keep.petWindow);
+    const peers = [...this.instances.values()].filter(i => i !== keep && i.surface === keep.surface);
     if (!peers.length) return;
     this.surface = null;
     this.savePositions();
@@ -506,7 +518,7 @@ class PetManager {
       this.surface = null;
       const groups = new Map();
       for (const instance of this.instances.values()) {
-        const win = instance.petWindow;
+        const win = instance.surface;
         if (!groups.has(win)) groups.set(win, []);
         groups.get(win).push(instance);
       }

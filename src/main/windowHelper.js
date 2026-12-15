@@ -1,21 +1,27 @@
 const { execFile } = require('child_process');
 
-// Claude Code shares its host with unrelated terminals, tabs and projects.
-// Only a supported host with an explicit title is eligible for DND or focus.
-const claudeHosts = [
+// Shared terminal and editor hosts need an explicit title for DND or focus.
+const terminalHosts = [
   'Code', 'Code - Insiders', 'Visual Studio Code', 'Code - Insiders Helper', 'code-insiders',
   'Cursor', 'WindowsTerminal', 'OpenConsole', 'cmd', 'pwsh', 'powershell', 'conhost',
   'Terminal', 'iTerm2', 'iTerm', 'WezTerm', 'wezterm-gui', 'kitty', 'Alacritty', 'Ghostty',
   'gnome-terminal', 'gnome-terminal-server', 'gnome-terminal-', 'kgx', 'konsole', 'xterm', 'xfce4-terminal',
 ];
 
-function isClaudeWindow(name, title) {
-  return claudeHosts.some(host => host.toLowerCase() === String(name).toLowerCase()) &&
-    /\bClaude Code\b/i.test(title);
+function isCodeWindow(hint, name, title) {
+  const matches = host => host.toLowerCase() === String(name).toLowerCase();
+  return hint.processNames.some(matches) || (terminalHosts.some(matches) &&
+    new RegExp('\\b' + hint.titlePattern + '\\b', 'i').test(title));
 }
 
 const TOOL_WINDOW_HINTS = {
-  claude: { processNames: claudeHosts, titleKeywords: ['Claude Code'] },
+  claude: { processNames: [], titleKeywords: ['Claude Code'], titlePattern: 'Claude Code' },
+  minimax: { processNames: ['MiniMax Code', 'MiniMaxCode', 'mcode'], titleKeywords: ['MiniMax Code'],
+    titlePattern: '(MiniMax ?Code|mcode)' },
+  kimi: { processNames: ['Kimi Code', 'KimiCode', 'kimi'], titleKeywords: ['Kimi Code'],
+    titlePattern: 'Kimi( ?Code)?' },
+  mimo: { processNames: ['MiMo Code', 'mimocode', 'MiMo Desktop', 'Xiaomi MiMo', 'Xiaomi MiMo AI'], titleKeywords: ['MiMo Code'],
+    titlePattern: 'MiMo( ?Code| Desktop)?' },
   antigravity: {
     processNames: ['Antigravity'],
     titleKeywords: ['Antigravity'],
@@ -151,7 +157,7 @@ async function isToolFocused(toolId) {
 
   const pname = String(fg.processName || '').toLowerCase();
   const title = String(fg.title || '').toLowerCase();
-  if (toolId === 'claude') return isClaudeWindow(pname, title);
+  if (hint.titlePattern) return isCodeWindow(hint, pname, title);
 
   if (hint.titleKeywords.some((k) => title.includes(k.toLowerCase()))) {
     return true;
@@ -162,15 +168,17 @@ async function isToolFocused(toolId) {
   return false;
 }
 
-async function activateClaudeDesktop() {
+async function activateCodeDesktop(hint) {
   if (process.platform === 'darwin') {
     const result = await runDesktopCommand('osascript', '-e', `
       on run hosts
+        set keyword to item 1 of hosts
+        set hosts to rest of hosts
         tell application "System Events"
           set matchesFound to 0
           repeat with candidate in (application processes whose background only is false)
             if hosts contains (name of candidate as text) then
-              repeat with targetWindow in (windows of candidate whose name contains "Claude Code")
+              repeat with targetWindow in (windows of candidate whose name contains keyword)
                 set matchesFound to matchesFound + 1
                 set chosenApp to contents of candidate
                 set chosenWindow to contents of targetWindow
@@ -183,11 +191,11 @@ async function activateClaudeDesktop() {
             return "OK"
           end if
         end tell
-      end run`, ...claudeHosts);
+      end run`, hint.titleKeywords[0], ...terminalHosts, ...hint.processNames);
     return result === 'OK';
   }
   if (!hasX11()) return false;
-  const raw = await runDesktopCommand('xdotool', 'search', '--onlyvisible', '--name', 'Claude Code');
+  const raw = await runDesktopCommand('xdotool', 'search', '--onlyvisible', '--name', hint.titlePattern);
   const ids = raw?.split(/\s+/).filter(id => /^\d+$/.test(id)) || [];
   const matches = [];
   for (const id of ids) {
@@ -195,7 +203,7 @@ async function activateClaudeDesktop() {
     if (!/^\d+$/.test(pid)) continue;
     const name = await runDesktopCommand('ps', '-p', pid, '-o', 'comm=');
     const title = await runDesktopCommand('xdotool', 'getwindowname', id);
-    if (isClaudeWindow(name, title)) matches.push(id);
+    if (isCodeWindow(hint, name, title)) matches.push(id);
   }
   return matches.length === 1 && await runDesktopCommand('xdotool', 'windowactivate', matches[0]) !== null;
 }
@@ -205,11 +213,12 @@ async function focusToolWindow(toolId) {
   if (!Object.hasOwn(TOOL_WINDOW_HINTS, toolId)) return false;
 
   if (process.platform !== 'win32') {
-    return toolId === 'claude' ? activateClaudeDesktop() : activateDesktopTool(hint.titleKeywords[0]);
+    return hint.titlePattern ? activateCodeDesktop(hint) : activateDesktopTool(hint.titleKeywords[0]);
   }
 
   const titlePatterns = hint.titleKeywords.map((k) => `'${k.replace(/'/g, "''")}'`).join(',');
   const procPatterns = hint.processNames.map((p) => `'${p.replace(/'/g, "''")}'`).join(',');
+  const hosts = terminalHosts.map(host => `'${host}'`).join(',');
 
   const cleanPs = `
 Add-Type @"
@@ -224,9 +233,10 @@ public class WinActivate {
 $titles = @(${titlePatterns})
 $procs = @(${procPatterns})
 $all = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero }
-${toolId === 'claude' ? `
+${hint.titlePattern ? `
+$terminals = @(${hosts})
 $candidates = @($all | Where-Object {
-  $procs -contains $_.ProcessName -and $_.MainWindowTitle -match '\\bClaude Code\\b'
+  $procs -contains $_.ProcessName -or ($terminals -contains $_.ProcessName -and $_.MainWindowTitle -match '\\b${hint.titlePattern}\\b')
 })
 if ($candidates.Count -ne 1) { return }
 $target = $candidates[0]

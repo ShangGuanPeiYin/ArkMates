@@ -39,6 +39,7 @@
   const cfgFlipX = document.getElementById('cfg-flipx');
   const cfgLockPos = document.getElementById('cfg-lock-pos');
   const cfgOpenSettings = document.getElementById('cfg-open-settings');
+  const cfgHideFullscreen = document.getElementById('cfg-hide-fullscreen');
 
   const walkHorizonLine = document.getElementById('walk-horizon-line');
   const walkTrackFill = document.getElementById('walk-track-fill');
@@ -60,10 +61,8 @@
   const cfgWalkWorking = document.getElementById('cfg-walk-working');
   const cfgWalkSnap = document.getElementById('cfg-walk-snap');
 
-  const monAg = document.getElementById('mon-antigravity');
-  const monCodex = document.getElementById('mon-codex');
-  const monDsh = document.getElementById('mon-dsh');
-  const monClaude = document.getElementById('mon-claude');
+  const monitorSwitches = [...document.querySelectorAll('.test-btn[data-tool]')].map(btn =>
+    [document.getElementById('mon-' + btn.dataset.tool), btn.dataset.tool]);
   const cfgSound = document.getElementById('cfg-sound');
   const cfgApprovalSpeech = document.getElementById('cfg-approval-speech');
   const cfgDnd = document.getElementById('cfg-dnd');
@@ -1080,12 +1079,10 @@
     cfgFlipX.checked = Boolean(cfg.flipX);
     cfgLockPos.checked = Boolean(cfg.lockPosition);
     cfgOpenSettings.checked = cfg.openSettingsOnStart !== false;
+    cfgHideFullscreen.checked = cfg.hideOnFullscreen === true;
     renderWalkVisuals(cfg.walk || {}, cfg.scale || 0.75);
 
-    monAg.checked = cfg.monitors?.antigravity !== false;
-    monCodex.checked = cfg.monitors?.codex !== false;
-    monDsh.checked = cfg.monitors?.dsh !== false;
-    monClaude.checked = cfg.monitors?.claude !== false;
+    for (const [el, key] of monitorSwitches) el.checked = cfg.monitors?.[key] !== false;
 
     cfgSound.checked = cfg.soundEnabled !== false;
     cfgDnd.checked = cfg.dndWhenFocused !== false;
@@ -1234,6 +1231,10 @@
     await window.arkPet.updateConfig({ openSettingsOnStart: cfgOpenSettings.checked });
     flashSaved();
   });
+  cfgHideFullscreen.addEventListener('change', async () => {
+    await window.arkPet.updateConfig({ hideOnFullscreen: cfgHideFullscreen.checked });
+    flashSaved();
+  });
 
   const startupRow = document.getElementById('login-startup-row');
   const startupInput = document.getElementById('cfg-login-startup');
@@ -1269,12 +1270,7 @@
   window.addEventListener('focus', () => syncStartup());
   syncStartup();
 
-  [
-    [monAg, 'antigravity'],
-    [monCodex, 'codex'],
-    [monDsh, 'dsh'],
-    [monClaude, 'claude'],
-  ].forEach(([el, key]) => {
+  monitorSwitches.forEach(([el, key]) => {
     el.addEventListener('change', async () => {
       await window.arkPet.updateConfig({ monitors: { [key]: el.checked } });
       flashSaved();
@@ -1294,7 +1290,7 @@
       flashSaved('已发送审批测试提醒');
     });
     btn.before(preview);
-    if (tool === 'codex' || tool === 'claude') {
+    if (['codex', 'claude', 'mimo'].includes(tool)) {
       const row = document.createElement('div');
       row.className = 'audio-row hook-settings';
       const action = document.createElement('button');
@@ -1311,9 +1307,9 @@
         if (result && !result.error) installed = result.enabled;
         action.textContent = installed ? '移除审批 Hook' : '安装审批 Hook';
         note.textContent = !result ? '无法读取 Hook 状态' : result.error || (!installed
-          ? '可选，需 Node.js。只发送本地提醒，不代替你审批。'
+          ? (tool === 'mimo' ? '可选，仅记录本机审批标记。' : '可选，需 Node.js。只发送本地提醒，不代替你审批。')
           : tool === 'codex' ? '已写入配置。请在 Codex 设置的 Hooks 或 /hooks 中审核并信任。'
-            : '已写入配置。请重新启动 Claude Code 会话。');
+            : tool === 'mimo' ? '已安装。请重新启动 MiMo Code。' : '已写入配置。请重新启动 Claude Code 会话。');
         action.disabled = false;
       }
       action.addEventListener('click', () => refresh(!installed));

@@ -3,21 +3,21 @@
   <h1>ArkMates</h1>
   <p><strong>AI 等待审批或完成任务时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.8.15 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.8.16 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.15/ArkMates-Setup-1.8.15.exe">Windows 安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.15/ArkMates-1.8.15-win-x64.zip">Windows 便携版</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.15/ArkMates-1.8.15-linux-amd64.deb">Ubuntu DEB</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.15/ArkMates-1.8.15-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.15/ArkMates-1.8.15-mac-arm64.dmg">macOS arm64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.15/ArkMates-1.8.15-mac-arm64.zip">arm64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.15/ArkMates-1.8.15-mac-x64.dmg">macOS x64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.15/ArkMates-1.8.15-mac-x64.zip">x64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.16/ArkMates-Setup-1.8.16.exe">Windows 安装版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.16/ArkMates-1.8.16-win-x64.zip">Windows 便携版</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.16/ArkMates-1.8.16-linux-amd64.deb">Ubuntu DEB</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.16/ArkMates-1.8.16-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.16/ArkMates-1.8.16-mac-arm64.dmg">macOS arm64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.16/ArkMates-1.8.16-mac-arm64.zip">arm64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.16/ArkMates-1.8.16-mac-x64.dmg">macOS x64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.16/ArkMates-1.8.16-mac-x64.zip">x64 ZIP</a> ·
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
   </p>
 </div>
 
-ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT 和 Claude Code 的运行状态。收到权限请求时，干员会说「博士，这里有个权限需要你审批。」点击气泡可尝试切回对应工具。Codex 和 Claude Code 的审批提醒需要先[安装本地 Hook](#03-ai-工具监测)。
+ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT、Claude Code、MiniMax Code、Kimi Code 和 MiMo Code 的运行状态。收到权限请求时，干员会说「博士，这里有个权限需要你审批。」点击气泡可尝试切回对应工具。Codex、Claude Code 和 MiMo Code 的审批提醒需要先[安装本地 Hook](#03-ai-工具监测)。播放视频或玩游戏时，可在[软件设置](#05-软件设置)开启全屏自动隐藏，释放桌宠渲染资源。
 
 <div align="center">
   <img src="./assets/screenshots/pet-hud.png" alt="桌面干员头顶的任务状态与倒计时" width="360" />
@@ -120,9 +120,12 @@ ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT 和 Clau
 
 - **DSH NEXT** 直接识别本机会话日志中的申请和决定。只有旧版活动日志时无法识别审批。
 - **Antigravity** 读取本机 App 会话中的工具等待状态。客户端需写入可识别的步骤状态，普通工具调用、排队和长时间未回复不会触发。
+- **MiniMax Code** 从近期 `v2/observability/logs/runtime-*.log` 识别权限申请和处理结果。客户端未启用运行日志或记录已滚动时可能无法提示。
+- **Kimi Code** 根据主会话中的权限请求与决定更新标记。普通提问、仅在子代理内出现的请求，以及客户端没有写入会话的请求不会提醒。
+- **MiMo Code** 的运行和完成检测无需 Hook。需要审批提醒时，在 MiMo 卡片选择「安装审批 Hook」，确认后重启客户端。支持文件 Hook 的客户端会加载配置目录下的 `hooks/arkmates-approval.js`，申请时创建以会话 ID 哈希命名的空文件，处理完或会话空闲时清除。可在同一张卡片移除脚本。
 - **Codex 和 Claude Code** 需要能运行 `node` 的 Node.js 环境。在相应工具卡点「安装审批 Hook」，确认后会在工具配置目录中写入 `arkmates-approvals/notifyApproval.cjs`，并向 `hooks.json`（Codex）或 `settings.json`（Claude Code）添加 `PermissionRequest` 处理程序。按需在原客户端重开会话。Codex 还需在「设置 → Hooks」或 CLI 的 `/hooks` 中审核并信任这条命令。可在同一张卡点「移除审批 Hook」。关闭监测会停止桌宠提醒，移除 Hook 才会停止客户端调用脚本。
 
-脚本仅创建以会话文件名哈希命名的空标记，监测器按修改时间和工具结果更新状态。客户端需要提供本机会话文件及其路径。没有触发 Hook 的审批不会提示，其他 Hook 立即作出决定时可能短暂提示。同一会话内的并行申请共用一个标记，收到后续工具结果或任务结束才会清除，耗时工具可能晚一些恢复显示。参见 [Codex Hooks](https://learn.chatgpt.com/docs/hooks) 和 [Claude Code Hooks](https://code.claude.com/docs/en/hooks#permissionrequest)。
+Codex 和 Claude Code 的脚本仅创建以会话文件名哈希命名的空标记，监测器按修改时间和工具结果更新状态。客户端需要提供本机会话文件及其路径。没有触发 Hook 的审批不会提示，其他 Hook 立即作出决定时可能短暂提示。同一会话内的并行申请共用一个标记，收到后续工具结果或任务结束才会清除，耗时工具可能晚一些恢复显示。参见 [Codex Hooks](https://learn.chatgpt.com/docs/hooks) 和 [Claude Code Hooks](https://code.claude.com/docs/en/hooks#permissionrequest)。
 
 **运行标记** 跟随正在处理的任务。只打开客户端不会持续显示标记。同一工具的多个会话共用一个标记，其中一个完成时，其他任务仍会保持运行状态。启动时会尝试恢复近期未结束的任务，不重播历史完成提醒。连续 30 分钟没有会话活动时会清除标记，不发完成提醒。
 
@@ -155,6 +158,11 @@ Claude Code 的免打扰需要识别到受支持的终端或编辑器，且标�
 | OpenAI Codex | `~/.codex/sessions` 或 `$CODEX_HOME/sessions` 下的 `rollout-*.jsonl` | 按文件追踪新增记录，用任务开始、执行进度、完成和中断事件判断状态。自定义路径需让 ArkMates 也能读取相同的环境变量 |
 | DSH NEXT | `~/.dsh/sessions` 下的 `session.v4.jsonl.zstd` 和 `~/.dsh/storages/session_projcache/sessions` | 直接识别任务起止和中断事件，用会话缓存补充缺失记录。没有这些记录的旧版依据 `~/.dsh/logs/desktop-next.log` 的活动和静默期估算，可能有误差 |
 | Claude Code | `~/.claude/projects/<项目>/*.jsonl` 或 `$CLAUDE_CONFIG_DIR/projects` | 识别用户输入、最终回复的 `end_turn` 和 `turn_duration`。中断或连续 30 分钟无日志写入时清除运行状态，不发送完成提醒 |
+| [MiniMax Code](https://github.com/MiniMax-AI/minimax-code) | `~/.minimax/v2/sqlite/runtime-state.sqlite`，支持 `MINIMAX_DATA_DIR`、`MINIMAX_PROFILE` | 读取主会话的轮次和完成结果，失败与中断不报完成。旧版仅在观察到任务开始后提醒 |
+| [Kimi Code](https://github.com/MoonshotAI/kimi-code) | `~/.kimi-code/sessions`、`~/.kimi/sessions`，支持 `KIMI_CODE_HOME`、`KIMI_SHARE_DIR` | 读取主会话 `agents/main/wire.jsonl` 或旧版 `wire.jsonl`，识别开始、完成、失败和中断 |
+| [MiMo Code](https://github.com/XiaomiMiMo/MiMo-Code) | `~/.local/share/mimocode/mimocode.db`、`~/.mimocode_home/data/mimocode.db` 及平台数据目录，支持 `MIMOCODE_HOME`、`MIMOCODE_DB` | 检查主会话最后一条消息的状态与结束原因。中间工具步骤不报完成 |
+
+三个新增工具的监测默认开启。需要客户端在本机写入兼容格式的记录，普通网页聊天、纯远端会话和仅在其他工具内选用同名模型不在监测范围内。使用自定义目录时，请让 ArkMates 读取相同的环境变量。终端或编辑器窗口需带可识别的工具标题，多个窗口匹配时不会自动选择。
 
 Windows 和 macOS 会监听 Codex 与 DSH 会话目录的变化，合并短时间内的连续写入后立即检查。文件通知不可用时仍会定时检查。客户端写入本机记录前，桌宠无法得知最新任务状态。
 
@@ -223,10 +231,11 @@ Windows 和 macOS 会监听 Codex 与 DSH 会话目录的变化，合并短时�
 
 ## 05 软件设置
 
-「启动设置」中的两个开关对整个软件生效，可分别开关。
+「启动与显示」中的开关对所有桌宠生效。
 
 - **开机自动启动** 开启后，当前用户登录系统时会启动 ArkMates。开机启动使用 Windows 登录项、macOS 应用登录项或 Linux 桌面自动启动文件。移动便携版或 AppImage 后，请在新位置重新开启。
 - **启动时自动打开设置中心** 关闭后，启动时只显示桌宠和托盘。需要调整设置时，右键干员或托盘图标即可打开设置中心。
+- **全屏时自动隐藏桌宠** 默认关闭。开启后，前台应用进入全屏时会卸载所有屏幕上的桌宠渲染窗口，暂停巡逻和鼠标检测。退出全屏或切回普通窗口后约 1 到 2 秒开始重新加载。位置、手动隐藏状态和已部署队列保留。全屏期间后台监测与计时继续，桌宠气泡和声音不会补播。关闭开关立即恢复。Windows 会区分普通最大化和全屏，macOS 依据系统全屏或演示状态，Linux X11 需要 `xprop`，Wayland 暂不支持。
 
 ![Windows 安装版的启动设置与软件更新](./assets/screenshots/settings-software.png)
 
@@ -337,6 +346,7 @@ ArkMates/
 │   │   ├── updateState.js          # 更新偏好和单版本延后记录
 │   │   ├── updateHost.js           # 更新窗口、托盘、休眠与安装前提醒
 │   │   ├── updateQuiet.js          # 按需检测前台全屏状态
+│   │   ├── fullscreenPets.js       # 根据全屏状态卸载和恢复桌宠，过滤短暂焦点切换
 │   │   ├── updatePreload.js        # 仅向更新弹窗开放更新操作
 │   │   ├── loginStartup.js         # 用户登录时自动启动与系统状态查询
 │   │   ├── petManager.js           # 多桌宠窗口、鼠标、巡逻、队列和事件分发
@@ -366,8 +376,13 @@ ArkMates/
 │   │   ├── companionContext.js     # 桌面情境开关与事件过期
 │   │   ├── conversationService.js  # 流式请求、停止、重生成与会话隔离
 │   │   ├── memoryStore.js          # 多会话、分层记忆与旧版迁移
-│   │   ├── monitors/               # Antigravity、Codex、DSH、Claude Code 监听器及状态管理
-│   │   │   ├── approvalHooks.js    # 安装、移除 Codex 与 Claude Code 审批 Hook
+│   │   ├── monitors/               # 七款工具的监听器及状态管理
+│   │   │   ├── approvalHooks.js    # 安装、移除 Codex、Claude Code 与 MiMo 审批 Hook
+│   │   │   ├── databaseMonitor.js  # 只读 SQLite 会话状态与短任务去重
+│   │   │   ├── minimaxMonitor.js   # MiniMax Code 轮次及运行日志
+│   │   │   ├── kimiMonitor.js      # Kimi Code 主会话新旧版 Wire 记录
+│   │   │   ├── mimoMonitor.js      # MiMo Code 主会话消息状态
+│   │   │   ├── mimoApproval.mjs    # MiMo Code 可选本地审批标记脚本
 │   │   │   ├── notifyApproval.cjs  # 客户端调用的本地审批标记脚本
 │   │   │   ├── dshTurns.js         # 从 DSH 分帧压缩日志中提取任务起止与审批事件
 │   │   │   └── sessionMonitor.js   # 文件监听、会话状态汇总、增量读取和中断清理
@@ -412,6 +427,8 @@ ArkMates/
 | [assetRoot.test.js](./tests/assetRoot.test.js) | 默认位置、已有素材库、取消确认、不可写时重选、新目录下载与复用 |
 | [assets.test.js](./tests/assets.test.js) | 慢速贴图进度、无响应与断流换源、传输中取消、压缩响应、长度校验、截断 PNG 补下、自定义镜像、空索引保护、特殊字符与无后缀骨骼、目录越界、写入失败清理、批量失败统计与错误原因 |
 | [monitors.test.js](./tests/monitors.test.js) | 配置持久化、默认值合并及 Antigravity、Codex 和 DSH 状态识别 |
+| [codeMonitors.test.js](./tests/codeMonitors.test.js) | MiniMax 新旧数据库、Kimi 两代会话、MiMo 工具步骤与审批 Hook、七款工具并发和独立通知音 |
+| [fullscreenPets.test.js](./tests/fullscreenPets.test.js) 与 [petSurface.test.js](./tests/petSurface.test.js) | 全屏开关、焦点抖动、过期结果、全屏启动、单屏与多屏卸载重建和手动隐藏状态 |
 | [approval.test.js](./tests/approval.test.js) | DSH 请求与决定、Antigravity 步骤与数据库、Codex 和 Claude Code Hook 安装与运行、并行会话、状态标记及朗读 |
 | [sessionMonitor.test.js](./tests/sessionMonitor.test.js) | 长任务恢复、文件时间不更新、多会话并行、启动顺序、分段写入、DSH 压缩日志分次写入、延迟缓存去重、中断和短任务 |
 | [claudeCodeMonitor.test.js](./tests/claudeCodeMonitor.test.js) | 无安装环境、自定义目录、历史去重、工具调用、思考、子代理、异常中断、并发项目、四工具共存和独立通知音 |

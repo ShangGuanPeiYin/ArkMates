@@ -9,6 +9,7 @@ class Window extends EventEmitter {
   constructor({ x, y, width, height }) {
     super();
     this.bounds = { x, y, width, height };
+    this.visible = false;
     this.sent = [];
     this.webContents = Object.assign(new EventEmitter(), {
       send: (...args) => this.sent.push(args),
@@ -53,7 +54,7 @@ class Window extends EventEmitter {
   }
 }
 
-function setup(t, displays = 1) {
+function setup(t, displays = 1, suspended = false) {
   const primary = {
     bounds: { x: 0, y: 0, width: 1400, height: 1040 },
     workArea: { x: 0, y: 0, width: 1400, height: 1000 },
@@ -91,9 +92,10 @@ function setup(t, displays = 1) {
     context: { record() {} },
   });
   t.after(() => manager.destroyAll());
+  if (suspended) manager.setSuspended(true);
   manager.initFromConfig();
   const [a, b] = manager.instances.values();
-  for (const w of new Set([a.petWindow, b.petWindow])) w.ready();
+  for (const w of new Set([a.petWindow, b.petWindow])) w?.ready();
   return {
     manager,
     a,
@@ -337,4 +339,63 @@ test('a surface samples native geometry once per batch and rereads it for immedi
 test('already connected screens always use independent native windows', t => {
   const { a, b } = setup(t, 2);
   assert.notEqual(a.petWindow, b.petWindow);
+});
+
+for (const displays of [1, 2]) {
+  test(`fullscreen unloads renderers and resumes visible pets on ${displays} display(s)`, t => {
+    const { manager, a, b, win } = setup(t, displays);
+    const second = b.petWindow;
+    manager.togglePetVisible('b');
+    a.move(75, 10);
+    a.pause('alert', true);
+    a.walkController.setPauseReason('chat', true);
+    const pos = a.coordinates();
+    manager.setSuspended(true);
+    manager.setSuspended(true);
+    assert.ok(win.dead && second.dead);
+    assert.equal(a.petWindow, null);
+    assert.equal(a.walkController.timer, null);
+    assert.equal(manager.getByWebContents(win.webContents, a.id), undefined);
+    assert.deepEqual(manager.store.data.pets.map(p => p.visible), [true, false]);
+    assert.equal(manager.pet(a.id).windowX, pos.x);
+    manager.monitorStatus({ state: 'approval', activeTools: ['Kimi Code'], approvalTools: ['kimi'] });
+    manager.updatePet('a', { operatorId: 'new' });
+    manager.setSuspended(false);
+    const restored = a.petWindow;
+    manager.setSuspended(false);
+    assert.equal(a.petWindow, restored);
+    assert.notEqual(restored, win);
+    assert.equal(restored === b.petWindow, displays === 1);
+    for (const w of new Set([restored, b.petWindow])) w.ready();
+    win.webContents.emit('render-process-gone');
+    assert.equal(manager.getByWebContents(win.webContents), undefined);
+    assert.equal(manager.getByWebContents(restored.webContents, a.id), a);
+    assert.deepEqual(a.coordinates(), pos);
+    assert.ok(a.walkController.timer);
+    assert.deepEqual([...a.walkController.pauseReasons], ['chat']);
+    assert.equal(b.walkController.timer, null);
+    assert.equal(b.layer.visible, false);
+    assert.ok(restored.isVisible());
+    const status = restored.sent.find(e => e[1] === a.id && e[2] === 'monitor:status')[3];
+    assert.equal(status.state, 'idle');
+    assert.deepEqual(status.approvalTools, ['kimi']);
+    assert.equal(restored.listenerCount('query-session-end'), 1);
+  });
+}
+
+test('starting fullscreen defers even the first window and respects changes while unloaded', t => {
+  const { manager, a, b, connect } = setup(t, 1, true);
+  assert.ok(!a.petWindow && !b.petWindow && !a.walkController.timer);
+  manager.togglePetVisible(a.id);
+  manager.removePet(b.id);
+  connect();
+  manager.addPet();
+  const added = manager.active;
+  assert.ok(!added.petWindow && !added.walkController.timer);
+  manager.setSuspended(false);
+  a.petWindow.ready();
+  added.petWindow.ready();
+  assert.equal(a.petWindow.isVisible(), false);
+  assert.equal(added.petWindow.isVisible(), true);
+  assert.equal(manager.instances.size, 2);
 });

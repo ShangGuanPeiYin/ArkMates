@@ -98,3 +98,20 @@ test('missing utilities and permission failures degrade safely', async () => {
     }
   }
 });
+
+test('new coding tools recognize named terminals and dedicated clients, never browser tabs', async () => {
+  for (const [tool, label] of [['minimax', 'MiniMax Code'], ['kimi', 'Kimi Code'], ['mimo', 'MiMo Code']]) {
+    for (const [processName, title, expected] of [
+      ['WindowsTerminal', label, true], [label, 'project', true],
+      ['chrome', label, false], ['Code', 'project', false],
+    ]) {
+      const api = desktop('win32', () => JSON.stringify({ processName, title }));
+      assert.equal(await api.isToolFocused(tool), expected);
+    }
+    const api = desktop('win32', (_, args) => {
+      assert.match(args.at(-1), /candidates\.Count -ne 1/);
+      return 'OK';
+    });
+    assert.equal(await api.focusToolWindow(tool), true);
+  }
+});

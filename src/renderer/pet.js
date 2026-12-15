@@ -10,7 +10,10 @@ function advanceHiddenPose(spine, now = Date.now()) {
 }
 
 const APPROVAL_LINE = '博士，这里有个权限需要你审批。';
-const TOOL_LABELS = { antigravity: 'Antigravity', codex: 'Codex', dsh: 'DSH 客户端', claude: 'Claude Code' };
+const TOOL_LABELS = {
+  antigravity: 'Antigravity', codex: 'Codex', dsh: 'DSH 客户端', claude: 'Claude Code',
+  minimax: 'MiniMax Code', kimi: 'Kimi Code', mimo: 'MiMo Code',
+};
 
 function statusPills(active, approvals) {
   const labels = new Set([...approvals.map(id => TOOL_LABELS[id]).filter(Boolean), ...active]);

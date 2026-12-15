@@ -16,6 +16,7 @@ const {
 } = require('./assetCatalog');
 const { downloadCatalogIndex, downloadOperatorAssets, downloadOperatorBatch } = require('./assetDownloader');
 const { PetManager, MAX_PETS } = require('./petManager');
+const { createFullscreenWatch } = require('./fullscreenPets');
 const { registerSurfaceIpc } = require('./surfaceIpc');
 const { computeGroundOffsetFromWindowY } = require('./walkController');
 const { MonitorManager } = require('./monitors/monitorManager');
@@ -48,6 +49,7 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 let manager;
+let fullscreenWatch;
 let settingsWindow = null;
 let noteWindows;
 let tray = null;
@@ -302,6 +304,7 @@ function applyConfigPatch(patch, id) {
 }
 
 function publishConfig(prev, next, patch) {
+  if (prev.hideOnFullscreen !== next.hideOnFullscreen) fullscreenWatch?.enable(next.hideOnFullscreen);
   const switched = prev.activePetId !== next.activePetId;
   if (switched) {
     context.reset('interaction');
@@ -795,7 +798,7 @@ function registerIpc() {
   ipcMain.handle('tool:focus', (_e, toolId) => focusToolWindow(toolId));
 
   ipcMain.handle('monitor:approval-hook', async (e, tool, enable) => {
-    if (e.sender !== settingsWindow?.webContents || !['codex', 'claude'].includes(tool)) return;
+    if (e.sender !== settingsWindow?.webContents || !['codex', 'claude', 'mimo'].includes(tool)) return;
     const { label, hookHome } = monitorManager.monitors[tool];
     try {
       const current = approvalHook(tool, hookHome);
@@ -805,7 +808,7 @@ function registerIpc() {
         type: 'question', buttons: [action, '取消'], defaultId: 1, cancelId: 1,
         message: `${action} ${label} 的审批提醒 Hook？`,
         detail: `将更新 ${current.file}\n\n` + (enable
-          ? '请求权限时将运行本地 Node.js 脚本，只记录匿名会话标记和时间。脚本不会批准或拒绝操作。'
+          ? '请求权限时将运行本地脚本，只记录匿名会话标记和时间。脚本不会批准或拒绝操作。'
           : '仅移除 ArkMates 的提醒配置，保留其他 Hook。重启对应工具后生效。'),
       });
       if (response !== 0) return current;
@@ -814,13 +817,8 @@ function registerIpc() {
   });
 
   ipcMain.handle('monitor:test-alert', (_e, toolId = 'codex', approval = false) => {
-    const labels = {
-      antigravity: 'Antigravity',
-      codex: 'Codex',
-      dsh: 'DSH 客户端',
-      claude: 'Claude Code',
-    };
-    const label = labels[toolId] || 'Codex';
+    if (!Object.hasOwn(monitorManager.monitors, toolId)) return false;
+    const label = monitorManager.monitors[toolId].label;
     manager.monitorStatus({
       tool: toolId,
       label,
@@ -917,7 +915,7 @@ if (!isSmokeTest) {
   }
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   if (!isSmokeTest) require('./reporter').installReporter({ app, ipcMain, dialog });
   const userDataDir = app.getPath('userData');
   voices = new VoiceCatalog(path.join(userDataDir, 'voice-index.json'));
@@ -980,6 +978,10 @@ app.whenReady().then(() => {
     settings: () => settingsWindow, changed: publishConfig });
   registerAssetProtocol();
   registerIpc();
+  if (!isSmokeTest) {
+    fullscreenWatch = createFullscreenWatch(hidden => manager.setSuspended(hidden));
+    if (cfg.hideOnFullscreen) await fullscreenWatch.enable(true);
+  }
   manager.initFromConfig();
   powerMonitor.on('resume', () => {
     for (const instance of manager.instances.values()) instance.send('audio:wake');
@@ -1007,7 +1009,7 @@ app.whenReady().then(() => {
   monitorManager.startAll();
 
   const needsAssetSetup = !catalog.hasIndex || catalog.getCatalogMeta().downloadedCount === 0;
-  if (!isSmokeTest && (cfg.openSettingsOnStart !== false || needsAssetSetup)) {
+  if (!isSmokeTest && ((!manager.suspended && cfg.openSettingsOnStart !== false) || needsAssetSetup)) {
     openSettingsWindow();
   }
 
@@ -1061,6 +1063,7 @@ app.on('before-quit', event => {
     return;
   }
   updates?.stop();
+  fullscreenWatch?.stop();
   conversations?.cancelRequest(null, false);
   chatWindow?.quit();
   manager?.active?.walkGuide.stop();
@@ -1077,5 +1080,5 @@ app.on('will-quit', () => {
 
 // Stay resident while the tray or macOS Dock can reopen the app.
 app.on('window-all-closed', () => {
-  if (!tray && process.platform !== 'darwin') app.quit();
+  if (!tray && !manager?.suspended && process.platform !== 'darwin') app.quit();
 });

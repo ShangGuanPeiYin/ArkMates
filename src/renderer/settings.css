@@ -1547,6 +1547,10 @@ select.field-input option {
   border: 1px solid rgba(217, 119, 6, 0.35);
 }
 
+.tool-badge.minimax { background: #fce7f3; color: #9d174d; border: 1px solid #f9a8d4; }
+.tool-badge.kimi { background: #e0e7ff; color: #3730a3; border: 1px solid #a5b4fc; }
+.tool-badge.mimo { background: #ffedd5; color: #9a3412; border: 1px solid #fdba74; }
+
 .m-title {
   font-size: 13.5px;
   font-weight: 700;

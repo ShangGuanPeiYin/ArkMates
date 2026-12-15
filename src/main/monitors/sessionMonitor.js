@@ -117,6 +117,10 @@ async function entries(dir) {
 }
 
 class JsonlMonitor extends SessionMonitor {
+  recordTime(row) {
+    return Date.parse(row?.timestamp || row?.created_at);
+  }
+
   async readChanges(file, files) {
     const stat = await fs.lstat(file);
     if (this.files !== files || !stat.isFile()) return;
@@ -165,7 +169,7 @@ class JsonlMonitor extends SessionMonitor {
         if (!line) continue;
         let row;
         try { row = JSON.parse(line); } catch { continue; }
-        const time = Date.parse(row?.timestamp || row?.created_at);
+        const time = this.recordTime(row);
         // A newly discovered fork may contain entire completed rounds copied from another file.
         if (cursor.offset < cursor.historyEnd && time < this.since - 1000) continue;
         const event = this.signal(row, cursor);
