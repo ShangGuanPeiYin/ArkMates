@@ -22,6 +22,7 @@ const { MonitorManager } = require('./monitors/monitorManager');
 const { approvalHook } = require('./monitors/approvalHooks');
 const { isToolFocused, focusToolWindow } = require('./windowHelper');
 const { createChatWindow } = require('./chatWindow');
+const { createCompanionNoteWindows } = require('./companionNoteWindow');
 const { ConversationService } = require('./conversationService');
 const { CompanionContext } = require('./companionContext');
 const { LoreStore, resolveOperatorBaseId } = require('./loreStore');
@@ -48,6 +49,7 @@ protocol.registerSchemesAsPrivileged([
 
 let manager;
 let settingsWindow = null;
+let noteWindows;
 let tray = null;
 let restarting = false;
 let updates;
@@ -264,8 +266,9 @@ function buildContextMenu(id) {
     { type: 'separator' },
     {
       label: '重启软件',
-      click: () => {
+      click: function restart() {
         if (restarting) return;
+        if (noteWindows?.guardQuit(restart)) return;
         if (updates.installOnQuit()) return void updates.install();
         restarting = true;
         app.relaunch();
@@ -520,6 +523,15 @@ function setupWaterReminder() {
 
 function registerIpc() {
   const sender = (event, id) => manager.getByWebContents(event.sender, id);
+  noteWindows = createCompanionNoteWindows({
+    BrowserWindow, dialog, manager, icon: createAppIcon, operatorName: id => catalog.getEntry(id)?.name,
+  });
+  ipcMain.handle('note:open', (event, id) => {
+    if (event.sender !== settingsWindow?.webContents || id !== manager.active.id) {
+      throw new Error('请从当前桌宠的设置页打开编辑窗口');
+    }
+    return noteWindows.open(id);
+  });
   registerSurfaceIpc(ipcMain, manager, {
     chat: chatWith,
     menu: pet => buildContextMenu(pet.id).popup({ window: pet.petWindow }),
@@ -1044,7 +1056,7 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', event => {
-  if (updates?.guardQuit()) {
+  if (noteWindows?.guardQuit(() => app.quit()) || updates?.guardQuit()) {
     event.preventDefault();
     return;
   }

@@ -16,7 +16,7 @@ const FALL_TICK_MS = 16;
 const MAX_GROUND_OFFSET_PX = 1200;
 const FOOT_PADDING_PX = 24;
 const EDGE_MARGIN_PX = 56;
-const MIN_RANGE_SPAN_RATIO = 0.12;
+const MIN_RANGE_SPAN_RATIO = 0.05;
 
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));

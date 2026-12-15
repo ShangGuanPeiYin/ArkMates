@@ -3,16 +3,16 @@
   <h1>ArkMates</h1>
   <p><strong>AI 等待审批或完成任务时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.8.14 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.8.15 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.14/ArkMates-Setup-1.8.14.exe">Windows 安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.14/ArkMates-1.8.14-win-x64.zip">Windows 便携版</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.14/ArkMates-1.8.14-linux-amd64.deb">Ubuntu DEB</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.14/ArkMates-1.8.14-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.14/ArkMates-1.8.14-mac-arm64.dmg">macOS arm64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.14/ArkMates-1.8.14-mac-arm64.zip">arm64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.14/ArkMates-1.8.14-mac-x64.dmg">macOS x64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.14/ArkMates-1.8.14-mac-x64.zip">x64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.15/ArkMates-Setup-1.8.15.exe">Windows 安装版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.15/ArkMates-1.8.15-win-x64.zip">Windows 便携版</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.15/ArkMates-1.8.15-linux-amd64.deb">Ubuntu DEB</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.15/ArkMates-1.8.15-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.15/ArkMates-1.8.15-mac-arm64.dmg">macOS arm64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.15/ArkMates-1.8.15-mac-arm64.zip">arm64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.15/ArkMates-1.8.15-mac-x64.dmg">macOS x64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.15/ArkMates-1.8.15-mac-x64.zip">x64 ZIP</a> ·
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
   </p>
 </div>
@@ -97,7 +97,7 @@ ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT 和 Clau
 
 ![巡逻轨道、行走与位置策略、桌面显示参数](./assets/screenshots/settings-behavior.png)
 
-- **划定范围。** 拖动轨道两端调整边界，拖动青色轨道平移整个区间。选中手柄后用方向键微调 1%，按住 `Shift` 每次调整 5%。步速可调至自然步速的 0.4～2.5 倍。
+- **划定范围。** 拖动轨道两端调整边界，最窄可设为可用轨道的 **5%**（例如 95%～100%）。拖动青色轨道可平移整个区间。选中手柄后用方向键微调 1%，按住 `Shift` 每次调整 5%。已有区间保持不变。步速可调至自然步速的 0.4～2.5 倍。
 - **在桌面调整。** 点击「在桌面调整范围」，直接拖动左右标桩或高度手柄。编辑时干员暂停行走，点击「完成」或按 `Esc` 退出。
 - **控制松手后的动作。** 「始终贴合规定水平线」控制高度，「启用水平线自主行走」控制是否走回巡逻区。关闭前者可保留拖放高度，关闭后者可让干员停在区间外。
 
@@ -188,6 +188,12 @@ Windows 和 macOS 会监听 Codex 与 DSH 会话目录的变化，合并短时�
 
 展开「干员人设与档案」可设置回复风格、篇幅、称呼和补充设定。选择「明日方舟干员口吻」后，可启用世界观与官方档案。选择「简洁专业助手」时不加载角色档案和世界观。
 
+**对话设定补充（可选）** 按桌宠分别保存。设置页只显示状态、字数和「添加设定」或「编辑设定」按钮。点击后打开独立窗口，可最大化、分段编辑和查看实时字数。切换队列中的桌宠后，窗口仍编辑打开时的那只桌宠。
+
+点击「保存」更新设定并关闭窗口。「清空」仅清空草稿，保存后才生效。取消或关闭时有未保存的修改，会提示保存、不保存或继续编辑。原有设定会保留，桌宠端取消了 500 字上限。每轮对话都会发送这段设定，实际可用长度受模型上下文容量限制。
+
+![独立编辑窗口中的当前桌宠、长文设定、字数和保存按钮](./assets/screenshots/companion-note.png)
+
 点击聊天窗里的干员名或面板中的「查看档案」可阅读干员故事、台词，编辑专属补充。首次聊天时会按需同步已启用的档案。同步失败可以手动重试，换装和更新档案都会保留专属补充。
 
 <details>
@@ -250,7 +256,8 @@ Windows 和 macOS 会监听 Codex 与 DSH 会话目录的变化，合并短时�
 | 双击托盘图标 | 打开 PRTS 设置终端 |
 | `Enter` / `Shift + Enter` | 发送消息 / 换行 |
 | 图钉 / 回到干员旁 | 切换窗口置顶 / 重新停靠 |
-| `Esc` | 收起聊天窗或退出桌面巡逻范围编辑 |
+| `Ctrl + S`（macOS 也可用 `⌘ + S`） | 保存对话设定补充并关闭编辑窗口 |
+| `Esc` | 收起聊天窗、关闭对话设定编辑窗或退出桌面巡逻范围编辑 |
 
 ## 数据与隐私
 
@@ -342,6 +349,7 @@ ArkMates/
 │   │   ├── walkController.js       # 水平线巡逻、重力落地、阻尼上浮与越界自主归位
 │   │   ├── walkGuide.js            # 桌面巡逻标尺、交互滑轨同步与拖拽保存
 │   │   ├── chatWindow.js           # 独立对话窗、停靠避让、尺寸与置顶
+│   │   ├── companionNoteWindow.js / companionNotePreload.js  # 按桌宠打开设定窗口、保存与关闭确认
 │   │   ├── chatShortcut.js         # 对话总开关与热键联动、注册和注销
 │   │   ├── assetRoot.js            # 下载路径确认、旧库识别与新目录初始化
 │   │   ├── assetCatalog.js         # 本地与云端索引、骨骼格式识别、贴图路径与 PMA 标记处理
@@ -368,6 +376,7 @@ ArkMates/
 │   └── renderer/
 │       ├── pet.*                   # Spine 画布、同层移动、状态胶囊与提醒
 │       ├── chat.*                  # 对话消息、标题栏工具和多行输入
+│       ├── companionNote.* / noteLength.js  # 对话设定编辑器与字数统计
 │       ├── audioPlayer.js          # 解码缓存、输出预热、顺序播放、超时恢复与取消
 │       ├── click-fallback.wav      # 本地合成的备用点击音，含预热段
 │       ├── petHost.js              # 桌宠挂载、独立事件分发和统一命中采样
@@ -407,7 +416,8 @@ ArkMates/
 | [sessionMonitor.test.js](./tests/sessionMonitor.test.js) | 长任务恢复、文件时间不更新、多会话并行、启动顺序、分段写入、DSH 压缩日志分次写入、延迟缓存去重、中断和短任务 |
 | [claudeCodeMonitor.test.js](./tests/claudeCodeMonitor.test.js) | 无安装环境、自定义目录、历史去重、工具调用、思考、子代理、异常中断、并发项目、四工具共存和独立通知音 |
 | [walk.test.js](./tests/walk.test.js) | 步幅与动画同步、亚像素位置、巡逻边界、拖拽落地、阻尼回升、越界归位与中断 |
-| [walkGuide.test.js](./tests/walkGuide.test.js) | [巡逻标尺](./src/main/walkGuide.js) 的跨屏坐标、四种拖拽、键盘微调、穿透与退出清理 |
+| [walkGuide.test.js](./tests/walkGuide.test.js) | [巡逻标尺](./src/main/walkGuide.js) 的跨屏坐标、5% 最小区间、四种拖拽、键盘微调、穿透与退出清理 |
+| [companionNote.test.js](./tests/companionNote.test.js) | 对话设定窗口复用、长文保存与传入模型、跨桌宠隔离、清空、取消和保存失败保留草稿 |
 | [renderQuality.test.js](./tests/renderQuality.test.js) | [高清渲染](./src/renderer/renderQuality.js) 的分辨率边界、物理像素吸附、图集过滤及跨屏监听清理 |
 | [operatorGroups.test.js](./tests/operatorGroups.test.js) | 干员聚合、异格与敌方区分、同名服装消歧、检索及[服装切换](./src/renderer/skinSelection.js)与下载失败保护 |
 | [lore.test.js](./tests/lore.test.js) | 干员映射、完整档案、分类台词、旧版静默升级、超时与离线恢复 |

@@ -89,7 +89,8 @@
   const aiModel = document.getElementById('ai-model');
   const aiPersona = document.getElementById('ai-persona');
   const aiNickname = document.getElementById('ai-nickname');
-  const aiCompanionNote = document.getElementById('ai-companion-note');
+  const noteOpen = document.getElementById('companion-note-open');
+  const noteStatus = document.getElementById('companion-note-status');
   const aiMemoryScope = document.getElementById('ai-memory-scope');
   const loreEnabled = document.getElementById('ai-lore-enabled');
   const aiAutoMemory = document.getElementById('ai-auto-memory');
@@ -1487,7 +1488,9 @@
     }
     aiPersona.value = ai.persona || 'arknights';
     if (document.activeElement !== aiNickname) aiNickname.value = ai.userNickname || '博士';
-    if (document.activeElement !== aiCompanionNote) aiCompanionNote.value = ai.companionNote || '';
+    const length = noteLength(ai.companionNote || '');
+    noteOpen.textContent = length ? '编辑设定' : '添加设定';
+    noteStatus.textContent = length ? '已设置 · ' + length.toLocaleString('zh-CN') + ' 字' : '未设置';
     aiMemoryScope.value = ai.memoryScope || 'hybrid';
     loreEnabled.checked = ai.loreEnabled !== false;
     aiAutoMemory.checked = ai.autoMemory !== false;
@@ -1533,7 +1536,13 @@
   savePreference(aiShortcutEnabled, 'shortcutEnabled', () => aiShortcutEnabled.checked);
   savePreference(aiPersona, 'persona', () => aiPersona.value);
   savePreference(aiNickname, 'userNickname', () => aiNickname.value.trim() || '博士');
-  savePreference(aiCompanionNote, 'companionNote', () => aiCompanionNote.value.trim());
+  noteOpen.addEventListener('click', async () => {
+    try {
+      await window.arkPet.openCompanionNote(currentCfg.activePetId);
+    } catch {
+      flashSaved('无法打开对话设定，请确认当前桌宠后重试');
+    }
+  });
   savePreference(aiMemoryScope, 'memoryScope', () => aiMemoryScope.value);
   savePreference(aiAutoMemory, 'autoMemory', () => aiAutoMemory.checked);
 

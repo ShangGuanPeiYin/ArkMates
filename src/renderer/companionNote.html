@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'" />
+  <title>对话设定补充</title>
+  <link rel="stylesheet" href="./settings.css" />
+  <link rel="stylesheet" href="./companionNote.css" />
+</head>
+<body>
+  <header>
+    <h1 class="panel-title">对话设定补充</h1>
+    <span class="scope" id="note-pet"></span>
+    <button class="btn-ghost" type="button" id="note-clear" disabled>清空</button>
+  </header>
+  <textarea id="note-text" aria-label="对话设定补充" aria-describedby="note-hint" disabled
+    autocomplete="off" spellcheck="false" placeholder="写下你喜欢的聊天语气、互动习惯，或希望干员记住的事。&#10;&#10;例如，工作累了先陪我聊两句，讨论方案时直接说结论。"></textarea>
+  <footer>
+    <div class="note-info">
+      <output id="note-count" for="note-text">0 字</output>
+      <span id="note-changed" role="status" hidden>未保存</span>
+      <p id="note-hint">每轮对话都会发送这段设定，长文本会占用更多模型上下文。</p>
+      <p id="note-error" role="alert" hidden></p>
+    </div>
+    <button type="button" class="btn-ghost" id="note-cancel">取消</button>
+    <button type="button" class="btn-primary" id="note-save" aria-keyshortcuts="Control+s Meta+s" disabled>保存 <kbd>Ctrl+S</kbd></button>
+  </footer>
+  <script src="./noteLength.js"></script>
+  <script src="./companionNote.js"></script>
+</body>
+</html>

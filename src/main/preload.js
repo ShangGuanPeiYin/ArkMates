@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('arkPet', {
   updatePet: (id, patch) => ipcRenderer.invoke('pets:update', id, patch),
   togglePetVisible: id => ipcRenderer.invoke('pets:toggle-visible', id),
   getConfig: () => ipcRenderer.invoke('config:get'),
+  openCompanionNote: id => ipcRenderer.invoke('note:open', id),
   getUpdateState: () => ipcRenderer.invoke('updates:get'),
   updateAction: (name, value) => ipcRenderer.invoke('updates:action', name, value),
   onUpdateState: cb => subscribe('updates:state', cb),

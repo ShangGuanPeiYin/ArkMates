@@ -888,6 +888,7 @@ kbd {
 }
 
 .walk-track-fill {
+  container-type: inline-size;
   position: absolute;
   inset-block: 0;
   left: 0;
@@ -958,6 +959,16 @@ kbd {
   border-inline: 1px solid white;
 }
 .walk-handle:is(:hover, :focus-visible, :active)::before { background: var(--rhodes-cyan-hover); }
+/* Keep the rail draggable even when the selected interval is only 5% wide. */
+@container (width < 52px) {
+  .walk-pan { inset-inline: 0; }
+  .walk-pan::before { inset-inline: 0; }
+  .walk-handle { width: 20px; }
+  .walk-handle[data-part="left"] { transform: translate(-100%, -50%); }
+  .walk-handle[data-part="right"] { transform: translate(0, -50%); }
+  .walk-handle::before { inset-inline: 1px; }
+  .walk-handle::after { inset-inline: 8px; }
+}
 .walk-track-hint { margin: -4px 0 12px; color: var(--prts-ink-2); font-size: 12px; }
 
 .walk-taskbar-bar {
@@ -1759,6 +1770,17 @@ select.field-input option {
   font-weight: 600;
   color: var(--prts-ink);
 }
+
+.companion-note-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 36px;
+  color: var(--prts-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.companion-note-row .btn-ghost { flex: none; color: #006998; border-color: var(--rhodes-cyan-line); }
 
 .connection-row,
 .dialog-head,

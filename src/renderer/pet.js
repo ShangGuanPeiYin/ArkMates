@@ -502,6 +502,7 @@ function createPetActor(root, petId, api, acquireModel) {
       guide.style.setProperty('--foot', g.baselineBottomPx + 'px');
       guide.style.setProperty('--start', g.leftX + 'px');
       guide.style.setProperty('--span', g.spanPx + 'px');
+      guide.classList.toggle('narrow', g.spanPx < 88);
       guideLeft.textContent = '◀ ' + g.minPct + '%';
       guideRight.textContent = g.maxPct + '% ▶';
       readout.textContent = g.minPct + '% — ' + g.maxPct + '% · ' +

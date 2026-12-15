@@ -21,7 +21,7 @@ test('guide centers and feet coincide with the rounded track on primary and nega
       assert.equal(g.groundWinY, track.groundWinY);
       assert.equal(g.maxGroundOffsetPx, Math.min(1200, a.height - 207));
       assert.equal(g.spanPx, g.rightX - g.leftX);
-      assert.ok(g.maxPct - g.minPct >= 12);
+      assert.ok(g.maxPct - g.minPct >= 5);
     }
   }
   assert.deepEqual(computeTrackGuideGeometry(area, range), {
@@ -33,11 +33,25 @@ test('guide centers and feet coincide with the rounded track on primary and nega
 test('boundary handles clamp to the opposite endpoint minus the minimum span', () => {
   const initial = { minXRatio: 0.3, maxXRatio: 0.7 };
   for (const [type, dx, min, max] of [
-    ['left', -9999, 0, 0.7], ['left', 9999, 0.58, 0.7],
-    ['right', -9999, 0.3, 0.42], ['right', 9999, 0.3, 1],
+    ['left', -9999, 0, 0.7], ['left', 9999, 0.65, 0.7],
+    ['right', -9999, 0.3, 0.35], ['right', 9999, 0.3, 1],
   ]) {
     const walk = applyTrackGuideDrag(initial, area, { type, dx });
     assert.deepEqual([walk.minXRatio, walk.maxXRatio], [min, max]);
+  }
+});
+
+test('the minimum interval slides to either edge and preserves all existing ranges', () => {
+  for (const width of [5, 12, 45, 100]) {
+    for (let min = 0; min <= 100 - width; min++) {
+      const walk = { minXRatio: min / 100, maxXRatio: (min + width) / 100 };
+      const g = computeTrackGuideGeometry(area, walk);
+      assert.deepEqual([g.minPct, g.maxPct], [min, min + width]);
+      for (const ratio of [0, 1]) {
+        const next = applyTrackGuideDrag(walk, area, { type: 'pan', ratio });
+        assert.deepEqual([next.minXRatio, next.maxXRatio], ratio ? [(100 - width) / 100, 1] : [0, width / 100]);
+      }
+    }
   }
 });
 
@@ -172,6 +186,6 @@ test('keyboard steps accumulate from the latest guide state and preserve the act
   guide.update({ type: 'pan', stepPct: -1 }, true, false);
   assert.deepEqual(writes.at(-1), { minXRatio: 0.05, maxXRatio: 0.94 });
   guide.update({ type: 'right', ratio: 0 }, true, false);
-  assert.equal(states.at(-1).geometry.maxPct, 17);
+  assert.equal(states.at(-1).geometry.maxPct, 10);
   assert.equal(states.at(-1).mode, 'edit');
 });

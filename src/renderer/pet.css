@@ -390,11 +390,14 @@ body {
   cursor: ew-resize;
 }
 [data-part="track-guide"] [data-drag="right"] { left: calc(var(--start) + var(--span)); }
+/* Move the hit areas and labels outward, keeping the posts on the actual endpoints. */
+[data-part="track-guide"].narrow [data-drag="left"] { margin-left: -20px; --post-offset: 20px; }
+[data-part="track-guide"].narrow [data-drag="right"] { margin-left: 20px; --post-offset: -20px; }
 [data-part="track-guide"] :is([data-drag="left"], [data-drag="right"])::before {
   content: "";
   position: absolute;
   bottom: 4px;
-  left: calc(50% - 1px);
+  left: calc(50% - 1px + var(--post-offset, 0px));
   height: 38px;
   width: 2px;
   background: var(--rhodes-cyan);
@@ -404,7 +407,7 @@ body {
   content: "";
   position: absolute;
   bottom: 2px;
-  left: calc(50% - 5px);
+  left: calc(50% - 5px + var(--post-offset, 0px));
   width: 10px;
   height: 10px;
   border: 2px solid white;
