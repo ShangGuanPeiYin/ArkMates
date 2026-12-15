@@ -8,7 +8,8 @@ preview_urls = false
 enabled = false
 
 [vars]
-VERSIONS = "1.8.8"
+# 已核对的历史正式版。之后的版本由定时任务从公开 Releases 增量同步到 D1。
+VERSIONS = "1.8.8,1.8.9,1.8.10,1.8.11,1.8.12,1.8.13,1.8.14,1.8.15,1.8.16"
 
 [triggers]
 crons = ["*/5 * * * *"]

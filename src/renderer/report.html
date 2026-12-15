@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>ArkMates · 错误反馈</title>
+  <link rel="stylesheet" href="settings.css">
+  <link rel="stylesheet" href="report.css">
+</head>
+<body>
+  <header>
+    <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+      <path d="M13 1 25 13 13 25 1 13Z" stroke="currentColor" stroke-width="1.5"/>
+      <path d="M13 6 20 18H6Z" fill="currentColor"/><path d="M13 12 16 18H10Z" fill="var(--prts-carbon)"/>
+    </svg>
+    <b translate="no">PRTS</b><span class="slashes" aria-hidden="true">//</span>异常反馈
+    <span class="report-brand" translate="no">ArkMates</span>
+    <button id="close" class="icon-control" aria-label="关闭" title="关闭 (Esc)">
+      <svg width="18" height="18" viewBox="0 0 18 18" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <path d="M3 3L15 15M3 15L15 3"/>
+      </svg>
+    </button>
+  </header>
+  <main>
+    <section class="signal" role="status" aria-atomic="true">
+      <svg class="tower" aria-hidden="true" viewBox="0 0 180 110" fill="none">
+        <g stroke="currentColor">
+          <path opacity=".5" d="M13 24h150M26 74h152M95 0v104M49 4v85m92-83v83M5 93h170" stroke-dasharray="3 4"/>
+          <circle cx="95" cy="36" r="52" opacity=".35"/>
+          <path d="m33 93 62-85 62 85z" stroke-width="1.5"/>
+          <path d="M27 93h12m-6-6v12m118-6h12m-6-6v12M90 8h10m-5-5v10" stroke-width="1.5"/>
+          <path d="M6 63h21l5-10 7 20 5-10h25m59 0h45" stroke-width="1.4"/>
+        </g>
+        <path fill="currentColor" fill-rule="evenodd" d="m44 89 14-17 10 4 8-18 5 2V48l-5-4v-8h6v4h4v-6h6v5h6v-5h6v6h4v-4h6v8l-5 4v11l5-3 8 19 7-2 17 16H44Zm48-35v12h6V54l-3-4Zm-4 35h14V78l-7-6-7 6Z"/>
+        <path d="M95 39V19m1 1 16 5-16 4" stroke="currentColor" stroke-width="2" fill="currentColor"/>
+      </svg>
+      <h1 id="headline">博士，遇到了一点问题……</h1>
+      <p id="summary"></p>
+    </section>
+    <section class="dossier" aria-labelledby="preview">
+      <h2 id="preview">报告内容<span id="scope">仅发送以下 5 项</span></h2>
+      <dl translate="no">
+        <div><dt>版本</dt><dd id="version"></dd></div>
+        <div><dt>系统</dt><dd id="platform"></dd></div>
+        <div><dt>架构</dt><dd id="arch"></dd></div>
+        <div><dt>模块</dt><dd id="event"></dd></div>
+        <div><dt>错误码</dt><dd id="reason"></dd></div>
+      </dl>
+      <p id="local" hidden>退出码 <strong id="code" translate="no"></strong><span>仅本机显示，不上传</span></p>
+    </section>
+    <section class="privacy" aria-label="隐私说明">
+      <svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.6" aria-hidden="true">
+        <path d="M10 2 3 5v5c0 3.5 3 6.4 7 8 4-1.6 7-4.5 7-8V5zM6.6 10l2.2 2.2 4.6-4.6"/>
+      </svg>
+      <div>
+        <p>不含聊天、密钥、文件路径或日志。</p>
+        <p>Cloudflare 会收到连接 IP。D1 按这五项汇总次数，<br>再将统计结果同步到开发者的 GitHub 私有仓库。</p>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <span id="hint">取消不上传，退出后不保留报告</span>
+    <button id="decline" class="btn-ghost" autofocus>不发送</button>
+    <button id="send" class="btn-primary" disabled>
+      <svg width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+        <path d="m2 8 14-6-5.5 14-2.2-6.3L2 8Z" stroke-linejoin="round"/><path d="M8.3 9.7 16 2"/>
+      </svg>
+      <span>发送本次报告</span>
+    </button>
+  </footer>
+  <script src="report.js"></script>
+</body>
+</html>

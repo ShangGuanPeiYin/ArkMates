@@ -5,9 +5,23 @@
 ## 部署
 
 1. 在 ShangGuanPeiYin 账号下建立仅限开发者访问的私有仓库 ArkMates-Reports，启用 Issues。只为该仓库签发细粒度令牌，授予 Issues 读写和必要的 Metadata 读取权限。不要在客户端、配置文件或命令行参数中放入令牌。
-2. 在 reports 目录登录 Wrangler。执行 `wrangler d1 create arkmates-reports`，用返回的数据库 ID 替换 wrangler.toml 中的全零占位值。执行 `wrangler d1 execute arkmates-reports --remote --file=schema.sql`。维护 VERSIONS 为逗号分隔的受支持版本号。
+2. 在 reports 目录登录 Wrangler。新建服务时执行 `wrangler d1 create arkmates-reports`，将数据库 ID 填入 wrangler.toml。新建或升级时先执行 `wrangler d1 execute arkmates-reports --remote --file=schema.sql` 建立缺失的表，再部署 Worker。
 3. 通过 `wrangler secret put GITHUB_TOKEN` 的交互输入保存令牌。执行 `wrangler deploy`。保持 Workers Logs 关闭，不添加请求正文日志。私有仓库的访问权限需要定期检查。
-4. 用虚构故障验证 /v1/report 接收并返回 202，检查五分钟后是否只在私有仓库出现汇总 Issue。确认后将正式 HTTPS 地址写入客户端配置，格式为 `https://arkmates-reports.<账号子域>.workers.dev/v1/report`。发版前再次运行 npm test。
+4. 确认客户端配置中使用正式 HTTPS 地址，格式为 `https://arkmates-reports.<账号子域>.workers.dev/v1/report`。发版前运行 `npm test`。在模拟环境中验证提交返回 202、汇总去重和私有仓库写入。正式环境检查版本时使用以下只读请求，避免产生虚假统计。
+
+## 正式版校验
+
+服务从 1.8.8 开始接收报告。`VERSIONS` 保留已核对的 1.8.8 到 1.8.16。每五分钟，定时任务从 ArkMates 公开 GitHub Releases 列表读取最近 30 条记录，将符合版本格式的正式版加入 D1 的 `report_versions` 表。不会转发用户请求、连接信息或私有仓库令牌。草稿和预发布版不加入。同步中断时继续使用已知版本，下次定时任务重试。已收录的历史版本不会因翻页或网络故障被删除。
+
+发布工作流在上传安装包后运行 `verify-report-version`，等待定时任务收录新版本。也可以在项目根目录手动检查。HTTP 204 表示版本已收录，404 表示尚未收录。检查不会上传报告或占用报告提交额度。若检查失败，已发布的安装包不受影响，排查后可单独重跑检查。
+
+```powershell
+$url = (Get-Content src/main/reportEndpoint.json -Raw | ConvertFrom-Json).url
+$version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+Invoke-WebRequest -Method Head -Uri "$($url)?version=$version"
+```
+
+若持续返回 404，在 reports 目录查 `wrangler d1 execute arkmates-reports --remote --command="SELECT * FROM sync_health"`。出现 `RELEASES` 或 `release sync failed` 时检查公开版本接口。版本同步失败不影响已有报告汇总。原先被拒绝的请求没有写入 D1，客户端也不保留副本，无法补发。
 
 ## 维护
 

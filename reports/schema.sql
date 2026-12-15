@@ -1,3 +1,6 @@
+CREATE TABLE IF NOT EXISTS report_versions (
+  version TEXT PRIMARY KEY
+);
 CREATE TABLE IF NOT EXISTS sync_health (
   id INTEGER PRIMARY KEY CHECK (id=1),
   status TEXT NOT NULL,

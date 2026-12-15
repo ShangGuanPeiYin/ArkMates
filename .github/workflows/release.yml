@@ -145,3 +145,26 @@ jobs:
           fail_on_unmatched_files: true
           files: packages/*
           body_path: release-notes.md
+
+  verify-report-version:
+    needs: publish-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the report service recognizes the published release without submitting data
+        shell: bash
+        run: |
+          endpoint=$(node -p "require('./src/main/reportEndpoint.json').url")
+          version=$(node -p "require('./package.json').version")
+          # The Worker imports published releases every five minutes.
+          for attempt in {1..14}; do
+            status=$(curl --silent --show-error --head --max-time 8 --output /dev/null --write-out '%{http_code}' "$endpoint?version=$version" || true)
+            echo "v$version report check $attempt: HTTP $status"
+            if [[ "$status" == 204 ]]; then exit 0; fi
+            if [[ "$attempt" != 14 ]]; then sleep 30; fi
+          done
+          echo "::error::Report service did not recognize v$version. Check the Worker release sync."
+          exit 1

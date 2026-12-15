@@ -916,7 +916,7 @@ if (!isSmokeTest) {
 }
 
 app.whenReady().then(async () => {
-  if (!isSmokeTest) require('./reporter').installReporter({ app, ipcMain, dialog });
+  if (!isSmokeTest) require('./reporter').installReporter({ app, ipcMain, dialog, BrowserWindow, screen, icon: createAppIcon });
   const userDataDir = app.getPath('userData');
   voices = new VoiceCatalog(path.join(userDataDir, 'voice-index.json'));
 
