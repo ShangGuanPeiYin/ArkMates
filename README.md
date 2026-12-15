@@ -3,16 +3,16 @@
   <h1>ArkMates</h1>
   <p><strong>AI 任务完成时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.8.10 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.8.11 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.10/ArkMates-Setup-1.8.10.exe">Windows 安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.10/ArkMates-1.8.10-win-x64.zip">Windows 便携版</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.10/ArkMates-1.8.10-linux-amd64.deb">Ubuntu DEB</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.10/ArkMates-1.8.10-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.10/ArkMates-1.8.10-mac-arm64.dmg">macOS arm64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.10/ArkMates-1.8.10-mac-arm64.zip">arm64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.10/ArkMates-1.8.10-mac-x64.dmg">macOS x64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.10/ArkMates-1.8.10-mac-x64.zip">x64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.11/ArkMates-Setup-1.8.11.exe">Windows 安装版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.11/ArkMates-1.8.11-win-x64.zip">Windows 便携版</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.11/ArkMates-1.8.11-linux-amd64.deb">Ubuntu DEB</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.11/ArkMates-1.8.11-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.11/ArkMates-1.8.11-mac-arm64.dmg">macOS arm64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.11/ArkMates-1.8.11-mac-arm64.zip">arm64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.11/ArkMates-1.8.11-mac-x64.dmg">macOS x64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.11/ArkMates-1.8.11-mac-x64.zip">x64 ZIP</a> ·
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
   </p>
 </div>
@@ -63,11 +63,11 @@ ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT 和 Clau
 
 同步索引、下载单个模型和批量下载前都会显示保存路径，每批只确认一次。取消确认不会发起下载。目录不可写时请改选有写入权限的文件夹。下载成功后会记住所选目录，原有素材不会自动搬移。改到空文件夹下载模型时，程序会复制当前目录索引。想继续使用原来的模型，可以通过「选择目录」切回原素材库。
 
-- **内置下载源** 默认先用 jsDelivr，也可优先选择 GitHub Raw。遇到网络中断、超时或 HTTP 5xx 时会短暂等待并重试一次。内置源仍不可用或内容校验失败时，会尝试另一个源。
+- **内置下载源** 默认先用 jsDelivr，也可优先选择 GitHub Raw。模型文件连续 12 秒无响应或无新数据、连接失败或校验失败时，自动切换线路。两个首选源都失败时还会尝试 jsDelivr 的 Fastly 和 Gcore 节点。只要数据持续到达，下载超过 25 秒也能继续。
 - **自定义镜像** 请填写以 `http://` 或 `https://` 开头的仓库根地址，根目录中应包含 `models_data.json`。选择自定义镜像后只请求该镜像，地址无效时会显示错误。
 - **排查失败** 在搜索框上方查看错误原因。超时或连接失败时请检查网络和系统代理，出现 EACCES 或 EPERM 时请检查素材目录写入权限。同步收到空索引或无有效模型的索引时会保留原目录。
 
-单个模型按文件显示进度，批量下载按模型显示进度。收起管理区后仍可在搜索框上方点击「停止下载」，停止后不会继续重试。再次下载会跳过校验通过的文件。请在下载结束或停止后再同步或切换目录。
+单个模型会显示当前文件、下载线路和已接收大小。能确定文件大小时，进度条随下载推进。若服务器未提供可用的大小，百分比按已完成的文件数计算，可查看字节数是否增加。批量下载按模型计数，同时显示正在传输的文件。收起管理区后仍可在搜索框上方点击「停止下载」，停止后不会继续重试。遇到旧版卡在 67% 的情况，更新后重新选择该模型即可，程序会跳过正常文件并补下缺失或被截断的 PNG。请在下载结束或停止后再同步或切换目录。
 
 已有素材库时，可从「素材库管理」点击「选择目录」切换根目录。文件名中的 `#`、`?` 等特殊字符和无扩展名的 Spine JSON 骨骼文件由程序处理，无需手动改名。
 
@@ -331,8 +331,8 @@ ArkMates/
 │   │   ├── chatShortcut.js         # 对话总开关与热键联动、注册和注销
 │   │   ├── assetRoot.js            # 下载路径确认、旧库识别与新目录初始化
 │   │   ├── assetCatalog.js         # 本地与云端索引、骨骼格式识别、贴图路径与 PMA 标记处理
-│   │   ├── assetDownloader.js      # 系统代理请求、双向换源、取消、原子写入与批量统计
-│   │   ├── assetValidation.js      # 索引条目、目录边界、文件内容与本地缓存校验
+│   │   ├── assetDownloader.js      # 流式进度、断流换源、取消、原子写入与批量统计
+│   │   ├── assetValidation.js      # 索引条目、目录边界、PNG 首尾与本地缓存校验
 │   │   ├── audioCache.js           # 音频按需缓存、语种回退、通知音解析和路径校验
 │   │   ├── voiceCatalog.js         # 干员、时装、联动配音匹配与增量更新
 │   │   ├── voiceIndex.json         # 离线可用的模型语种索引
@@ -385,7 +385,7 @@ ArkMates/
 | [audioCache.test.js](./tests/audioCache.test.js) | 双源下载去重、中日配回退、独立音量与继承、零音量跳过、工具覆盖、本地文件安全、空闲和系统唤醒、高延迟设备、坏缓存修复、慢下载、播放停滞、备用音顺序与连点取消 |
 | [voiceCatalog.test.js](./tests/voiceCatalog.test.js) | 随机选项门槛与逐次抽取、逐条核对语种路径、单语与联动原声、全局及桌宠偏好、换装、试听、信赖触摸、双源缺失、离线复用与档案更新 |
 | [assetRoot.test.js](./tests/assetRoot.test.js) | 默认位置、已有素材库、取消确认、不可写时重选、新目录下载与复用 |
-| [assets.test.js](./tests/assets.test.js) | 请求注入、双向换源、超时与取消、自定义镜像、空索引保护、特殊字符与无后缀骨骼、目录越界、坏缓存修复、写入失败清理、批量失败统计与错误原因 |
+| [assets.test.js](./tests/assets.test.js) | 慢速贴图进度、无响应与断流换源、传输中取消、压缩响应、长度校验、截断 PNG 补下、自定义镜像、空索引保护、特殊字符与无后缀骨骼、目录越界、写入失败清理、批量失败统计与错误原因 |
 | [monitors.test.js](./tests/monitors.test.js) | 配置持久化、默认值合并及 Antigravity、Codex 和 DSH 状态识别 |
 | [sessionMonitor.test.js](./tests/sessionMonitor.test.js) | 长任务恢复、文件时间不更新、多会话并行、启动顺序、分段写入、DSH 压缩日志分次写入、延迟缓存去重、中断和短任务 |
 | [claudeCodeMonitor.test.js](./tests/claudeCodeMonitor.test.js) | 无安装环境、自定义目录、历史去重、工具调用、思考、子代理、异常中断、并发项目、四工具共存和独立通知音 |

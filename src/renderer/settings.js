@@ -563,11 +563,18 @@
 
   let progressHideTimer;
 
+  function transferSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    return bytes < 1048576 ? (bytes / 1024).toFixed(1) + ' KiB' : (bytes / 1048576).toFixed(2) + ' MiB';
+  }
+
   function renderDownloadProgress(p) {
     if (!p) return;
     clearTimeout(progressHideTimer);
     const downloading = p.phase === 'downloading';
-    const pct = p.total ? Math.round(p.completed * 100 / p.total) : 0;
+    const single = p.mode === 'single';
+    const fraction = downloading && single && p.totalBytes ? Math.min(1, p.receivedBytes / p.totalBytes) : 0;
+    const pct = p.total ? Math.min(downloading ? 99 : 100, Math.round((p.completed + fraction) * 100 / p.total)) : 0;
     dlProgressWrap.classList.remove('hidden');
     dlProgressFill.style.width = `${pct}%`;
     btnDlCancel.classList.toggle('hidden', !downloading);
@@ -577,8 +584,14 @@
     }
     if (downloading) {
       const cur = p.currentName ? ` · ${p.currentName}` : '';
-      const unit = p.mode === 'single' ? ' 个文件' : '';
-      dlProgressText.textContent = `已处理 ${p.completed} / ${p.total}${unit} (${pct}%)${cur}`;
+      const count = single ? `第 ${p.completed + 1} / ${p.total} 个文件` : `已处理 ${p.completed} / ${p.total} 个模型`;
+      const details = [`${count} (${pct}%)${cur}`];
+      if (p.fileName) {
+        const action = p.retry ? '重试 ' : p.switched ? '已切换至 ' : '';
+        const size = p.totalBytes ? ' / ' + transferSize(p.totalBytes) : '';
+        details.push(p.fileName, action + p.host, p.receivedBytes ? transferSize(p.receivedBytes) + size : '等待数据…');
+      }
+      dlProgressText.textContent = details.join(' · ');
       return;
     }
     if (p.succeeded !== undefined) {

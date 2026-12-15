@@ -23,14 +23,25 @@ function resolveBaseUrl(mirror = 'jsdelivr', customBaseUrl = '') {
   throw new Error('请填写有效的自定义镜像地址（以 http:// 或 https:// 开头的仓库根目录）');
 }
 
-async function fetchBuffer(url, { timeoutMs = 25000, signal, fetchImpl = globalThis.fetch }) {
+async function fetchBuffer(url, { timeoutMs = 25000, signal, fetchImpl = globalThis.fetch }, report) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(new Error(`请求超时（${timeoutMs}ms）`)), timeoutMs);
+  const timer = setTimeout(() => controller.abort(new Error(`接收超时（${timeoutMs}ms 无数据）`)), timeoutMs);
   const cancel = () => controller.abort(signal.reason);
   signal?.addEventListener('abort', cancel, { once: true });
-  try {
-    signal?.throwIfAborted();
-    const res = await fetchImpl(url, { signal: controller.signal });
+  let reader;
+  // Some transports do not reject a pending body read when the request is aborted.
+  const aborted = new Promise((_, reject) => {
+    controller.signal.addEventListener('abort', () => {
+      reject(controller.signal.reason);
+      reader?.cancel().catch(() => {});
+    }, { once: true });
+  });
+  async function receive() {
+    const res = await fetchImpl(url, { signal: controller.signal, cache: 'no-store' });
+    if (controller.signal.aborted) {
+      res.body?.cancel().catch(() => {});
+      controller.signal.throwIfAborted();
+    }
     const html = /text\/html/i.test(res.headers?.get?.('content-type') || '');
     if (!res.ok || html) {
       res.body?.cancel?.()?.catch(() => {});
@@ -38,12 +49,38 @@ async function fetchBuffer(url, { timeoutMs = 25000, signal, fetchImpl = globalT
       error.retryable = !res.ok && (res.status >= 500 || [408, 429].includes(res.status));
       throw error;
     }
-    const buffer = Buffer.from(await res.arrayBuffer());
-    controller.signal.throwIfAborted();
-    return buffer;
-  } catch (err) {
-    controller.signal.throwIfAborted();
-    throw err;
+    if (!res.body) return Buffer.alloc(0);
+    // Chromium decodes compressed bodies, while Content-Length counts encoded bytes.
+    const encoding = res.headers.get('content-encoding');
+    const length = encoding && encoding !== 'identity' ? 0 : Number(res.headers.get('content-length'));
+    const totalBytes = Number.isSafeInteger(length) && length > 0 ? length : 0;
+    const chunks = [];
+    let receivedBytes = 0;
+    let lastUpdate = 0;
+    reader = res.body.getReader();
+    timer.refresh();
+    while (true) {
+      const { value, done } = await reader.read();
+      controller.signal.throwIfAborted();
+      if (done) break;
+      if (!value.byteLength) continue;
+      timer.refresh();
+      chunks.push(value);
+      receivedBytes += value.byteLength;
+      const now = Date.now();
+      if (report && (now - lastUpdate >= 200 || receivedBytes === totalBytes)) {
+        report({ receivedBytes, totalBytes });
+        lastUpdate = now;
+      }
+    }
+    if (totalBytes && totalBytes !== receivedBytes) {
+      throw new Error(`文件长度不符（收到 ${receivedBytes} / ${totalBytes} 字节）`);
+    }
+    return Buffer.concat(chunks, receivedBytes);
+  }
+  try {
+    signal?.throwIfAborted();
+    return await Promise.race([receive(), aborted]);
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener('abort', cancel);
@@ -56,23 +93,32 @@ function describeError(err) {
 }
 
 // Keep the last working source first for the remaining files of this operation.
-function createSource(options) {
+function createSource(options, isModel = false) {
   const { mirror, customBaseUrl, signal } = options;
   const primary = resolveBaseUrl(mirror, customBaseUrl);
   const sources = mirror === 'custom' ? [primary] :
     [primary, mirror === 'github' ? MIRROR_PRESETS.jsdelivr : MIRROR_PRESETS.github];
+  const rotate = isModel && mirror !== 'custom';
+  if (rotate) {
+    sources.push('https://fastly.jsdelivr.net/gh/isHarryh/Ark-Models@main',
+      'https://gcore.jsdelivr.net/gh/isHarryh/Ark-Models@main');
+  }
+  const requestOptions = rotate ? { timeoutMs: 12000, ...options } : options;
   let preferred = primary;
 
-  return async (relativePath, validate) => {
+  return async (relativePath, validate, onTransfer) => {
     const errors = [];
     const order = [preferred, ...sources.filter(url => url !== preferred)];
     for (const baseUrl of order) {
       const url = `${baseUrl}/${relativePath}`;
-      for (let attempt = 0; attempt < 2; attempt++) {
+      const host = new URL(baseUrl).host;
+      for (let attempt = 0; attempt < (rotate ? 1 : 2); attempt++) {
         signal?.throwIfAborted();
+        const report = onTransfer && (bytes => onTransfer({ host, retry: attempt > 0, switched: errors.length > 0, ...bytes }));
+        report?.({ receivedBytes: 0, totalBytes: 0 });
         let buffer;
         try {
-          buffer = await fetchBuffer(url, options);
+          buffer = await fetchBuffer(url, requestOptions, report);
           signal?.throwIfAborted();
           const value = validate(buffer);
           preferred = baseUrl;
@@ -80,16 +126,16 @@ function createSource(options) {
         } catch (err) {
           signal?.throwIfAborted();
           // Invalid content goes directly to the other source. Only retry transport errors.
-          if (!buffer && attempt === 0 && err.retryable !== false) {
+          if (!rotate && !buffer && attempt === 0 && err.retryable !== false) {
             await delay(200, undefined, { signal });
             continue;
           }
-          errors.push(`${new URL(baseUrl).host}：${describeError(err)}`);
+          errors.push(`${host}：${describeError(err)}`);
           break;
         }
       }
     }
-    throw new Error(errors.join('；'));
+    throw new Error(`${decodeURIComponent(relativePath.split('/').pop())} 下载失败：${errors.join('；')}`);
   };
 }
 
@@ -113,7 +159,7 @@ async function downloadCatalogIndex(targetRoot, options = {}) {
   return { destPath, baseUrl, count };
 }
 
-async function downloadOperatorAssets(entry, targetRoot, options = {}, source = createSource(options)) {
+async function downloadOperatorAssets(entry, targetRoot, options = {}, source = createSource(options, true)) {
   if (!entry?.id || !Array.isArray(entry.allFiles) || !entry.allFiles.length) {
     throw new Error('Invalid operator catalog entry');
   }
@@ -131,12 +177,14 @@ async function downloadOperatorAssets(entry, targetRoot, options = {}, source = 
   }
   let skipped = true;
   for (const [completed, fileName] of files.entries()) {
-    options.onProgress?.({ completed, total: files.length, currentName: entry.name });
     options.signal?.throwIfAborted();
     const destPath = path.join(modelDir, fileName);
     if (!options.force && validCachedAsset(destPath)) continue;
     const relativePath = [...subDir.split('/'), entry.id, fileName].map(encodeURIComponent).join('/');
-    const { buffer } = await source(relativePath, data => validateAsset(fileName, data));
+    const report = options.onProgress && (transfer => options.onProgress({
+      completed, total: files.length, currentName: entry.name, fileName, ...transfer,
+    }));
+    const { buffer } = await source(relativePath, data => validateAsset(fileName, data), report);
     options.signal?.throwIfAborted();
     writeFileAtomic(destPath, buffer);
     skipped = false;
@@ -147,7 +195,7 @@ async function downloadOperatorAssets(entry, targetRoot, options = {}, source = 
 async function downloadOperatorBatch(entries, targetRoot, options = {}) {
   const concurrency = Math.max(1, Math.min(8, Number(options.concurrency) || 4));
   const { signal, onProgress, ...rest } = options;
-  const source = createSource(options);
+  const source = createSource(options, true);
   const stats = { total: entries.length, completed: 0, succeeded: 0, skipped: 0, failed: 0, errorSummary: '' };
   let cursor = 0;
   function progress(currentName = '') {
@@ -159,7 +207,12 @@ async function downloadOperatorBatch(entries, targetRoot, options = {}) {
       const entry = entries[cursor++];
       try {
         // Recheck files even when a previous catalog scan marked the entry as downloaded.
-        const result = await downloadOperatorAssets(entry, targetRoot, { ...rest, signal }, source);
+        const result = await downloadOperatorAssets(entry, targetRoot, {
+          ...rest, signal,
+          onProgress: onProgress && (({ completed, total, ...transfer }) => {
+            onProgress({ ...stats, phase: 'downloading', ...transfer });
+          }),
+        }, source);
         if (result.skipped) stats.skipped++;
         else stats.succeeded++;
       } catch (err) {

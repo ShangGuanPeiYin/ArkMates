@@ -109,7 +109,7 @@ test('confirmed index and changed model folder work offline, reuse cache and pre
   const calls = [];
   const fetchImpl = async url => {
     calls.push(url);
-    return new Response(url.endsWith('.png') ? Buffer.from('89504e470d0a1a0a', 'hex') : 'model data');
+    return new Response(url.endsWith('.png') ? fs.readFileSync(path.join(__dirname, '../assets/icon.png')) : 'model data');
   };
   const download = () => downloadOperatorBatch(target.getAllEntries(), chosen, { fetchImpl });
   assert.equal((await download()).succeeded, 1);

@@ -24,7 +24,7 @@ function makeTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 
-const PNG = Buffer.from('89504e470d0a1a0a', 'hex');
+const PNG = fs.readFileSync(path.join(__dirname, '../assets/icon.png'));
 
 const MOCK_INDEX = {
   storageDirectory: {
@@ -237,7 +237,7 @@ test('single downloads report file progress and support cancellation and resume'
       if (p.completed === 1) controller.abort();
     },
   }), /cancelled|abort/i);
-  assert.deepEqual(events.map(p => p.completed), [0, 1]);
+  assert.deepEqual(events.filter(p => !p.receivedBytes).map(p => p.completed), [0, 1]);
   assert.ok(events.every(p => p.total === 3 && p.currentName === entry.name));
   assert.equal(fetch.mock.callCount(), 1);
   assert.equal(catalog.refreshEntryStatus(entry.id), false);
@@ -254,6 +254,97 @@ function tempAssets(t) {
 }
 
 const custom = { mirror: 'custom', customBaseUrl: 'https://mirror.example.com' };
+
+test('slow third file keeps its connection while bytes arrive and reports partial progress', async t => {
+  const root = tempAssets(t);
+  const events = [];
+  const entry = { id: 'slow', allFiles: ['a.atlas', 'a.skel', 'a.png'] };
+  let requests = 0;
+  await downloadOperatorAssets(entry, root, {
+    timeoutMs: 300,
+    onProgress: p => events.push(p),
+    fetchImpl: async url => {
+      requests++;
+      if (!url.endsWith('.png')) return new Response('decoded', { headers: {
+        'content-length': '3', 'content-encoding': 'br',
+      } });
+      let offset = 0;
+      return new Response(new ReadableStream({
+        async pull(controller) {
+          await new Promise(resolve => setTimeout(resolve, 60));
+          controller.enqueue(PNG.subarray(offset, offset += 4096));
+          if (offset >= PNG.length) controller.close();
+        },
+      }), { headers: { 'content-length': String(PNG.length) } });
+    },
+  });
+  assert.equal(requests, 3);
+  assert.ok(events.some(p => p.completed === 2 && p.total === 3 && p.fileName === 'a.png' &&
+    p.receivedBytes > 0 && p.receivedBytes < p.totalBytes));
+  assert.deepEqual(fs.readFileSync(path.join(root, 'models/slow/a.png')), PNG);
+});
+
+test('stalled reader, bad length and truncated PNG rotate routes and repair only the broken file in a batch', async t => {
+  const root = tempAssets(t);
+  const dir = path.join(root, 'models_enemies', 'unit#2');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'a.png'), PNG);
+  fs.writeFileSync(path.join(dir, 'b.png'), PNG.subarray(0, -1));
+  const hosts = [];
+  const events = [];
+  let cancelled = false;
+  const result = await downloadOperatorBatch([{ id: 'unit#2', type: 'Enemy', allFiles: ['a.png', 'b.png'] }], root, {
+    timeoutMs: 80,
+    onProgress: p => events.push(p),
+    fetchImpl: async url => {
+      assert.match(url, /models_enemies\/unit%232\/b\.png$/);
+      hosts.push(new URL(url).host);
+      if (hosts.length === 1) return new Response(new ReadableStream({
+        start(c) { c.enqueue(PNG.subarray(0, 8)); },
+        cancel() { cancelled = true; },
+      }));
+      if (hosts.length === 2) return new Response(PNG, { headers: { 'content-length': String(PNG.length + 1) } });
+      if (hosts.length === 3) return new Response(PNG.subarray(0, -12));
+      return new Response(PNG);
+    },
+  });
+  assert.ok(cancelled);
+  assert.deepEqual(hosts, ['cdn.jsdelivr.net', 'raw.githubusercontent.com', 'fastly.jsdelivr.net', 'gcore.jsdelivr.net']);
+  assert.ok(events.some(p => p.switched && p.fileName === 'b.png' && p.completed === 0 && p.total === 1));
+  assert.equal(result.succeeded, 1);
+  assert.deepEqual(fs.readFileSync(path.join(dir, 'b.png')), PNG);
+});
+
+test('cancel during a partial body stops the reader without another request or partial file', async t => {
+  const root = tempAssets(t);
+  const controller = new AbortController();
+  let calls = 0;
+  await assert.rejects(downloadOperatorAssets({ id: 'cancel', allFiles: ['a.png'] }, root, {
+    signal: controller.signal,
+    fetchImpl: async () => {
+      calls++;
+      return new Response(new ReadableStream({ start(c) { c.enqueue(PNG.subarray(0, 8)); } }));
+    },
+    onProgress: p => { if (p.receivedBytes) controller.abort(); },
+  }), /abort/i);
+  assert.equal(calls, 1);
+  assert.equal(fs.existsSync(path.join(root, 'models/cancel/a.png')), false);
+});
+
+test('unresponsive fetch cannot block fallback and custom mirror errors identify the file', async t => {
+  const root = tempAssets(t);
+  const entry = { id: 'stall', allFiles: ['a #1.png'] };
+  let calls = 0;
+  await downloadOperatorAssets(entry, root, {
+    timeoutMs: 50,
+    fetchImpl: () => ++calls === 1 ? new Promise(() => {}) : Promise.resolve(new Response(PNG)),
+  });
+  assert.equal(calls, 2);
+  await assert.rejects(downloadOperatorAssets(entry, root, {
+    ...custom, force: true, fetchImpl: async () => new Response(PNG.subarray(0, 8)),
+  }), /a #1\.png 下载失败：mirror.example.com.*不完整/);
+  assert.deepEqual(fs.readFileSync(path.join(root, 'models/stall/a #1.png')), PNG);
+});
 
 test('injected fetch retries 503 then falls back in either direction', async t => {
   const root = tempAssets(t);

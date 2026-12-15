@@ -28,7 +28,7 @@ function fixture(t) {
     const dir = catalog.getEntry(id).modelDir;
     fs.mkdirSync(dir, { recursive: true });
     for (const file of Object.values(assetList)) {
-      fs.writeFileSync(path.join(dir, file), file.endsWith('.png') ? Buffer.from('89504e470d0a1a0a', 'hex') : 'fixture');
+      fs.writeFileSync(path.join(dir, file), file.endsWith('.png') ? fs.readFileSync(path.join(__dirname, '../assets/icon.png')) : 'fixture');
     }
     catalog.refreshEntryStatus(id);
   }

@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 
 const PNG_SIGNATURE = Buffer.from('89504e470d0a1a0a', 'hex');
+const PNG_END = Buffer.from('0000000049454e44ae426082', 'hex');
 
 function assertSafeRelativeFile(name) {
   if (typeof name !== 'string' || !name.trim() || name === '.' || name.includes('..') || /[\\/:\0]/.test(name)) {
@@ -52,13 +53,14 @@ function validateIndex(buffer) {
   return count;
 }
 
-function validateAsset(name, buffer) {
+function validateAsset(name, buffer, tail = buffer.subarray(-PNG_END.length)) {
   if (!buffer.length) throw new Error(`${name} 内容为空`);
   if (/^<(?:!doctype|html)/i.test(buffer.subarray(0, 1024).toString('utf8').trimStart())) {
     throw new Error(`${name} 返回了 HTML 错误页`);
   }
-  if (/\.png$/i.test(name) && !buffer.subarray(0, 8).equals(PNG_SIGNATURE)) {
-    throw new Error(`${name} PNG 文件头无效`);
+  if (/\.png$/i.test(name)) {
+    if (!buffer.subarray(0, 8).equals(PNG_SIGNATURE)) throw new Error(`${name} PNG 文件头无效`);
+    if (!tail.equals(PNG_END)) throw new Error(`${name} PNG 文件不完整`);
   }
   if (/\.atlas$/i.test(name)) {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
@@ -66,7 +68,7 @@ function validateAsset(name, buffer) {
   }
 }
 
-// Read only a prefix of large textures and skeletons during catalog scans.
+// Check large textures for truncation without loading them into memory.
 function validCachedAsset(file) {
   try {
     const stat = fs.lstatSync(file);
@@ -75,7 +77,12 @@ function validCachedAsset(file) {
     try {
       const buffer = Buffer.alloc(/\.atlas$/i.test(file) ? stat.size : Math.min(1024, stat.size));
       const size = fs.readSync(fd, buffer, 0, buffer.length, 0);
-      validateAsset(file, buffer.subarray(0, size));
+      let tail;
+      if (stat.size > size && /\.png$/i.test(file)) {
+        tail = Buffer.alloc(PNG_END.length);
+        if (fs.readSync(fd, tail, 0, tail.length, stat.size - tail.length) !== tail.length) return false;
+      }
+      validateAsset(file, buffer.subarray(0, size), tail);
       return true;
     } finally {
       fs.closeSync(fd);
