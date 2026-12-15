@@ -17,10 +17,17 @@ class PetInstance {
     let petBandWorkArea = null;
     let petActorScreenX = 0;
     let petBandY = 0;
+    let petDisplayId = null;
     let dragPosition = null;
 
+    // A macOS full-screen app gets its own Space and hides the Dock/menu bar,
+    // but Display.workArea keeps excluding their reserved strips. Only use the
+    // whole display on displays whose current Space is full-screen.
+    const areaOf = display => (process.platform === 'darwin' && deps.fullscreen?.(display.id))
+      ? display.bounds : display.workArea;
+
     function getPetBandWorkArea() {
-      return petBandWorkArea || screen.getPrimaryDisplay().workArea;
+      return petBandWorkArea || areaOf(screen.getPrimaryDisplay());
     }
 
     function syncPetBandWindow(workArea, bandY) {
@@ -99,15 +106,17 @@ class PetInstance {
         ? screen.getDisplayNearestPoint({
             x: Math.round(cfg.windowX + PET_WIN_W / 2),
             y: Math.round(cfg.windowY + PET_WIN_H * 0.8),
-          }).workArea
-        : screen.getPrimaryDisplay().workArea;
-      const { x, y } = placement(display, cfg, cfg.windowX, cfg.windowY);
+          })
+        : screen.getPrimaryDisplay();
+      petDisplayId = display.id;
+      const workArea = areaOf(display);
+      const { x, y } = placement(workArea, cfg, cfg.windowX, cfg.windowY);
 
       petBandWorkArea = {
-        x: Math.round(display.x),
-        y: Math.round(display.y),
-        width: Math.round(display.width),
-        height: Math.round(display.height),
+        x: Math.round(workArea.x),
+        y: Math.round(workArea.y),
+        width: Math.round(workArea.width),
+        height: Math.round(workArea.height),
       };
       petActorScreenX = x;
       petBandY = Math.round(y);
@@ -164,10 +173,12 @@ class PetInstance {
       // Use a point on the visible body, keeping it free to reach either side of a seam.
       const anchorX = PET_WIN_W / 2;
       const anchorY = Math.round(PET_WIN_H * 0.8);
-      const area = screen.getDisplayNearestPoint({
+      const display = screen.getDisplayNearestPoint({
         x: Math.round(dragPosition.x + anchorX),
         y: Math.round(dragPosition.y + anchorY),
-      }).workArea;
+      });
+      petDisplayId = display.id;
+      const area = areaOf(display);
       if (area.x !== petBandWorkArea.x || area.y !== petBandWorkArea.y) {
         deps.beforeCrossing?.(id);
       }
@@ -267,10 +278,12 @@ class PetInstance {
     const handleDisplayChange = () => {
       if (layer.isDestroyed()) return;
       walkGuide.stop();
-      const nextWorkArea = screen.getDisplayNearestPoint({
+      const display = screen.getDisplayNearestPoint({
         x: Math.round(petActorScreenX + PET_WIN_W / 2),
         y: Math.round(petBandY + PET_WIN_H * 0.8),
-      }).workArea;
+      });
+      petDisplayId = display.id;
+      const nextWorkArea = areaOf(display);
       if (walkController.pauseReasons.has('drag')) {
         // A monitor notification is not a drop. Keep the current drag
         // position in the new work area instead of snapping to the track.
@@ -308,6 +321,7 @@ class PetInstance {
       walkController, walkGuide, petMouse, surface, layer,
       position: () => buildActorPosPayload({ immediate: true }),
       coordinates: () => ({ x: petActorScreenX, y: petBandY, area: getPetBandWorkArea() }),
+      getDisplayId: () => petDisplayId,
       setVisible: value => layer.setVisible(value),
       destroy() {
         walkController.stop();
@@ -330,12 +344,14 @@ class PetManager {
     this.instances = new Map();
     this.screen = deps.screen;
     this.suspended = false;
+    this.fullscreenDisplays = new Set();
     // Windows logout/shutdown can skip app's before-quit event.
     const onSessionEnd = () => this.savePositions();
     this.surface = (deps.grouped ?? deps.screen?.getAllDisplays?.().length === 1)
       ? createPetSurface({ ...deps, onSessionEnd }) : null;
     this.create = deps.create || (id => new PetInstance(id, {
       ...deps, surface: this.surface, suspended: this.suspended, onSessionEnd, updatePet: this.updatePet.bind(this),
+      fullscreen: displayId => this.fullscreenDisplays.has(displayId),
       beforeCrossing: key => this.splitGroup(this.instances.get(key)),
     }));
     this.activeTools = [];
@@ -374,6 +390,18 @@ class PetManager {
     const surfaces = new Set([...this.instances.values()].map(i => i.surface));
     if (this.surface) surfaces.add(this.surface);
     for (const surface of surfaces) surface.setSuspended(value);
+  }
+
+  setFullscreenDisplays(displayIds) {
+    const next = new Set(Array.isArray(displayIds) ? displayIds : []);
+    const previous = this.fullscreenDisplays;
+    if (previous.size === next.size && [...previous].every(id => next.has(id))) return;
+    this.fullscreenDisplays = next;
+    for (const instance of this.instances.values()) {
+      const id = instance.getDisplayId?.();
+      if (previous.has(id) === next.has(id)) continue;
+      instance.handleDisplayChange();
+    }
   }
 
   savePositions() {

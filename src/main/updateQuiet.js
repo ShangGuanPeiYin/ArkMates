@@ -41,20 +41,130 @@ function windowsProbe() {
 }
 
 function macProbe() {
-  // Read the active app's system presentation flags via our own NSApplication.
-  // This avoids Accessibility, Apple Events and screen capture permissions.
-  const objc = require('koffi').load('/usr/lib/libobjc.A.dylib');
-  const getClass = objc.func('uintptr_t objc_getClass(const char *)');
-  const selector = objc.func('uintptr_t sel_registerName(const char *)');
-  const send = objc.func('uintptr_t objc_msgSend(uintptr_t, uintptr_t)');
-  const app = send(getClass('NSApplication'), selector('sharedApplication'));
-  const options = selector('currentSystemPresentationOptions');
-  const fullScreen = 1 << 10;
-  const hideDockAndMenu = (1 << 1) | (1 << 3);
+  const koffi = require('koffi');
+  let spaceFullscreen = null;
+  // A native macOS full-screen app gets its own Space. The presentation flags
+  // belong to that app, so another app's NSApplication reads its own flags and
+  // reports false. Read the active Space type from SkyLight instead. Both APIs
+  // are read-only and need no Accessibility, Apple Events or screen capture.
+  try {
+    const sky = koffi.load('/System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/SkyLight');
+    const main = sky.func('int CGSMainConnectionID()');
+    const activeSpace = sky.func('uint64_t CGSGetActiveSpace(int)');
+    const spaceType = sky.func('int CGSSpaceGetType(int, uint64_t)');
+    const cid = main();
+    spaceFullscreen = () => spaceType(cid, activeSpace(cid)) === 4;
+  } catch { /* The private Space API may be unavailable. */ }
+
+  // Keep the presentation-options signal as a fallback for older systems and
+  // presentation-style full-screen states that do not create a Space.
+  let presentationFullscreen = null;
+  try {
+    const objc = koffi.load('/usr/lib/libobjc.A.dylib');
+    const getClass = objc.func('uintptr_t objc_getClass(const char *)');
+    const selector = objc.func('uintptr_t sel_registerName(const char *)');
+    const send = objc.func('uintptr_t objc_msgSend(uintptr_t, uintptr_t)');
+    const app = send(getClass('NSApplication'), selector('sharedApplication'));
+    const options = selector('currentSystemPresentationOptions');
+    const fullScreen = 1 << 10;
+    const hideDockAndMenu = (1 << 1) | (1 << 3);
+    presentationFullscreen = () => {
+      const flags = Number(send(app, options));
+      return Boolean(flags & fullScreen) || (flags & hideDockAndMenu) === hideDockAndMenu;
+    };
+  } catch { /* AppKit helpers may be unavailable. */ }
+
   return () => {
-    const flags = Number(send(app, options));
-    return Boolean(flags & fullScreen) || (flags & hideDockAndMenu) === hideDockAndMenu;
+    for (const probe of [spaceFullscreen, presentationFullscreen]) {
+      if (!probe) continue;
+      try {
+        if (probe()) return true;
+      } catch { /* Try the next signal. */ }
+    }
+    return false;
   };
+}
+
+function macDisplayProbe() {
+  const koffi = require('koffi');
+  const sky = koffi.load('/System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/SkyLight');
+  const cf = koffi.load('/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation');
+  const colorSync = koffi.load('/System/Library/Frameworks/ColorSync.framework/ColorSync');
+  const main = sky.func('int CGSMainConnectionID()');
+  const copyManagedDisplaySpaces = sky.func('void *CGSCopyManagedDisplaySpaces(int)');
+  const arrayCount = cf.func('long CFArrayGetCount(void *)');
+  const arrayValue = cf.func('void *CFArrayGetValueAtIndex(void *, long)');
+  const dictGetValue = cf.func('void *CFDictionaryGetValue(void *, void *)');
+  const stringCreate = cf.func('void *CFStringCreateWithCString(void *, const char *, uint32_t)');
+  const stringGetCString = cf.func('bool CFStringGetCString(void *, char *, long, uint32_t)');
+  const numberGetValue = cf.func('bool CFNumberGetValue(void *, int, void *)');
+  const release = cf.func('void CFRelease(void *)');
+  const uuidCreateString = cf.func('void *CFUUIDCreateString(void *, void *)');
+  const displayUUID = colorSync.func('void *CGDisplayCreateUUIDFromDisplayID(uint32_t)');
+  const cid = main();
+  const keyDisplayIdentifier = stringCreate(null, 'Display Identifier', 0x08000100);
+  const keyCurrentSpace = stringCreate(null, 'Current Space', 0x08000100);
+  const keyType = stringCreate(null, 'type', 0x08000100);
+
+  function cString(ptr, buffer) {
+    if (!ptr) return '';
+    try {
+      if (!stringGetCString(ptr, buffer, buffer.length, 0x08000100)) return '';
+      const end = buffer.indexOf(0);
+      return buffer.toString('utf8', 0, end < 0 ? buffer.length : end);
+    } catch {
+      return '';
+    }
+  }
+
+  return (displayIds = []) => {
+    const ids = new Set(displayIds);
+    if (!ids.size) return [];
+    const uuidToDisplay = new Map();
+    for (const id of ids) {
+      try {
+        const uuid = displayUUID(id);
+        if (!uuid) continue;
+        const text = uuidCreateString(null, uuid);
+        release(uuid);
+        if (!text) continue;
+        const key = cString(text, Buffer.alloc(128));
+        release(text);
+        if (key) uuidToDisplay.set(key, id);
+      } catch { /* Ignore a single display that cannot be resolved. */ }
+    }
+    if (!uuidToDisplay.size) return [];
+    const spaces = copyManagedDisplaySpaces(cid);
+    if (!spaces) throw new Error('Unable to read managed display Spaces');
+    const result = [];
+    try {
+      const count = Number(arrayCount(spaces));
+      for (let i = 0; i < count; i++) {
+        const info = arrayValue(spaces, i);
+        if (!info) continue;
+        const current = dictGetValue(info, keyCurrentSpace);
+        if (!current) continue;
+        const type = dictGetValue(current, keyType);
+        if (!type) continue;
+        const value = new Int32Array(1);
+        if (!numberGetValue(type, 9, value) || value[0] !== 4) continue;
+        const identifier = dictGetValue(info, keyDisplayIdentifier);
+        if (!identifier) continue;
+        const id = uuidToDisplay.get(cString(identifier, Buffer.alloc(128)));
+        if (id !== undefined) result.push(id);
+      }
+    } finally {
+      release(spaces);
+    }
+    return result;
+  };
+}
+
+let checkMacDisplays;
+function fullscreenDisplayIds(displayIds = []) {
+  if (process.platform !== 'darwin') return [];
+  // Called inside the display-space worker, never on the main event loop.
+  return (checkMacDisplays ??= macDisplayProbe())(displayIds);
 }
 
 function xprop(...args) {
@@ -84,4 +194,4 @@ async function isFullscreen({ platform = process.platform } = {}) {
   }
 }
 
-module.exports = { isFullscreen };
+module.exports = { isFullscreen, fullscreenDisplayIds };

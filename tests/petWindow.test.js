@@ -18,6 +18,7 @@ class FakeWindow extends EventEmitter {
   isVisible() { return this.visible; }
   isFocusable() { return this.focusable; }
   removeMenu() { this.calls.push(['removeMenu']); }
+  setHiddenInMissionControl(hidden) { this.calls.push(['hiddenInMissionControl', hidden]); }
   setAlwaysOnTop(...args) { this.calls.push(['top', ...args]); }
   setIgnoreMouseEvents(...args) { this.calls.push(['ignore', ...args]); }
   showInactive() { this.visible = true; this.calls.push(['showInactive']); }
@@ -59,7 +60,7 @@ test('the full-width transparent band is configured before first paint', () => {
   assert.equal(opts.backgroundColor, '#00000000');
   assert.equal(opts.skipTaskbar, true);
   assert.equal(opts.title, '');
-  assert.equal(opts.type, undefined);
+  assert.equal(opts.type, process.platform === 'darwin' ? 'panel' : undefined);
   assert.equal(opts.backgroundMaterial, undefined);
   assert.equal(opts.webPreferences.backgroundThrottling, false);
   assert.equal(opts.webPreferences.contextIsolation, true);
@@ -67,9 +68,10 @@ test('the full-width transparent band is configured before first paint', () => {
   let prevented = false;
   win.emit('page-title-updated', { preventDefault() { prevented = true; } });
   assert.ok(prevented);
-  assert.deepEqual(win.calls, [
-    ['removeMenu'], ['top', true, 'screen-saver'], ['ignore', true],
-  ]);
+  const expected = [['removeMenu']];
+  if (process.platform === 'darwin') expected.push(['hiddenInMissionControl', true]);
+  expected.push(['top', true, 'screen-saver'], ['ignore', true]);
+  assert.deepEqual(win.calls, expected);
 });
 
 test('tray and second-instance requests wait for first paint and never steal focus', () => {

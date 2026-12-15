@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createFullscreenWatch } = require('../src/main/fullscreenPets');
+const { createFullscreenWatch, createFullscreenDisplayWatch } = require('../src/main/fullscreenPets');
 const { normalizeConfig } = require('../src/main/configStore');
 
 test('auto-hide is opt-in and independent of manually hidden pets', () => {
@@ -45,4 +45,65 @@ test('debounces brief focus loss, disables immediately and ignores late probe re
   resolve(true);
   await pending;
   assert.equal(changes.length, 4);
+});
+
+test('per-display full-screen state enters immediately and removes after two misses', async t => {
+  const timers = [];
+  t.mock.method(global, 'setTimeout', fn => {
+    const timer = { fn, unref() { return this; } };
+    timers.push(timer);
+    return timer;
+  });
+  t.mock.method(global, 'clearTimeout', timer => { if (timer) timer.cancelled = true; });
+  const changes = [];
+  let full = [1];
+  const watch = createFullscreenDisplayWatch(value => changes.push(value), () => full);
+  const tick = () => timers.at(-1).fn();
+  await watch.enable(true);
+  assert.deepEqual(changes, [[1]]);
+  await tick();
+  assert.deepEqual(changes, [[1]]);
+  full = [1, 2];
+  await tick();
+  assert.deepEqual(changes, [[1], [1, 2]]);
+  full = [2];
+  await tick();
+  assert.deepEqual(changes, [[1], [1, 2]]);
+  await tick();
+  assert.deepEqual(changes, [[1], [1, 2], [2]]);
+  full = [2, 3];
+  await tick();
+  assert.deepEqual(changes, [[1], [1, 2], [2], [2, 3]]);
+  watch.stop();
+  assert.equal(timers.at(-1).cancelled, true);
+});
+
+test('per-display probe failures preserve the last confirmed state', async t => {
+  const timers = [];
+  t.mock.method(global, 'setTimeout', fn => {
+    const timer = { fn, unref() { return this; } };
+    timers.push(timer);
+    return timer;
+  });
+  t.mock.method(global, 'clearTimeout', timer => { if (timer) timer.cancelled = true; });
+  const changes = [];
+  let full = [1];
+  let fail = false;
+  const watch = createFullscreenDisplayWatch(value => changes.push(value), () => {
+    if (fail) throw new Error('probe failed');
+    return full;
+  });
+  const tick = () => timers.at(-1).fn();
+  await watch.enable(true);
+  assert.deepEqual(changes, [[1]]);
+  fail = true;
+  await tick();
+  await tick();
+  assert.deepEqual(changes, [[1]]);
+  fail = false;
+  full = [];
+  await tick();
+  await tick();
+  assert.deepEqual(changes, [[1], []]);
+  watch.stop();
 });

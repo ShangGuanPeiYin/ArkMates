@@ -16,7 +16,8 @@ const {
 } = require('./assetCatalog');
 const { downloadCatalogIndex, downloadOperatorAssets, downloadOperatorBatch } = require('./assetDownloader');
 const { PetManager, MAX_PETS } = require('./petManager');
-const { createFullscreenWatch } = require('./fullscreenPets');
+const { createFullscreenWatch, createFullscreenDisplayWatch } = require('./fullscreenPets');
+const { createFullscreenDisplayProbe } = require('./fullscreenDisplayProbe');
 const { registerSurfaceIpc } = require('./surfaceIpc');
 const { computeGroundOffsetFromWindowY } = require('./walkController');
 const { MonitorManager } = require('./monitors/monitorManager');
@@ -50,6 +51,8 @@ protocol.registerSchemesAsPrivileged([
 
 let manager;
 let fullscreenWatch;
+let fullscreenDisplayWatch;
+let fullscreenDisplayProbe;
 let settingsWindow = null;
 let noteWindows;
 let tray = null;
@@ -916,6 +919,9 @@ if (!isSmokeTest) {
 }
 
 app.whenReady().then(async () => {
+  // macOS: run as a menu-bar accessory so the pet app has no Dock icon and
+  // does not appear in the Cmd+Tab app switcher.
+  if (process.platform === 'darwin') app.setActivationPolicy('accessory');
   if (!isSmokeTest) require('./reporter').installReporter({ app, ipcMain, dialog, BrowserWindow, screen, icon: createAppIcon });
   const userDataDir = app.getPath('userData');
   voices = new VoiceCatalog(path.join(userDataDir, 'voice-index.json'));
@@ -980,6 +986,14 @@ app.whenReady().then(async () => {
   registerIpc();
   if (!isSmokeTest) {
     fullscreenWatch = createFullscreenWatch(hidden => manager.setSuspended(hidden));
+    if (process.platform === 'darwin') {
+      fullscreenDisplayProbe = createFullscreenDisplayProbe();
+      fullscreenDisplayWatch = createFullscreenDisplayWatch(
+        displays => manager.setFullscreenDisplays(displays),
+        () => fullscreenDisplayProbe.query(screen.getAllDisplays().map(display => display.id)),
+      );
+      await fullscreenDisplayWatch.enable(true);
+    }
     if (cfg.hideOnFullscreen) await fullscreenWatch.enable(true);
   }
   manager.initFromConfig();
@@ -1064,6 +1078,8 @@ app.on('before-quit', event => {
   }
   updates?.stop();
   fullscreenWatch?.stop();
+  fullscreenDisplayWatch?.stop();
+  fullscreenDisplayProbe?.stop();
   conversations?.cancelRequest(null, false);
   chatWindow?.quit();
   manager?.active?.walkGuide.stop();
