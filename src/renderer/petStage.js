@@ -20,4 +20,17 @@ function bufferExtent(bounds, previous, width, height, dpr, resolution) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { bufferExtent };
+// A Spine mask can first appear mid-animation, even when the visible bounds
+// haven't changed. Keep its stencil and color passes on a full-size surface
+// (or atlas cell) until the next model, scale or display reset.
+function petBufferExtent(model, previous, clipping, width, height, dpr, resolution) {
+  if (previous?.width === width && previous.height === height) return previous;
+  if (clipping) return { width, height };
+  const b = model.getBounds(true);
+  if (previous && b.width > 0 && b.height > 0 &&
+      (previous.width === width || b.right <= previous.width - 4) &&
+      (previous.height === height || height - b.y <= previous.height - 4)) return previous;
+  return bufferExtent(b, previous, width, height, dpr, resolution);
+}
+
+if (typeof module !== 'undefined') module.exports = { bufferExtent, petBufferExtent };

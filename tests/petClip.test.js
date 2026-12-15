@@ -1,6 +1,36 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { packPetCells, hasPetClip, checkPetTarget } = require('../src/renderer/petScene');
+const { petBufferExtent } = require('../src/renderer/petStage');
+
+test('a late Spine mask expands its own cell before the cached bounds shortcut', () => {
+  let attachment = null;
+  const model = {
+    skeleton: { slots: [{ currentGraphics: {}, getAttachment: () => attachment }] },
+    getBounds: () => ({ right: 274, y: 231, width: 139, height: 165 }),
+  };
+  const measure = previous => petBufferExtent(model, previous, hasPetClip(model), 360, 420, 1, 2);
+  const small = measure(null);
+  assert.deepEqual(small, { width: 296, height: 208 });
+  attachment = { endSlot: {} };
+  const full = measure(small);
+  assert.deepEqual(full, { width: 360, height: 420 });
+  const plan = packPetCells([{ extent: full }, { extent: small }], 2, 4096);
+  assert.equal(plan.height, 420);
+  assert.equal(plan.cells[1].x, 368);
+  attachment = null;
+  assert.equal(measure(full), full);
+  assert.deepEqual(measure(null), small);
+});
+
+test('masked pets keep the entire viewport across zoom and display resets', () => {
+  const model = { getBounds() { assert.fail('mask must bypass pose trimming'); } };
+  for (const dpr of [1, 1.25, 1.5, 2]) {
+    const extent = petBufferExtent(model, null, true, 360, 420, dpr, dpr * 2);
+    assert.deepEqual(extent, { width: 360, height: 420 });
+    assert.equal(petBufferExtent(model, extent, true, 360, 420, dpr, dpr * 2), extent);
+  }
+});
 
 test('keep the atlas cells separated, wrap rows and reject oversized surfaces', () => {
   const wide = { extent: { width: 360, height: 420 } };

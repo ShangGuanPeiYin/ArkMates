@@ -3,16 +3,16 @@
   <h1>ArkMates</h1>
   <p><strong>AI 任务完成时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.8.9 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.8.10 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.9/ArkMates-Setup-1.8.9.exe">Windows 安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.9/ArkMates-1.8.9-win-x64.zip">Windows 便携版</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.9/ArkMates-1.8.9-linux-amd64.deb">Ubuntu DEB</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.9/ArkMates-1.8.9-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.9/ArkMates-1.8.9-mac-arm64.dmg">macOS arm64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.9/ArkMates-1.8.9-mac-arm64.zip">arm64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.9/ArkMates-1.8.9-mac-x64.dmg">macOS x64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.9/ArkMates-1.8.9-mac-x64.zip">x64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.10/ArkMates-Setup-1.8.10.exe">Windows 安装版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.10/ArkMates-1.8.10-win-x64.zip">Windows 便携版</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.10/ArkMates-1.8.10-linux-amd64.deb">Ubuntu DEB</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.10/ArkMates-1.8.10-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.10/ArkMates-1.8.10-mac-arm64.dmg">macOS arm64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.10/ArkMates-1.8.10-mac-arm64.zip">arm64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.10/ArkMates-1.8.10-mac-x64.dmg">macOS x64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.10/ArkMates-1.8.10-mac-x64.zip">x64 ZIP</a> ·
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
   </p>
 </div>
@@ -100,6 +100,8 @@ ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT 和 Clau
 <summary>跨屏拖放、落地与高清显示</summary>
 
 按住干员可以拖过显示器接缝。启用水平线吸附时，从上方松手会加速下落，从下方松手会减速浮回。落稳后若仍在巡逻区外，启用自主行走的干员会以当前自然步速的 1.35 倍走回区内。途中可以再次抓住干员。
+
+从 v1.8.10 起，塔露拉等使用局部遮罩的桌宠在缩小时仍保留完整绘制区域，避免眼睛只剩轮廓。无需重新下载模型或调大尺寸。多只带遮罩的桌宠同时显示时，显存占用可能增加。
 
 桌宠和设置页预览台会随显示器缩放调整渲染分辨率，上限为 CSS 尺寸的 4 倍。行走时保留亚像素位移，停稳后对齐物理像素。WebGL 2 下支持 Mipmap、三线性过滤和最高 4 倍各向异性过滤。
 
@@ -354,7 +356,7 @@ ArkMates/
 │       ├── click-fallback.wav      # 本地合成的备用点击音，含预热段
 │       ├── petHost.js              # 桌宠挂载、独立事件分发和统一命中采样
 │       ├── petScene.js             # 单只直绘、多只合成、浮层顺序与显卡兼容回退
-│       ├── petStage.js             # 保持原投影与像素密度，按当前姿势调整绘图缓冲
+│       ├── petStage.js             # 保持原投影与像素密度，有遮罩时保留完整画布，其他模型按姿势调整绘图缓冲
 │       ├── modelCache.js           # 透明度加载、模型共享、引用计数和闲置资源回收
 │       ├── renderQuality.js        # 高清超采样、Spine 纹理过滤与显示缩放监听
 │       ├── skinSelection.js        # 服装选择优先级、翻页与按需下载部署
@@ -401,7 +403,7 @@ ArkMates/
 | [petSettings.test.js](./tests/petSettings.test.js) | 队列编号与预览同步、隐藏和移除后的编号、旧主进程兼容、换装、声音设置与 12 只添加上限 |
 | [petSurface.test.js](./tests/petSurface.test.js) | 共享窗口、独立定位、拖动中断、批量命中消息、显示器接入和跨屏拆分 |
 | [sharedMouse.test.js](./tests/sharedMouse.test.js) | 静止光标查询合并、隐藏和销毁时解除轮询 |
-| [petClip.test.js](./tests/petClip.test.js) | 画布分区、遮罩附件、采样数、模板缓冲和显卡限制 |
+| [petClip.test.js](./tests/petClip.test.js) | 画布分区、缩放后及动画中途出现的遮罩、采样数、模板缓冲和显卡限制 |
 | [petStage.test.js](./tests/petStage.test.js) | 透明边缘、绘图区域扩容、物理像素对齐、完整画布回退和恢复动画 |
 | [modelCache.test.js](./tests/modelCache.test.js) | 贴图解码设置、快速换装、并发加载、引用保护、过期和失败重试 |
 | [renderResources.test.js](./tests/renderResources.test.js) | 纹理与着色器回收、同款角色隔离、素材目录切换、加载失败和媒体释放 |

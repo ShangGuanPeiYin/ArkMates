@@ -234,12 +234,7 @@ function createPetScene(width, height) {
     const top = parseFloat(actor.root.style.top) || 0;
     // Absolute CSS top snaps to a physical pixel, translated X does not.
     actor.bottom = renderQuality.snapToPhysicalPixel(top, dpr) + height;
-    if (prev?.width === width && prev.height === height) return;
-    const b = model.getBounds(true);
-    if (prev && b.width > 0 && b.height > 0 &&
-        (prev.width === width || b.right <= prev.width - 4) &&
-        (prev.height === height || height - b.y <= prev.height - 4)) return;
-    const next = bufferExtent(b, prev, width, height, dpr, scale);
+    const next = petBufferExtent(model, prev, actor.clipping, width, height, dpr, scale);
     if (next.width !== prev?.width || next.height !== prev.height) {
       actor.extent = next;
       dirty = true;
