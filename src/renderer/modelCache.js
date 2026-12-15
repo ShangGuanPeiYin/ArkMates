@@ -1,6 +1,9 @@
 // Each pet / preview window owns one loader. A skeleton pulls its atlas and
 // textures into the Pixi loader under the same encoded operator directory.
 function createModelCache(assets, { idleMs = 45000, keep = 2, maximum = 32 } = {}) {
+  // ImageBitmap can premultiply before Spine reads the page's PMA flag.
+  // Let WebGL apply the page's selected alpha mode at upload instead.
+  assets.setPreferences?.({ preferCreateImageBitmap: false });
   const entries = new Map();
   const evicting = new Map();
   let timer;

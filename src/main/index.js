@@ -151,7 +151,7 @@ function registerAssetProtocol() {
       const { targetPath, contentType } = resolved;
       if (/\.atlas$/i.test(targetPath)) {
         const rawAtlas = fs.readFileSync(targetPath, 'utf8');
-        const safeAtlas = rewriteAtlasTextureUrls(rawAtlas);
+        const safeAtlas = rewriteAtlasTextureUrls(rawAtlas, catalog.defaultPma);
         return new Response(safeAtlas, {
           status: 200,
           headers: { 'Content-Type': 'text/plain; charset=utf-8' },

@@ -100,6 +100,28 @@ test('rewriteAtlasTextureUrls encodes # and ? on Spine atlas image lines without
   assert.ok(out.includes('B_L_Fins'));
 });
 
+test('Ark-Models PMA fallback respects explicit page flags, unknown sources and reloads', t => {
+  const dir = makeTempDir('ark-pma-');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const catalog = new AssetCatalog(dir);
+  const load = (date, producer = 'ArkUnpacker') => {
+    fs.writeFileSync(path.join(dir, 'models_data.json'), JSON.stringify({
+      ...MOCK_INDEX, arkPetsCompatibility: [2, 2, 0],
+      gameDataVersionDescription: 'Producer: ' + producer + ' 5\nDate: ' + date,
+    }));
+    catalog.load();
+    return catalog.defaultPma;
+  };
+  const raw = '\r\na#1.png\r\nsize: 16,16\r\nface\r\n  xy: 0,0\r\n\r\nb.png\r\nsize: 8,8\r\npma: false\r\nbody\r\n\r\nc.png\r\npma: true\r\nhat';
+  assert.equal(rewriteAtlasTextureUrls(raw, load('2026-12-04')),
+    raw.replace('a#1.png', 'a%231.png\r\npma: true'));
+  assert.equal(load('2024-01-01'), false);
+  assert.equal(load('2026-12-04', 'Other'), false);
+  assert.equal(rewriteAtlasTextureUrls(raw), raw.replace('#', '%23'));
+  assert.equal(rewriteAtlasTextureUrls('a.png\nsize: 1,1\n\nb.png\nsize: 2,2', true),
+    'a.png\npma: true\nsize: 1,1\n\nb.png\npma: true\nsize: 2,2');
+});
+
 test('resolveBaseUrl defaults to jsDelivr and supports github and custom', () => {
   assert.match(resolveBaseUrl(), /cdn\.jsdelivr\.net/);
   assert.match(resolveBaseUrl('jsdelivr'), /cdn\.jsdelivr\.net/);

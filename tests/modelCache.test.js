@@ -3,6 +3,11 @@ const assert = require('node:assert/strict');
 const { createModelCache } = require('../src/renderer/modelCache');
 const key = name => 'arkpet://model/' + name + '/model.skel';
 const pause = () => new Promise(resolve => setImmediate(resolve));
+test('defer alpha handling to texture upload before loading models', () => {
+  let preferences;
+  createModelCache({ setPreferences(value) { preferences = value; } });
+  assert.equal(preferences.preferCreateImageBitmap, false);
+});
 function fixture(t, opts) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const promiseCache = {},

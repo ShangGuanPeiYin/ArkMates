@@ -60,6 +60,7 @@ class AssetCatalog {
   }
 
   load() {
+    this.defaultPma = false;
     this.items = [];
     this.byId.clear();
     this.groupById.clear();
@@ -89,6 +90,11 @@ class AssetCatalog {
       ? raw.gameDataVersionDescription.replace(/\s+/g, ' ').trim()
       : '';
     this.hasIndex = true;
+    // Ark-Models standardized exports on premultiplied textures in March 2025.
+    // Unknown libraries retain Pixi's default unless a page declares its mode.
+    const date = this.versionDesc.match(/\bDate:\s*(\d{4}-\d{2}-\d{2})\b/i);
+    this.defaultPma = Array.isArray(raw.arkPetsCompatibility) &&
+      /\bProducer:\s*ArkUnpacker\b/i.test(this.versionDesc) && (date?.[1] ?? '') >= '2025-03-01';
 
     const dirCache = new Map();
     const getDirSet = (subDir) => {
@@ -325,8 +331,25 @@ class AssetCatalog {
  * URL-encodes special characters (#, ?, spaces) on texture page lines inside a Spine .atlas file
  * so PIXI/pixi-spine does not truncate skin filenames like "char_4064_mlynar_epoque#28.png" at "#".
  */
-function rewriteAtlasTextureUrls(atlasText) {
-  return String(atlasText || '').replace(
+function rewriteAtlasTextureUrls(atlasText, defaultPma = false) {
+  let text = String(atlasText || '');
+  if (defaultPma) {
+    // Only inspect page headers. A blank line separates successive Spine pages.
+    const lines = text.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      if ((i && lines[i - 1].trim()) || !/\.png\s*$/i.test(lines[i])) continue;
+      let j = i + 1;
+      while (j < lines.length && /^\s*[\w-]+:/.test(lines[j])) {
+        if (/^\s*pma:/i.test(lines[j])) break;
+        j++;
+      }
+      if (!/^\s*pma:/i.test(lines[j] || '')) {
+        lines[i] += '\npma: true' + (lines[i].endsWith('\r') ? '\r' : '');
+      }
+    }
+    text = lines.join('\n');
+  }
+  return text.replace(
     /^([^\r\n:]+\.(?:png|webp|jpe?g))(\r?)$/gim,
     (_m, fileName, cr) => {
       const encoded = fileName

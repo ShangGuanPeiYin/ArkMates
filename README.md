@@ -3,16 +3,16 @@
   <h1>ArkMates</h1>
   <p><strong>AI 任务完成时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.8.8 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.8.9 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.8/ArkMates-Setup-1.8.8.exe">Windows 安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.8/ArkMates-1.8.8-win-x64.zip">Windows 便携版</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.8/ArkMates-1.8.8-linux-amd64.deb">Ubuntu DEB</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.8/ArkMates-1.8.8-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.8/ArkMates-1.8.8-mac-arm64.dmg">macOS arm64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.8/ArkMates-1.8.8-mac-arm64.zip">arm64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.8/ArkMates-1.8.8-mac-x64.dmg">macOS x64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.8/ArkMates-1.8.8-mac-x64.zip">x64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.9/ArkMates-Setup-1.8.9.exe">Windows 安装版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.9/ArkMates-1.8.9-win-x64.zip">Windows 便携版</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.9/ArkMates-1.8.9-linux-amd64.deb">Ubuntu DEB</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.9/ArkMates-1.8.9-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.9/ArkMates-1.8.9-mac-arm64.dmg">macOS arm64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.9/ArkMates-1.8.9-mac-arm64.zip">arm64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.9/ArkMates-1.8.9-mac-x64.dmg">macOS x64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.9/ArkMates-1.8.9-mac-x64.zip">x64 ZIP</a> ·
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
   </p>
 </div>
@@ -70,6 +70,8 @@ ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT 和 Clau
 单个模型按文件显示进度，批量下载按模型显示进度。收起管理区后仍可在搜索框上方点击「停止下载」，停止后不会继续重试。再次下载会跳过校验通过的文件。请在下载结束或停止后再同步或切换目录。
 
 已有素材库时，可从「素材库管理」点击「选择目录」切换根目录。文件名中的 `#`、`?` 等特殊字符和无扩展名的 Spine JSON 骨骼文件由程序处理，无需手动改名。
+
+**模型透明度** 桌宠与设置预览优先读取各贴图页的 `pma` 标记。未标记的 PNG 若来自带有 ArkPets 兼容信息、由 ArkUnpacker 在 2025 年 3 月起导出的索引，按预乘透明度加载，避免腮红变成灰圈。其他未标记素材沿用默认处理。无需重新下载或修改素材。
 
 ### 点击音效与互动语音
 
@@ -326,7 +328,7 @@ ArkMates/
 │   │   ├── chatWindow.js           # 独立对话窗、停靠避让、尺寸与置顶
 │   │   ├── chatShortcut.js         # 对话总开关与热键联动、注册和注销
 │   │   ├── assetRoot.js            # 下载路径确认、旧库识别与新目录初始化
-│   │   ├── assetCatalog.js         # 本地与云端索引、骨骼格式识别与贴图路径处理
+│   │   ├── assetCatalog.js         # 本地与云端索引、骨骼格式识别、贴图路径与 PMA 标记处理
 │   │   ├── assetDownloader.js      # 系统代理请求、双向换源、取消、原子写入与批量统计
 │   │   ├── assetValidation.js      # 索引条目、目录边界、文件内容与本地缓存校验
 │   │   ├── audioCache.js           # 音频按需缓存、语种回退、通知音解析和路径校验
@@ -353,7 +355,7 @@ ArkMates/
 │       ├── petHost.js              # 桌宠挂载、独立事件分发和统一命中采样
 │       ├── petScene.js             # 单只直绘、多只合成、浮层顺序与显卡兼容回退
 │       ├── petStage.js             # 保持原投影与像素密度，按当前姿势调整绘图缓冲
-│       ├── modelCache.js           # 模型共享、引用计数和闲置资源回收
+│       ├── modelCache.js           # 透明度加载、模型共享、引用计数和闲置资源回收
 │       ├── renderQuality.js        # 高清超采样、Spine 纹理过滤与显示缩放监听
 │       ├── skinSelection.js        # 服装选择优先级、翻页与按需下载部署
 │       ├── petSettings.js          # 队列编号、部署与互动音频接口选择
@@ -401,7 +403,7 @@ ArkMates/
 | [sharedMouse.test.js](./tests/sharedMouse.test.js) | 静止光标查询合并、隐藏和销毁时解除轮询 |
 | [petClip.test.js](./tests/petClip.test.js) | 画布分区、遮罩附件、采样数、模板缓冲和显卡限制 |
 | [petStage.test.js](./tests/petStage.test.js) | 透明边缘、绘图区域扩容、物理像素对齐、完整画布回退和恢复动画 |
-| [modelCache.test.js](./tests/modelCache.test.js) | 快速换装、并发加载、引用保护、过期和失败重试 |
+| [modelCache.test.js](./tests/modelCache.test.js) | 贴图解码设置、快速换装、并发加载、引用保护、过期和失败重试 |
 | [renderResources.test.js](./tests/renderResources.test.js) | 纹理与着色器回收、同款角色隔离、素材目录切换、加载失败和媒体释放 |
 | [petWindow.test.js](./tests/petWindow.test.js) | 透明窗口生命周期、首次绘制、托盘与重复启动、对话焦点 |
 | [windowHelper.test.js](./tests/windowHelper.test.js) | 前台窗口检测、应用激活、权限与工具缺失及 Wayland 降级 |
