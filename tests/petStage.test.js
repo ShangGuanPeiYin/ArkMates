@@ -27,11 +27,40 @@ test('physical pixel alignment and full canvas fallback for unsupported or empty
   }
   assert.deepEqual(buffer(pose, null, 1.33, 2.66), full);
   assert.deepEqual(buffer({ ...pose, width: 0 }), full);
+  assert.deepEqual(buffer({ ...pose, height: NaN }), full);
   assert.deepEqual(buffer({ ...pose, y: Infinity }), full);
   assert.deepEqual(buffer(null), full);
 });
 
 const { advanceHiddenPose } = require('../src/renderer/pet');
+
+test('left inset preserves both pixel grids and grows in either direction before rendering', () => {
+  const b = { ...pose, x: 106 };
+  for (const ratio of [1, 1.25, 1.5, 1.75, 2]) {
+    const first = buffer(b, null, ratio, ratio * 2);
+    assert.deepEqual(first, { left: 88, width: 176, height: 176 });
+    assert.ok(Number.isInteger(first.left * ratio));
+    assert.deepEqual(buffer({ ...b, x: 90 }, first), { left: 72, width: 192, height: 176 });
+    assert.deepEqual(buffer({ ...b, right: 354 }, first), { left: 88, width: 272, height: 176 });
+    assert.deepEqual(buffer({ ...b, x: -40, right: 400 }, first), { width: 360, height: 176 });
+  }
+  assert.deepEqual(buffer({ ...b, x: NaN }), full);
+  assert.deepEqual(buffer(b, null, 1.33, 2.66), full);
+});
+
+test('shrink retains both extremes of recent poses, then a late mask resets the inset', t => {
+  let time = 0;
+  t.mock.method(performance, 'now', () => time);
+  const history = {};
+  const model = { getBounds: () => ({ ...pose, x: time === 500 ? 75 : 106, right: time === 1000 ? 285 : 247 }) };
+  let extent = { left: 16, width: 344, height: 384 };
+  const frame = mask => petBufferExtent(model, extent, mask, 360, 420, 1.5, 3, history);
+  for (; time <= 6000; time += 250) extent = frame(false);
+  assert.deepEqual(extent, { left: 56, width: 248, height: 176 });
+  extent = frame(true);
+  assert.deepEqual(extent, full);
+  assert.equal(frame(false), extent);
+});
 
 test('shrink to the largest recent pose after sustained savings, never across a pause or mask', t => {
   let time = 0;

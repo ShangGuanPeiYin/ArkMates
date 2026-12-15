@@ -551,11 +551,11 @@ function createPetActor(root, petId, api, acquireModel) {
     }
     if (spineObj) {
       advanceHiddenPose(spineObj);
-      app.render();
       previousRegions = '';
-      publishHitRegions();
     }
-    app.start();
+    // All actors restored together share one draw. Publish the updated
+    // bounds after that draw, before the browser presents the frame.
+    app.start(spineObj ? publishHitRegions : null);
     stopSampling = api.sampleRegions(() => isDragging ? null : readHitRegions());
   }
 

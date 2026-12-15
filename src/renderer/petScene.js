@@ -1,6 +1,7 @@
 // One renderer per pet window. The model poses and their input/HUD elements
 // remain owned by their actors, in the same stacking order as their DOM roots.
 let petScene;
+const maxPetAtlasPixels = 4096 * 4096;
 
 function createPetLayer(options) {
   petScene ??= createPetScene(options.width, options.height);
@@ -44,8 +45,33 @@ function packRows(actors, indices, columns, resolution, limit) {
   // Avoid very large contiguous multisample allocations. Larger models can
   // always use the original actor-sized drawing buffer one at a time.
   if (Math.max(width, height) * resolution > limit ||
-      width * height * resolution * resolution > 4096 * 4096) return null;
+      width * height * resolution * resolution > maxPetAtlasPixels) return null;
   return { width, height, cells };
+}
+
+// A stencil attachment spans its entire framebuffer, including every MSAA
+// sample. Split mixed scenes only if we save space even after repacking.
+function planPetAtlases(actors, resolution, limit, samples) {
+  const group = (list, stencil) => {
+    const layout = packPetCells(list, resolution, limit);
+    return layout && { ...layout, actors: list, stencil };
+  };
+  const masked = actors.filter(a => a.masked);
+  const shared = group(actors, masked.length > 0);
+  // Splitting must not bypass the original budget or promote a scene
+  // that depended on the serial fallback to two large allocations.
+  if (!shared) return [];
+  if (masked.length && masked.length < actors.length) {
+    const plain = group(actors.filter(a => !a.masked), false);
+    const clips = group(masked, true);
+    // Color resolve + multisampled color and optional depth/stencil.
+    const cost = p => p.width * p.height * (1 + samples * (p.stencil ? 2 : 1));
+    if (plain && clips && cost(plain) + cost(clips) < cost(shared) &&
+        (plain.width * plain.height + clips.width * clips.height) * resolution ** 2 <= maxPetAtlasPixels) {
+      return [plain, clips];
+    }
+  }
+  return [shared];
 }
 
 // Spine caches currentGraphics even when a later frame removes the clip.
@@ -56,7 +82,7 @@ function preparePetSlots(model) {
     // Spine writes into SimpleMesh.vertices in place during updateTransform.
     // Mark this version before getBounds, instead of waiting for _render.
     const mesh = slot.currentMesh;
-    if (mesh?.visible && mesh.renderable) {
+    if (mesh?.visible && mesh.renderable && slot.getAttachment()) {
       mesh.autoUpdate = false;
       mesh.verticesBuffer.update();
     }
@@ -75,7 +101,8 @@ function overlapsPetPose(front, left, top, right, bottom) {
   }
   for (const slot of model.skeleton.slots) {
     const part = slot.currentMesh || slot.currentSprite;
-    if (!part?.visible || !part.renderable) continue;
+    // Spine hides the slot container but retains the last mesh or sprite.
+    if (!part?.visible || !part.renderable || !slot.getAttachment()) continue;
     const b = part.getBounds(true);
     if (!(b.x > right || b.right < left || b.y > bottom || b.bottom < top)) return true;
   }
@@ -99,7 +126,8 @@ function needsPetLayers(actors, height) {
     const bottom = actor.bottom - hud.bottom;
     for (let j = i + 1; j < actors.length; j++) {
       const front = actors[j];
-      if (front.x > x + half || front.x + front.extent.width < x - half ||
+      const start = front.x + (front.extent.left || 0);
+      if (start > x + half || start + front.extent.width < x - half ||
           front.bottom < bottom - hud.height - 32 || front.bottom - front.extent.height > bottom + 32) continue;
       const y = bottom - front.bottom + height;
       if (overlapsPetPose(front, x - half - front.x, y - hud.height - 32,
@@ -138,7 +166,7 @@ function createPetScene(width, height) {
   const pass = new PIXI.Container();
   const full = new PIXI.Rectangle(0, 0, width, height);
   const events = new AbortController();
-  let visible = [], atlas, plan, stripe, mode, scale, dpr, limit, samples;
+  let visible = [], atlases = [], plan, stripe, mode, scale, dpr, limit, samples;
   let frame = null, releaseTimer, lost = false, dirty = true, fallback = false;
 
   function limits() {
@@ -154,8 +182,9 @@ function createPetScene(width, height) {
     for (const sprite of output.removeChildren()) {
       sprite.destroy({ texture: true, baseTexture: false });
     }
-    atlas?.destroy(true);
-    atlas = null;
+    for (const group of atlases) group.texture?.destroy(true);
+    atlases = [];
+    plan = null;
   }
 
   function releaseCopy(actor) {
@@ -183,11 +212,12 @@ function createPetScene(width, height) {
     target.mask.enableScissor = false;
     try {
       gl.enable(gl.SCISSOR_TEST);
-      for (let i = 0; i < visible.length; i++) {
-        const { stage, extent } = visible[i];
+      const actors = plan.actors || visible;
+      for (let i = 0; i < actors.length; i++) {
+        const { stage, extent } = actors[i];
         const { x, y } = plan.cells[i];
         gl.scissor(x * scale, y * scale, extent.width * scale, extent.height * scale);
-        target.framebuffer.setViewport(x * scale, y * scale, width * scale, height * scale);
+        target.framebuffer.setViewport((x - (extent.left || 0)) * scale, y * scale, width * scale, height * scale);
         stage.render(target);
         target.batch.flush();
       }
@@ -239,7 +269,10 @@ function createPetScene(width, height) {
   function configure(next) {
     releaseAtlas();
     stripe = null;
-    if (next === 'composite' || next === 'copy') {
+    if (next === 'composite') {
+      atlases = planPetAtlases(visible, scale, limit, samples);
+      if (!atlases.length) next = 'serial';
+    } else if (next === 'copy') {
       plan = packPetCells(visible, scale, limit);
       if (!plan) next = 'serial';
     }
@@ -250,34 +283,35 @@ function createPetScene(width, height) {
     }
     sheet.style.display = 'block';
     sheet.style.top = '';
+    sheet.style.left = '0';
     if (mode === 'direct') {
       const actor = visible[0];
       if (sheet.parentNode !== actor.stageWrap) actor.stageWrap.appendChild(sheet);
       renderer.resolution = scale;
-      renderer.resize(width, height);
       const e = actor.extent;
-      if (sheet.width !== Math.round(e.width * scale)) sheet.width = Math.round(e.width * scale);
-      if (sheet.height !== Math.round(e.height * scale)) sheet.height = Math.round(e.height * scale);
-      sheet.style.width = e.width + 'px';
-      sheet.style.height = e.height + 'px';
+      renderer.resize(e.width, e.height);
+      sheet.style.left = (e.left || 0) + 'px';
     } else if (mode === 'composite') {
       if (sheet.parentNode !== document.body) document.body.prepend(sheet);
       renderer.resolution = dpr;
       if (!fitStripe()) return configure('serial');
-      atlas = PIXI.RenderTexture.create({
-        width: plan.width, height: plan.height, resolution: scale, multisample: samples,
-        mipmap: PIXI.MIPMAP_MODES.OFF, scaleMode: PIXI.SCALE_MODES.LINEAR,
-      });
-      // Verify the actual target before relying on its sample count.
-      if (!checkPetTarget(renderer, atlas.framebuffer, samples, visible.some(a => a.clipping))) {
-        fallback = true;
-        return configure('serial');
+      for (const group of atlases) {
+        group.texture = PIXI.RenderTexture.create({
+          width: group.width, height: group.height, resolution: scale, multisample: samples,
+          mipmap: PIXI.MIPMAP_MODES.OFF, scaleMode: PIXI.SCALE_MODES.LINEAR,
+        });
+        if (!checkPetTarget(renderer, group.texture.framebuffer, samples, group.stencil)) {
+          fallback = true;
+          return configure('serial');
+        }
       }
-      for (let i = 0; i < visible.length; i++) {
-        const { x, y } = plan.cells[i];
-        const e = visible[i].extent;
+      // Grouping affects storage only. Blend in the original DOM order.
+      for (const actor of visible) {
+        const group = atlases.find(g => g.actors.includes(actor));
+        const { x, y } = group.cells[group.actors.indexOf(actor)];
+        const e = actor.extent;
         const frame = new PIXI.Rectangle(x, y, e.width, e.height);
-        const sprite = new PIXI.Sprite(new PIXI.Texture(atlas.baseTexture, frame));
+        const sprite = new PIXI.Sprite(new PIXI.Texture(group.texture.baseTexture, frame));
         // The scene pass uses the original screen projection, even offscreen.
         sprite.scale.y = -1;
         output.addChild(sprite);
@@ -294,6 +328,7 @@ function createPetScene(width, height) {
         if (canvas.width !== Math.round(e.width * scale)) canvas.width = Math.round(e.width * scale);
         if (canvas.height !== Math.round(e.height * scale)) canvas.height = Math.round(e.height * scale);
         canvas.style.width = e.width + 'px';
+        canvas.style.left = (e.left || 0) + 'px';
         canvas.style.height = e.height + 'px';
         canvas.style.display = 'block';
         actor.copy.globalCompositeOperation = 'copy';
@@ -311,11 +346,17 @@ function createPetScene(width, height) {
     const model = stage.children[0];
     const prev = actor.extent;
     actor.clipping = preparePetSlots(model);
+    // Pin the group after the first mask, even if the pose was already
+    // full size. Blink animations must not reallocate on every transition.
+    if (actor.clipping && !actor.masked) {
+      actor.masked = true;
+      dirty = true;
+    }
     const top = parseFloat(actor.root.style.top) || 0;
     // Absolute CSS top snaps to a physical pixel, translated X does not.
     actor.bottom = renderQuality.snapToPhysicalPixel(top, dpr) + height;
     const next = petBufferExtent(model, prev, actor.clipping, width, height, dpr, scale, actor.history);
-    if (next.width !== prev?.width || next.height !== prev.height) {
+    if (next.width !== prev?.width || next.height !== prev.height || next.left !== prev.left) {
       actor.extent = next;
       dirty = true;
     }
@@ -327,10 +368,13 @@ function createPetScene(width, height) {
       return;
     }
     if (mode === 'composite' && fitStripe()) {
-      renderer.render(pass, { renderTexture: atlas, clear: true, blit: true, skipUpdateTransform: true });
+      for (const group of atlases) {
+        plan = group;
+        renderer.render(pass, { renderTexture: group.texture, clear: true, blit: true, skipUpdateTransform: true });
+      }
       for (let i = 0; i < visible.length; i++) {
         const actor = visible[i];
-        output.children[i].position.set(actor.x, actor.bottom - stripe.top);
+        output.children[i].position.set(actor.x + (actor.extent.left || 0), actor.bottom - stripe.top);
       }
       renderer.render(output, { clear: true });
       return;
@@ -342,6 +386,7 @@ function createPetScene(width, height) {
       const { width: w, height: h } = actor.copy.canvas;
       let x = 0, y = 0;
       if (mode === 'serial') {
+        x = (actor.extent.left || 0) * scale;
         renderer.render(actor.stage, { clear: true, skipUpdateTransform: true });
       } else {
         x = plan.cells[i].x * scale;
@@ -359,7 +404,7 @@ function createPetScene(width, height) {
     if (dpr !== window.devicePixelRatio) {
       dpr = window.devicePixelRatio;
       scale = renderQuality.computeRenderResolution(dpr);
-      for (const actor of members) actor.extent = null;
+      for (const actor of members) actor.stage.resetBuffer();
       dirty = true;
     }
     let count = 0;
@@ -382,12 +427,14 @@ function createPetScene(width, height) {
     if (dirty || preferred !== next) {
       preferred = next;
       configure(next);
-    } else if (atlas && !atlas.framebuffer.stencil && visible.some(a => a.clipping) &&
-               !checkPetTarget(renderer, atlas.framebuffer, samples, true)) {
-      fallback = true;
-      configure('serial');
     }
     drawLayers();
+    for (const actor of visible) {
+      if (!actor.onResume) continue;
+      const callback = actor.onResume;
+      actor.onResume = null;
+      callback();
+    }
   }
 
   function schedule() {
@@ -437,9 +484,12 @@ function createPetScene(width, height) {
     const actor = {
       root, stageWrap, stage, separate, overlayBounds, beforeRender, animating, active: false, x: 0,
       history: {},
-      start() { actor.active = true; schedule(); },
-      stop() { actor.active = false; schedule(); },
-      render() { actor.active = true; draw(); },
+      start(onResume) {
+        actor.active = true;
+        if (onResume) actor.onResume = onResume;
+        schedule();
+      },
+      stop() { actor.active = false; actor.onResume = null; schedule(); },
       destroy() {
         if (!members.delete(actor)) return;
         releaseCopy(actor);
@@ -459,10 +509,15 @@ function createPetScene(width, height) {
         petScene = null;
       },
     };
-    stage.resetBuffer = () => { actor.extent = null; };
+    stage.resetBuffer = () => {
+      actor.extent = null;
+      actor.masked = false;
+      actor.history.until = 0;
+    };
     stage.render = function (target) {
       if (mode === 'direct' && target === renderer && !target.renderTexture.current) {
-        target.framebuffer.setViewport(0, 0, width * scale, height * scale);
+        target.projection.update(full, full, scale, true);
+        target.framebuffer.setViewport(-(actor.extent.left || 0) * scale, 0, width * scale, height * scale);
       }
       PIXI.Container.prototype.render.call(this, target);
     };
@@ -473,4 +528,4 @@ function createPetScene(width, height) {
   return { add };
 }
 
-if (typeof module !== 'undefined') module.exports = { packPetCells, preparePetSlots, needsPetLayers, checkPetTarget };
+if (typeof module !== 'undefined') module.exports = { packPetCells, planPetAtlases, preparePetSlots, needsPetLayers, checkPetTarget };

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { packPetCells, preparePetSlots, needsPetLayers, checkPetTarget } = require('../src/renderer/petScene');
+const { packPetCells, planPetAtlases, preparePetSlots, needsPetLayers, checkPetTarget } = require('../src/renderer/petScene');
 const { petBufferExtent } = require('../src/renderer/petStage');
 
 test('a late Spine mask expands its own cell before the cached bounds shortcut', () => {
@@ -65,12 +65,44 @@ test('atlas plans stay in actor order and do not overlap at any supported count'
   }
 });
 
+test('mixed atlases isolate stencil without changing actor order and reject unsupported sizes', () => {
+  const large = { extent: { width: 360, height: 420 }, masked: true };
+  const small = { extent: { width: 152, height: 168 } };
+  const last = { ...small };
+  const actors = [small, large, last];
+  const [plain, clips] = planPetAtlases(actors, 3, 8192, 4);
+  assert.deepEqual(plain.actors, [small, last]);
+  assert.equal(plain.stencil, false);
+  assert.deepEqual(clips.actors, [large]);
+  assert.equal(clips.stencil, true);
+  assert.equal(actors[1], large);
+  assert.equal(planPetAtlases([small, last], 3, 8192, 4).length, 1);
+  assert.equal(planPetAtlases([large, { ...large }], 3, 8192, 4).length, 1);
+  assert.deepEqual(planPetAtlases(actors, 3, 1024, 4), []);
+  const oversized = Array.from({ length: 8 }, (_, i) => ({ ...large, masked: i % 2 === 0 }));
+  assert.deepEqual(planPetAtlases(oversized, 4, 16384, 4), []);
+});
+
+test('a detached mesh is skipped until its slot becomes active again', () => {
+  let active = true, updates = 0;
+  const mesh = { visible: true, renderable: true, verticesBuffer: { update() { updates++; } } };
+  const slot = { currentMesh: mesh, getAttachment: () => active ? {} : null };
+  const model = { skeleton: { slots: [slot] } };
+  preparePetSlots(model);
+  active = false;
+  preparePetSlots(model);
+  assert.equal(updates, 1);
+  active = true;
+  preparePetSlots(model);
+  assert.equal(updates, 2);
+});
+
 test('a deform changes Pixi bounds before the same frame is drawn, even with a static transform', t => {
   const { settings } = require('@pixi/settings');
   t.mock.method(settings.ADAPTER, 'createCanvas', () => ({ getContext: () => null }));
   const { SimpleMesh } = require('@pixi/mesh-extras');
   const mesh = new SimpleMesh(undefined, new Float32Array([0, 0, 10, 0, 0, 5]));
-  const model = { skeleton: { slots: [{ currentMesh: mesh }] } };
+  const model = { skeleton: { slots: [{ currentMesh: mesh, getAttachment: () => ({}) }] } };
   assert.equal(mesh.getBounds().width, 10);
   for (const width of [100, 25, 310]) {
     mesh.vertices[2] = width;
@@ -85,13 +117,21 @@ test('only an earlier HUD under a later body needs copy, including partially mas
   const hud = { center: 180, bottom: 180, width: 100, height: 24 };
   const body = { x: 140, right: 220, y: 221, bottom: 400, width: 80, height: 179 };
   const mesh = { visible: true, renderable: true, getBounds: () => body };
-  const model = { getBounds: () => body, skeleton: { slots: [{ currentMesh: mesh }] } };
+  const slot = { currentMesh: mesh, getAttachment: () => ({}) };
+  const model = { getBounds: () => body, skeleton: { slots: [slot] } };
   const back = { x: 0, bottom: 420, separate: () => false, overlayBounds: () => hud };
   const front = { ...back, x: 160, extent: { width: 360, height: 420 }, stage: { children: [model] } };
   const layers = () => needsPetLayers([back, front], 420);
   assert.equal(layers(), false);
   front.x = 0;
   assert.equal(layers(), true);
+  slot.getAttachment = () => null;
+  assert.equal(layers(), false);
+  slot.getAttachment = () => ({});
+  front.extent = { left: 136, width: 96, height: 420 };
+  front.x = -110;
+  assert.equal(layers(), true);
+  front.x = 0;
   front.clipping = true;
   model.getBounds = () => assert.fail('never trust clipped bounds');
   assert.equal(layers(), true);

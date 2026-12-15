@@ -3,16 +3,16 @@
   <h1>ArkMates</h1>
   <p><strong>AI 任务完成时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.8.12 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.8.13 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.12/ArkMates-Setup-1.8.12.exe">Windows 安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.12/ArkMates-1.8.12-win-x64.zip">Windows 便携版</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.12/ArkMates-1.8.12-linux-amd64.deb">Ubuntu DEB</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.12/ArkMates-1.8.12-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.12/ArkMates-1.8.12-mac-arm64.dmg">macOS arm64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.12/ArkMates-1.8.12-mac-arm64.zip">arm64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.12/ArkMates-1.8.12-mac-x64.dmg">macOS x64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.12/ArkMates-1.8.12-mac-x64.zip">x64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.13/ArkMates-Setup-1.8.13.exe">Windows 安装版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.13/ArkMates-1.8.13-win-x64.zip">Windows 便携版</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.13/ArkMates-1.8.13-linux-amd64.deb">Ubuntu DEB</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.13/ArkMates-1.8.13-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.13/ArkMates-1.8.13-mac-arm64.dmg">macOS arm64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.13/ArkMates-1.8.13-mac-arm64.zip">arm64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.13/ArkMates-1.8.13-mac-x64.dmg">macOS x64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.13/ArkMates-1.8.13-mac-x64.zip">x64 ZIP</a> ·
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
   </p>
 </div>
@@ -43,7 +43,9 @@ ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT 和 Clau
 
 **资源占用**　单屏启动时，最多 12 只桌宠共用一个透明窗口和一个 WebGL 渲染器。每只桌宠仍有自己的动画、提醒和点击区域。暂时不需要的桌宠可以直接在队列里隐藏，隐藏期间暂停绘制和巡逻计时，显示后自动恢复。多屏启动时沿用独立窗口以适配各屏幕的缩放比例。
 
-**多桌宠绘制**　工具状态、番茄钟和提醒气泡没有被前方干员遮挡时，可继续共用画布。发生遮挡、编辑巡逻线或播放落地动画时自动分层，无需手动设置。绘制区域按当前动作扩展，动作范围稳定缩小后可回收多余空间。带遮罩的角色仍保留完整绘制区域。
+**画质与显存**　单只和多只桌宠都会在像素对齐时省去左、右和上方的透明区域，动作变大时先扩展绘制区域再绘制。带遮罩的角色保留完整绘制区域。混合显示时，如果分组能节省显存，就只为需要遮罩的那组分配遮罩缓冲。无需手动设置，分辨率、抗锯齿和动画刷新策略保持不变。
+
+**多桌宠绘制**　工具状态、番茄钟和提醒气泡没有被前方干员遮挡时，可继续共用画布。发生遮挡、编辑巡逻线或播放落地动画时自动分层。动作范围稳定缩小后可回收多余空间。从托盘选择「显示全部桌宠」恢复多只桌宠时，同一帧恢复的角色一起绘制。
 
 | 想做什么 | 设置入口 |
 | --- | --- |
@@ -357,8 +359,8 @@ ArkMates/
 │       ├── audioPlayer.js          # 解码缓存、输出预热、顺序播放、超时恢复与取消
 │       ├── click-fallback.wav      # 本地合成的备用点击音，含预热段
 │       ├── petHost.js              # 桌宠挂载、独立事件分发和统一命中采样
-│       ├── petScene.js             # 单只直绘、多只画布分区、网格顶点同步、浮层遮挡判断与显卡兼容回退
-│       ├── petStage.js             # 保持原投影与像素密度，遮罩保护、按姿势扩容与稳定后收缩
+│       ├── petScene.js             # 单只直绘、多只遮罩分组、浮层遮挡判断、合并恢复绘制与显卡兼容回退
+│       ├── petStage.js             # 保持原投影与像素密度，三边透明区域裁剪、遮罩保护与按姿势扩缩
 │       ├── modelCache.js           # 透明度加载、模型共享、引用计数和闲置资源回收
 │       ├── renderQuality.js        # 高清超采样、Spine 纹理过滤与显示缩放监听
 │       ├── skinSelection.js        # 服装选择优先级、翻页与按需下载部署
@@ -405,8 +407,8 @@ ArkMates/
 | [petSettings.test.js](./tests/petSettings.test.js) | 队列编号与预览同步、隐藏和移除后的编号、旧主进程兼容、换装、声音设置与 12 只添加上限 |
 | [petSurface.test.js](./tests/petSurface.test.js) | 共享窗口、独立定位、拖动中断、批量命中与窗口几何复用、显示器接入和跨屏拆分 |
 | [sharedMouse.test.js](./tests/sharedMouse.test.js) | 静止光标查询合并、隐藏和销毁时解除轮询 |
-| [petClip.test.js](./tests/petClip.test.js) | 2 到 12 只画布分区、浮层遮挡、网格变形、动画中途出现的遮罩、采样数和显卡限制 |
-| [petStage.test.js](./tests/petStage.test.js) | 透明边缘、绘图区域扩容与稳定收缩、物理像素对齐、完整画布回退和恢复动画 |
+| [petClip.test.js](./tests/petClip.test.js) | 2 到 12 只画布分区、混合遮罩分组、浮层遮挡、附件卸下与网格变形、采样数和显卡限制 |
+| [petStage.test.js](./tests/petStage.test.js) | 左侧偏移、双向扩容与稳定收缩、物理像素对齐、遮罩出现时恢复完整画布和恢复动画 |
 | [modelCache.test.js](./tests/modelCache.test.js) | 贴图解码设置、快速换装、并发加载、引用保护、过期和失败重试 |
 | [renderResources.test.js](./tests/renderResources.test.js) | 纹理与着色器回收、同款角色隔离、素材目录切换、加载失败和媒体释放 |
 | [petWindow.test.js](./tests/petWindow.test.js) | 透明窗口生命周期、首次绘制、托盘与重复启动、对话焦点 |
