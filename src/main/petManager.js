@@ -335,6 +335,7 @@ class PetManager {
       beforeCrossing: key => this.splitGroup(this.instances.get(key)),
     }));
     this.activeTools = [];
+    this.approvalTools = [];
     this.changed = deps.changed || (() => {});
   }
 
@@ -405,16 +406,20 @@ class PetManager {
 
   monitorStatus(event) {
     this.activeTools = Array.isArray(event.activeTools) ? event.activeTools : [];
-    for (const pet of this.store.data.pets) this.sendStatus(pet, event);
+    this.approvalTools = event.approvalTools || [];
+    const speaker = this.store.data.pets.find(pet => pet.visible && pet.monitors.receiveAlerts);
+    for (const pet of this.store.data.pets) this.sendStatus(pet, event, pet === speaker);
   }
 
-  sendStatus(pet, event) {
+  sendStatus(pet, event, speaker = false) {
     const instance = this.instances.get(pet.id);
     if (!instance) return;
     const activeTools = pet.visible && pet.monitors.walkWhileWorking ? this.activeTools : [];
     instance.walkController.setWorking(activeTools.length > 0);
     const state = pet.visible && pet.monitors.receiveAlerts ? event.state : 'idle';
-    instance.send('monitor:status', { ...event, activeTools, state });
+    const approvalTools = pet.visible && (pet.monitors.receiveAlerts || pet.monitors.walkWhileWorking)
+      ? this.approvalTools : [];
+    instance.send('monitor:status', { ...event, activeTools, approvalTools, speaker, state });
   }
 
   sync(prev, next) {
@@ -425,7 +430,8 @@ class PetManager {
       if (['walk','scale','randomWalk','lockPosition'].some(k => JSON.stringify(old?.[k]) !== JSON.stringify(pet[k]))) {
         i.walkController.updateConfig(pet);
       }
-      if (old?.visible !== pet.visible || old?.monitors.walkWhileWorking !== pet.monitors.walkWhileWorking) {
+      if (old?.visible !== pet.visible || old?.monitors.walkWhileWorking !== pet.monitors.walkWhileWorking ||
+          old?.monitors.receiveAlerts !== pet.monitors.receiveAlerts) {
         this.sendStatus(pet, { state: 'idle' });
       }
       if (!pet.visible || !pet.reminders.receiveReminders) i.send('reminder:pomodoro-state', { active: false });

@@ -1466,6 +1466,8 @@ select.field-input option {
 #voice-hint { flex: 1 1 140px; }
 .click-audio label:has(input:disabled) { opacity: 0.5; }
 .monitor-card .alert-choice { flex-basis: 100%; padding-top: 9px; border-top: 1px solid var(--rhodes-line); }
+.monitor-card .hook-settings { flex-basis: 100%; font-size: 12px; }
+.hook-settings span { flex: 1 1 200px; overflow-wrap: anywhere; }
 
 .monitor-card {
   flex-wrap: wrap;

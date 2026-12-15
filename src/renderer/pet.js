@@ -9,7 +9,19 @@ function advanceHiddenPose(spine, now = Date.now()) {
   if (spine.state.tracks[0]?.next) spine.update(0);
 }
 
-if (typeof module !== 'undefined') module.exports = { advanceHiddenPose };
+const APPROVAL_LINE = '博士，这里有个权限需要你审批。';
+const TOOL_LABELS = { antigravity: 'Antigravity', codex: 'Codex', dsh: 'DSH 客户端', claude: 'Claude Code' };
+
+function statusPills(active, approvals) {
+  const labels = new Set([...approvals.map(id => TOOL_LABELS[id]).filter(Boolean), ...active]);
+  return [...labels].map(label => {
+    const tool = Object.keys(TOOL_LABELS).find(id => TOOL_LABELS[id] === label);
+    const waiting = approvals.includes(tool);
+    return { tool, label, waiting, text: label + (waiting ? ' 等待审批' : ' 运行中…') };
+  });
+}
+
+if (typeof module !== 'undefined') module.exports = { advanceHiddenPose, statusPills, APPROVAL_LINE };
 
 function createPetActor(root, petId, api, acquireModel) {
   const part = name => root.querySelector('[data-part="' + name + '"]');
@@ -70,6 +82,7 @@ function createPetActor(root, petId, api, acquireModel) {
   let dragLastScreenX = 0;
   let dragLastScreenY = 0;
   let currentAlertTool = null;
+  let liveApproval = false;
   let alertHideTimer = null;
   let cachedPetTopY = null;
   let cachedOverlayW = 0;
@@ -342,8 +355,10 @@ function createPetActor(root, petId, api, acquireModel) {
     }
   }
 
-  function showBubble(tag, title, detail, toolId = null, autoHideMs = 10000) {
+  function showBubble(tag, title, detail, toolId = null, autoHideMs = 10000, approval = false) {
     currentAlertTool = toolId;
+    liveApproval = approval;
+    alertBubble.classList.toggle('approval', title === APPROVAL_LINE);
     alertTag.textContent = tag;
     alertTitle.textContent = title;
     alertDetail.textContent = detail;
@@ -354,12 +369,7 @@ function createPetActor(root, petId, api, acquireModel) {
 
     if (alertHideTimer) clearTimeout(alertHideTimer);
     if (autoHideMs > 0) {
-      alertHideTimer = setTimeout(() => {
-        alertBubble.classList.add('hidden');
-        overlayReady = false;
-        currentAlertTool = null;
-        api.setWalkPause('alert', false);
-      }, autoHideMs);
+      alertHideTimer = setTimeout(hideBubble, autoHideMs);
     }
   }
 
@@ -368,6 +378,7 @@ function createPetActor(root, petId, api, acquireModel) {
     alertBubble.classList.add('hidden');
     overlayReady = false;
     currentAlertTool = null;
+    liveApproval = false;
     api.setWalkPause('alert', false);
   }
 
@@ -684,7 +695,8 @@ function createPetActor(root, petId, api, acquireModel) {
     }
     const changed = key => JSON.stringify(nextCfg.audio[key]) !== JSON.stringify(config?.audio?.[key]);
     if (opChanged || rootChanged || changed('defaults') || changed('perOperator')) player.cancelClick();
-    if (opChanged || rootChanged || !nextCfg.soundEnabled || changed('alerts')) player.cancelAlert();
+    if (opChanged || rootChanged || !nextCfg.soundEnabled || changed('alerts') ||
+        config?.approvalSpeech !== nextCfg.approvalSpeech) player.cancelAlert();
     config = nextCfg;
     syncDrawing(config);
     if (opChanged || rootChanged) {
@@ -710,33 +722,25 @@ function createPetActor(root, petId, api, acquireModel) {
     }
   });
 
-  function resolveToolIdFromLabel(label) {
-    const lower = String(label || '').toLowerCase();
-    if (lower.includes('antigravity')) return 'antigravity';
-    if (lower.includes('codex')) return 'codex';
-    if (lower.includes('dsh')) return 'dsh';
-    if (lower.includes('claude code')) return 'claude';
-    return null;
-  }
-
-  function renderStatusList(activeTools) {
-    const nextKey = activeTools.join('|');
+  function renderStatusList(activeTools, approvals) {
+    const nextKey = activeTools.join('|') + '/' + approvals.join('|');
     if (nextKey === lastStatusToolsKey) {
       return false;
     }
     lastStatusToolsKey = nextKey;
     overlayReady = false;
     statusList.innerHTML = '';
-    if (!activeTools.length) {
+    if (!activeTools.length && !approvals.length) {
       statusList.classList.add('hidden');
       return true;
     }
     const frag = document.createDocumentFragment();
-    for (const label of activeTools) {
-      const toolId = resolveToolIdFromLabel(label);
+    for (const item of statusPills(activeTools, approvals)) {
+      const { label, tool: toolId } = item;
       const pill = document.createElement('button');
       pill.type = 'button';
       pill.className = `status-pill${toolId ? ` tool-${toolId}` : ''}`;
+      if (item.waiting) pill.classList.add('approval');
       pill.title = toolId === 'claude' ? '点击尝试切回标题含 Claude Code 的终端或编辑器' : `点击切到 ${label}`;
 
       const dot = document.createElement('span');
@@ -744,7 +748,7 @@ function createPetActor(root, petId, api, acquireModel) {
       dot.setAttribute('aria-hidden', 'true');
 
       const text = document.createElement('span');
-      text.textContent = `${label} 运行中…`;
+      text.textContent = item.text;
 
       pill.appendChild(dot);
       pill.appendChild(text);
@@ -760,12 +764,14 @@ function createPetActor(root, petId, api, acquireModel) {
 
   api.onMonitorStatus((evt) => {
     const active = Array.isArray(evt.activeTools) ? evt.activeTools : [];
-    const listChanged = renderStatusList(active);
+    const approvals = evt.approvalTools || [];
+    if (liveApproval && !approvals.includes(currentAlertTool)) {
+      player.cancelAlert();
+      hideBubble();
+    }
+    if (renderStatusList(active, approvals)) requestAnimationFrame(positionOverlay);
     if (active.length > 0) {
       isWorking = true;
-      if (listChanged) {
-        requestAnimationFrame(positionOverlay);
-      }
       if (!isWalkingNow) {
         playAnim('move', true, false, 1.0);
       }
@@ -776,7 +782,14 @@ function createPetActor(root, petId, api, acquireModel) {
       }
     }
 
-    if (evt.state === 'completed') {
+    if (evt.state === 'approval') {
+      playAnim('interact', false, true);
+      if (!evt.mutedByFocus) {
+        if (evt.speaker) player.alert(evt.tool, false, APPROVAL_LINE);
+        showBubble(`${evt.label} · 等待审批`, APPROVAL_LINE,
+          '点击切回客户端，查看后再决定', evt.tool, 15000, !evt.preview);
+      }
+    } else if (evt.state === 'completed') {
       playAnim('interact', false, true);
       if (!evt.mutedByFocus) {
         player.alert(evt.tool);

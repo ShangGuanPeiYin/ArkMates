@@ -39,7 +39,7 @@ class DshMonitor extends SessionMonitor {
     if (typeof open !== 'boolean') return;
     cursor.key = key;
     const promptAt = rows.sessionListMetadata?.val?.lastPromptAt;
-    return { open, seq: rows.turnBoundary?.seq, turns: boundary?.lastTurn ?? rows.sessionStats?.val?.turns,
+    return { open, start, seq: rows.turnBoundary?.seq, turns: boundary?.lastTurn ?? rows.sessionStats?.val?.turns,
       time: Math.max(stat.mtimeMs, Number(promptAt) || 0), promptAt };
   }
 
@@ -81,9 +81,12 @@ class DshMonitor extends SessionMonitor {
         this.update(file, 'done');
       }
       cursor.open = e.open;
-      cursor.turns = e.turns;
+      if (e.turns !== undefined) cursor.turns = e.turns;
+      if (Number.isInteger(e.start)) cursor.start = e.start;
     }
     if (Date.now() - cursor.lastChange > STALE_MS) this.update(file, 'cancel');
+    const { requests, sequence } = cursor.journal;
+    if (requests) this.setApprovals(file, sequence < cursor.start ? new Set() : requests);
   }
 
   readLegacyLog(stat, prev) {

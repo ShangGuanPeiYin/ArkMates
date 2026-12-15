@@ -400,8 +400,8 @@
         <header class="page-head">
           <div class="page-head-text">
             <div class="section-code" translate="no">// 03 TELEMETRY MONITORS</div>
-            <h1>AI 工具监测与完成提醒</h1>
-            <p class="page-desc">纯本地只读监听工作状态，回复完成后由干员动作、气泡与提示音通知你</p>
+            <h1>AI 工具监测与提醒</h1>
+            <p class="page-desc">等待审批或回复完成时，干员会提醒你。点击气泡可尝试切回原窗口，审批仍需在对应工具中操作。</p>
           </div>
         </header>
 
@@ -416,7 +416,7 @@
               <div class="tool-badge ag" translate="no" aria-hidden="true">AG</div>
               <div class="monitor-copy">
                 <div class="m-title">Antigravity（本机对话）</div>
-                <div class="m-desc">监测 <code translate="no">~/.gemini/antigravity</code> 本地对话与工具调用结束状态</div>
+                <div class="m-desc">从本机会话识别工具等待审批和回复完成</div>
               </div>
             </div>
             <div class="monitor-right">
@@ -433,7 +433,7 @@
               <div class="tool-badge cx" translate="no" aria-hidden="true">CX</div>
               <div class="monitor-copy">
                 <div class="m-title">OpenAI Codex</div>
-                <div class="m-desc">分别跟踪本机各个 Codex 会话，任务完成后提醒，中断时不提醒</div>
+                <div class="m-desc">完成提醒默认开启。审批提醒需安装并信任 Hook。</div>
               </div>
             </div>
             <div class="monitor-right">
@@ -450,7 +450,7 @@
               <div class="tool-badge dsh" translate="no" aria-hidden="true">DS</div>
               <div class="monitor-copy">
                 <div class="m-title">DSH 客户端（DSH NEXT）</div>
-                <div class="m-desc">读取 DSH NEXT 的本机会话状态，整轮回复结束后提醒</div>
+                <div class="m-desc">从 DSH NEXT 会话日志识别权限申请和回复完成</div>
               </div>
             </div>
             <div class="monitor-right">
@@ -467,7 +467,7 @@
               <div class="tool-badge claude" translate="no" aria-hidden="true">CC</div>
               <div class="monitor-copy">
                 <div class="m-title" translate="no">Claude Code</div>
-                <div class="m-desc">监测终端和 VS Code 插件的本机会话，整轮回复结束后提醒</div>
+                <div class="m-desc">监测终端和 VS Code 会话。审批提醒需安装 Hook。</div>
               </div>
             </div>
             <div class="monitor-right">
@@ -510,7 +510,7 @@
             <label class="toggle-row">
               <div class="toggle-copy">
                 <div class="toggle-title">启用通知音</div>
-                <div class="toggle-sub">控制工具完成与定时提醒，不影响点击互动</div>
+                <div class="toggle-sub">控制审批、工具完成与定时提醒，不影响点击互动</div>
               </div>
               <span class="switch">
                 <input id="cfg-sound" name="soundEnabled" type="checkbox" />
@@ -530,6 +530,16 @@
             </label>
           </div>
 
+          <label class="toggle-row">
+            <div class="toggle-copy">
+              <div class="toggle-title">朗读审批提醒</div>
+              <div class="toggle-sub">优先使用系统本地普通话语音。关闭或没有可用语音时使用工具通知音，静音时仅显示提醒。</div>
+            </div>
+            <span class="switch">
+              <input id="cfg-approval-speech" name="approvalSpeech" type="checkbox" />
+              <span class="slider" aria-hidden="true"></span>
+            </span>
+          </label>
           <div class="slider-box volume-box">
             <div class="slider-head">
               <label for="cfg-volume">通知音量</label>

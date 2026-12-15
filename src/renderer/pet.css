@@ -165,6 +165,14 @@ body {
   --pill-border: rgba(217, 119, 6, 0.42);
 }
 
+.status-pill.approval {
+  --pill-accent: #c2410c;
+  --pill-border: #f59e0b;
+  background: #fffbeb;
+  color: #92400e;
+  font-weight: 700;
+}
+
 .pulse-dot {
   width: 7px;
   height: 7px;
@@ -232,6 +240,14 @@ body {
 [data-part="alert-bubble"]:hover {
   background: #ffffff;
   border-color: var(--rhodes-cyan);
+}
+
+[data-part="alert-bubble"].approval {
+  border-color: #f59e0b;
+}
+
+[data-part="alert-bubble"].approval .tag {
+  background: #92400e;
 }
 
 [data-part="alert-bubble"]:focus-visible {

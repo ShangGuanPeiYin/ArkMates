@@ -1,8 +1,8 @@
 const os = require('node:os');
 const path = require('node:path');
-const { JsonlMonitor, entries } = require('./sessionMonitor');
+const { HookMonitor, entries } = require('./sessionMonitor');
 
-class CodexMonitor extends JsonlMonitor {
+class CodexMonitor extends HookMonitor {
   constructor(sessionsDir) {
     super('codex', 'Codex', 1000);
     const home = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
@@ -10,6 +10,7 @@ class CodexMonitor extends JsonlMonitor {
   }
 
   get watchDir() { return this.sessionsDir; }
+  get hookHome() { return path.dirname(this.sessionsDir); }
 
   async listFiles() {
     const files = [];
@@ -25,9 +26,13 @@ class CodexMonitor extends JsonlMonitor {
   }
 
   signal(row, cursor) {
+    if (row?.type === 'response_item' && ['function_call_output', 'custom_tool_call_output'].includes(row.payload?.type)) {
+      cursor.progressAt = Date.parse(row.timestamp) || Date.now();
+    }
     if (row?.type !== 'event_msg' || !row.payload) return;
     const { type, turn_id: id } = row.payload;
     if (type === 'task_started') {
+      cursor.progressAt = Date.parse(row.timestamp) || 0;
       cursor.turn = id;
       return 'start';
     }

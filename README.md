@@ -1,26 +1,27 @@
 <div align="center">
   <img src="./assets/icon.png" alt="ArkMates" width="96" height="96" />
   <h1>ArkMates</h1>
-  <p><strong>AI 任务完成时，让《明日方舟》干员提醒你。</strong></p>
+  <p><strong>AI 等待审批或完成任务时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.8.13 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.8.14 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.13/ArkMates-Setup-1.8.13.exe">Windows 安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.13/ArkMates-1.8.13-win-x64.zip">Windows 便携版</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.13/ArkMates-1.8.13-linux-amd64.deb">Ubuntu DEB</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.13/ArkMates-1.8.13-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.13/ArkMates-1.8.13-mac-arm64.dmg">macOS arm64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.13/ArkMates-1.8.13-mac-arm64.zip">arm64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.13/ArkMates-1.8.13-mac-x64.dmg">macOS x64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.13/ArkMates-1.8.13-mac-x64.zip">x64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.14/ArkMates-Setup-1.8.14.exe">Windows 安装版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.14/ArkMates-1.8.14-win-x64.zip">Windows 便携版</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.14/ArkMates-1.8.14-linux-amd64.deb">Ubuntu DEB</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.14/ArkMates-1.8.14-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.14/ArkMates-1.8.14-mac-arm64.dmg">macOS arm64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.14/ArkMates-1.8.14-mac-arm64.zip">arm64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.14/ArkMates-1.8.14-mac-x64.dmg">macOS x64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.14/ArkMates-1.8.14-mac-x64.zip">x64 ZIP</a> ·
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
   </p>
 </div>
 
-ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT 和 Claude Code 的运行状态。任务完成后，点击气泡可尝试切回对应工具。四个工具可以同时显示，番茄钟倒计时也能一起看。
+ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT 和 Claude Code 的运行状态。收到权限请求时，干员会说「博士，这里有个权限需要你审批。」点击气泡可尝试切回对应工具。Codex 和 Claude Code 的审批提醒需要先[安装本地 Hook](#03-ai-工具监测)。
 
 <div align="center">
   <img src="./assets/screenshots/pet-hud.png" alt="桌面干员头顶的任务状态与倒计时" width="360" />
+  <img src="./assets/screenshots/pet-approval.png" alt="DSH 客户端等待审批时，阿米娅提醒博士处理权限申请" width="300" />
 </div>
 
 **工具监测、桌面巡逻、点击互动和定时提醒都不需要 API Key。** 想和干员聊天时，再连接自己的模型。
@@ -113,13 +114,21 @@ ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT 和 Clau
 
 ## 03 AI 工具监测
 
-每张工具卡都可以单独开关监测、选择通知音和测试提醒。即使没有安装对应工具，也可以点击「测试提醒」检查动作、气泡和通知音。
+每张工具卡都可以单独开关监测、选择通知音和测试提醒。「测试审批」可预览权限提醒，「测试提醒」可预览任务完成。两者都不发起真实操作，也不能证明客户端已接通。
+
+**审批提醒**　干员头顶会显示橙色「等待审批」标记，气泡显示 15 秒。关闭气泡后仍可点标记尝试切回原窗口。请在原客户端核对操作内容，再选择允许或拒绝。桌宠不会替你做决定，也不会显示申请中的命令或路径。
+
+- **DSH NEXT** 直接识别本机会话日志中的申请和决定。只有旧版活动日志时无法识别审批。
+- **Antigravity** 读取本机 App 会话中的工具等待状态。客户端需写入可识别的步骤状态，普通工具调用、排队和长时间未回复不会触发。
+- **Codex 和 Claude Code** 需要能运行 `node` 的 Node.js 环境。在相应工具卡点「安装审批 Hook」，确认后会在工具配置目录中写入 `arkmates-approvals/notifyApproval.cjs`，并向 `hooks.json`（Codex）或 `settings.json`（Claude Code）添加 `PermissionRequest` 处理程序。按需在原客户端重开会话。Codex 还需在「设置 → Hooks」或 CLI 的 `/hooks` 中审核并信任这条命令。可在同一张卡点「移除审批 Hook」。关闭监测会停止桌宠提醒，移除 Hook 才会停止客户端调用脚本。
+
+脚本仅创建以会话文件名哈希命名的空标记，监测器按修改时间和工具结果更新状态。客户端需要提供本机会话文件及其路径。没有触发 Hook 的审批不会提示，其他 Hook 立即作出决定时可能短暂提示。同一会话内的并行申请共用一个标记，收到后续工具结果或任务结束才会清除，耗时工具可能晚一些恢复显示。参见 [Codex Hooks](https://learn.chatgpt.com/docs/hooks) 和 [Claude Code Hooks](https://code.claude.com/docs/en/hooks#permissionrequest)。
 
 **运行标记** 跟随正在处理的任务。只打开客户端不会持续显示标记。同一工具的多个会话共用一个标记，其中一个完成时，其他任务仍会保持运行状态。启动时会尝试恢复近期未结束的任务，不重播历史完成提醒。连续 30 分钟没有会话活动时会清除标记，不发完成提醒。
 
 **Claude Code 默认开启。** 从终端或 VS Code 官方插件发起新任务，干员头顶会显示「Claude Code 运行中…」。多个会话共用一个状态标记，每轮回复完成时分别提醒。工具调用和思考片段不触发完成提醒。已有历史不会在启动时重播。
 
-监测只读本机的 Claude Code 会话文件，不需要 API Key，也不修改 Claude 配置。若自定义了 `CLAUDE_CONFIG_DIR`，请确保启动 ArkMates 的环境也能读取同一变量。仅远程主机有记录、未保存本地会话或使用普通 Claude 网页与桌面聊天时无法监测。
+完成提醒只读本机的 Claude Code 会话文件，不需要 API Key。若自定义了 `CLAUDE_CONFIG_DIR`，请确保启动 ArkMates 的环境也能读取同一变量。仅远程主机有记录、未保存本地会话或使用普通 Claude 网页与桌面聊天时无法监测。
 
 Claude Code 的免打扰需要识别到受支持的终端或编辑器，且标题含「Claude Code」。点击状态或气泡时，如果没有匹配窗口或有多个候选窗口，桌宠不会猜测该切到哪个窗口。
 
@@ -129,7 +138,8 @@ Claude Code 的免打扰需要识别到受支持的终端或编辑器，且标�
 | --- | --- |
 | 默认通知音 | 选择「跟随默认通知音」的工具，以及番茄钟和喝水提醒 |
 | 工具卡上的通知音 | 只覆盖该工具。选「静音」仍保留动作与气泡 |
-| 启用通知音、通知音量 | 控制工具完成和定时提醒，不影响单击干员的音效与语音 |
+| 启用通知音、通知音量 | 控制审批、工具完成和定时提醒，不影响单击干员的音效与语音 |
+| 朗读审批提醒 | 默认使用系统本地普通话语音，多只干员只读一次。关闭或系统没有可用语音时使用工具通知音。静音时只显示动作与文字 |
 | 前台窗口自动免打扰 | 对应工具在前台时只保留干员动作，不弹气泡、不响铃。运行标记会先更新，无需等待前台窗口检查 |
 
 可选双音节合成音、五种游戏音效、当前干员的信赖触摸语音、本地文件或静音。信赖触摸语音跟随干员配音语种，音量跟随通知音量。支持 MP3、WAV、OGG、M4A 和 FLAC，文件丢失或无法播放时会回退到合成音。
@@ -141,7 +151,7 @@ Claude Code 的免打扰需要识别到受支持的终端或编辑器，且标�
 
 | 工具 | 本机检查位置 | 判断方式 |
 | --- | --- | --- |
-| Antigravity | `~/.gemini/antigravity/brain/<会话>/.system_generated/logs/transcript.jsonl` | 按会话读取用户输入、工具调用和最终回复，工具调用期间保留运行标记 |
+| Antigravity | `~/.gemini/antigravity/brain/<会话>/.system_generated/logs/transcript.jsonl` 和同一应用目录下的 `conversations/<会话>.db` | 按会话读取用户输入、工具调用和最终回复，检查近期工具步骤的 WAITING 状态 |
 | OpenAI Codex | `~/.codex/sessions` 或 `$CODEX_HOME/sessions` 下的 `rollout-*.jsonl` | 按文件追踪新增记录，用任务开始、执行进度、完成和中断事件判断状态。自定义路径需让 ArkMates 也能读取相同的环境变量 |
 | DSH NEXT | `~/.dsh/sessions` 下的 `session.v4.jsonl.zstd` 和 `~/.dsh/storages/session_projcache/sessions` | 直接识别任务起止和中断事件，用会话缓存补充缺失记录。没有这些记录的旧版依据 `~/.dsh/logs/desktop-next.log` 的活动和静默期估算，可能有误差 |
 | Claude Code | `~/.claude/projects/<项目>/*.jsonl` 或 `$CLAUDE_CONFIG_DIR/projects` | 识别用户输入、最终回复的 `end_turn` 和 `turn_duration`。中断或连续 30 分钟无日志写入时清除运行状态，不发送完成提醒 |
@@ -234,7 +244,7 @@ Windows 和 macOS 会监听 Codex 与 DSH 会话目录的变化，合并短时�
 | 单击干员 | 触发互动动作，按设置播放点击音效与语音 |
 | 拖动干员 | 移动位置，可跨屏拖动。锁定桌面位置后不可拖动 |
 | 双击干员或按 `Alt + Shift + Space` | 打开或收起快捷对话，两个入口可独立关闭 |
-| 点击运行状态胶囊或完成气泡 | 切回对应的 AI 工具 |
+| 点击状态标记、审批或完成气泡 | 尝试切回对应的 AI 工具 |
 | 右键干员 | 对话、锁定、编辑、添加、隐藏或移除桌宠 |
 | 右键托盘图标 | 管理队列、启动番茄钟、调整提示音、检查更新、重启软件或退出 |
 | 双击托盘图标 | 打开 PRTS 设置终端 |
@@ -264,7 +274,7 @@ Windows 和 macOS 会监听 Codex 与 DSH 会话目录的变化，合并短时�
 | 模型与目录索引 | 下载前确认的素材目录。Windows 默认使用 `安装目录\ark-models`，旧版已有的 `%APPDATA%\ArkMates\ark-models` 仍可使用 |
 | 游戏音频 | 随素材库按需缓存到其下的 `arkmates-audio` |
 
-- **工具监测**只读检查本机会话和日志。监测本身不会把工具对话或代码发给模型。
+- **工具监测**只读检查本机会话、日志和审批标记。仅在确认安装或移除审批 Hook 时更新对应工具配置。监测本身不会把工具对话或代码发给模型。
 - **模型连接**会向所选接口发送请求。「测试连接」仅发送简短测试消息。聊天会附带相关历史、摘要和记忆，启用干员档案时还可能附带档案、台词和专属补充。记忆整理会发送待整理的消息、摘要和记忆。
 - **素材下载**按需进行。同步目录或下载模型会写入选定目录。游戏音频优先从 `torappu.prts.wiki` 获取，失败后尝试 GitHub 上的 ArknightsAssets2。语音请求路径包含干员编号与语种。自定义音频从本地读取。
 
@@ -349,7 +359,9 @@ ArkMates/
 │   │   ├── conversationService.js  # 流式请求、停止、重生成与会话隔离
 │   │   ├── memoryStore.js          # 多会话、分层记忆与旧版迁移
 │   │   ├── monitors/               # Antigravity、Codex、DSH、Claude Code 监听器及状态管理
-│   │   │   ├── dshTurns.js         # 从 DSH 分帧压缩日志中提取任务起止事件
+│   │   │   ├── approvalHooks.js    # 安装、移除 Codex 与 Claude Code 审批 Hook
+│   │   │   ├── notifyApproval.cjs  # 客户端调用的本地审批标记脚本
+│   │   │   ├── dshTurns.js         # 从 DSH 分帧压缩日志中提取任务起止与审批事件
 │   │   │   └── sessionMonitor.js   # 文件监听、会话状态汇总、增量读取和中断清理
 │   │   ├── windowHelper.js         # 跨平台前台窗口检测与切换
 │   │   └── preload.js              # 主进程与渲染进程之间的接口
@@ -391,6 +403,7 @@ ArkMates/
 | [assetRoot.test.js](./tests/assetRoot.test.js) | 默认位置、已有素材库、取消确认、不可写时重选、新目录下载与复用 |
 | [assets.test.js](./tests/assets.test.js) | 慢速贴图进度、无响应与断流换源、传输中取消、压缩响应、长度校验、截断 PNG 补下、自定义镜像、空索引保护、特殊字符与无后缀骨骼、目录越界、写入失败清理、批量失败统计与错误原因 |
 | [monitors.test.js](./tests/monitors.test.js) | 配置持久化、默认值合并及 Antigravity、Codex 和 DSH 状态识别 |
+| [approval.test.js](./tests/approval.test.js) | DSH 请求与决定、Antigravity 步骤与数据库、Codex 和 Claude Code Hook 安装与运行、并行会话、状态标记及朗读 |
 | [sessionMonitor.test.js](./tests/sessionMonitor.test.js) | 长任务恢复、文件时间不更新、多会话并行、启动顺序、分段写入、DSH 压缩日志分次写入、延迟缓存去重、中断和短任务 |
 | [claudeCodeMonitor.test.js](./tests/claudeCodeMonitor.test.js) | 无安装环境、自定义目录、历史去重、工具调用、思考、子代理、异常中断、并发项目、四工具共存和独立通知音 |
 | [walk.test.js](./tests/walk.test.js) | 步幅与动画同步、亚像素位置、巡逻边界、拖拽落地、阻尼回升、越界归位与中断 |

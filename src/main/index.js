@@ -19,6 +19,7 @@ const { PetManager, MAX_PETS } = require('./petManager');
 const { registerSurfaceIpc } = require('./surfaceIpc');
 const { computeGroundOffsetFromWindowY } = require('./walkController');
 const { MonitorManager } = require('./monitors/monitorManager');
+const { approvalHook } = require('./monitors/approvalHooks');
 const { isToolFocused, focusToolWindow } = require('./windowHelper');
 const { createChatWindow } = require('./chatWindow');
 const { ConversationService } = require('./conversationService');
@@ -330,7 +331,7 @@ function publishConfig(prev, next, patch) {
   }
   if (patch.monitors) {
     monitorManager.applyConfig(next.monitors);
-    manager.monitorStatus({ state: 'idle', activeTools: monitorManager.getActiveTools() });
+    manager.monitorStatus({ state: 'idle', ...monitorManager.statusLists() });
   }
   if (patch.reminders) {
     setupWaterReminder();
@@ -781,7 +782,26 @@ function registerIpc() {
 
   ipcMain.handle('tool:focus', (_e, toolId) => focusToolWindow(toolId));
 
-  ipcMain.handle('monitor:test-alert', (_e, toolId = 'codex') => {
+  ipcMain.handle('monitor:approval-hook', async (e, tool, enable) => {
+    if (e.sender !== settingsWindow?.webContents || !['codex', 'claude'].includes(tool)) return;
+    const { label, hookHome } = monitorManager.monitors[tool];
+    try {
+      const current = approvalHook(tool, hookHome);
+      if (typeof enable !== 'boolean' || current.enabled === enable) return current;
+      const action = enable ? '安装' : '移除';
+      const { response } = await dialog.showMessageBox(settingsWindow, {
+        type: 'question', buttons: [action, '取消'], defaultId: 1, cancelId: 1,
+        message: `${action} ${label} 的审批提醒 Hook？`,
+        detail: `将更新 ${current.file}\n\n` + (enable
+          ? '请求权限时将运行本地 Node.js 脚本，只记录匿名会话标记和时间。脚本不会批准或拒绝操作。'
+          : '仅移除 ArkMates 的提醒配置，保留其他 Hook。重启对应工具后生效。'),
+      });
+      if (response !== 0) return current;
+      return approvalHook(tool, hookHome, enable);
+    } catch (err) { return { error: err.message }; }
+  });
+
+  ipcMain.handle('monitor:test-alert', (_e, toolId = 'codex', approval = false) => {
     const labels = {
       antigravity: 'Antigravity',
       codex: 'Codex',
@@ -792,9 +812,10 @@ function registerIpc() {
     manager.monitorStatus({
       tool: toolId,
       label,
-      state: 'completed',
+      state: approval ? 'approval' : 'completed',
+      preview: true,
       detail: `${label} 对话已完成！（测试提醒）`,
-      activeTools: monitorManager.getActiveTools(),
+      ...monitorManager.statusLists(),
       mutedByFocus: false,
       timestamp: Date.now(),
     });
@@ -933,13 +954,14 @@ app.whenReady().then(() => {
   monitorManager.on('status', async (evt) => {
     if (evt.state === 'completed') context.record('task', configStore.getAll().ai.context);
     let mutedByFocus = false;
-    if (evt.state === 'completed' && configStore.getAll().dndWhenFocused) {
+    if (['completed', 'approval'].includes(evt.state) && configStore.getAll().dndWhenFocused) {
       // The foreground check gates sound and bubbles, not the live status list.
-      if (!evt.stillWorking) manager.monitorStatus({ state: 'idle', activeTools: evt.activeTools });
+      manager.monitorStatus({ state: 'idle', ...monitorManager.statusLists() });
       mutedByFocus = await isToolFocused(evt.tool);
       if (!monitorManager.monitors[evt.tool]?.enabled) return;
+      if (evt.state === 'approval' && !monitorManager.monitors[evt.tool].approvals.size) return;
     }
-    manager.monitorStatus({ ...evt, mutedByFocus, activeTools: monitorManager.getActiveTools() });
+    manager.monitorStatus({ ...evt, mutedByFocus, ...monitorManager.statusLists() });
   });
 
   manager = new PetManager({ BrowserWindow, screen, configStore, context,

@@ -65,6 +65,7 @@
   const monDsh = document.getElementById('mon-dsh');
   const monClaude = document.getElementById('mon-claude');
   const cfgSound = document.getElementById('cfg-sound');
+  const cfgApprovalSpeech = document.getElementById('cfg-approval-speech');
   const cfgDnd = document.getElementById('cfg-dnd');
   const cfgVolume = document.getElementById('cfg-volume');
   const valVolume = document.getElementById('val-volume');
@@ -1087,6 +1088,7 @@
 
     cfgSound.checked = cfg.soundEnabled !== false;
     cfgDnd.checked = cfg.dndWhenFocused !== false;
+    cfgApprovalSpeech.checked = cfg.approvalSpeech !== false;
     const volPct = Math.round((cfg.soundVolume ?? 0.65) * 100);
     cfgVolume.value = volPct;
     valVolume.textContent = `${volPct}%`;
@@ -1279,6 +1281,43 @@
   });
 
   document.querySelectorAll('.test-btn').forEach((btn) => {
+    const tool = btn.dataset.tool;
+    const preview = document.createElement('button');
+    preview.type = 'button';
+    preview.className = 'btn-ghost';
+    preview.textContent = '测试审批';
+    preview.addEventListener('click', () => {
+      audioPreview.cancelAlert();
+      audioPreview.cancelClick();
+      window.arkPet.testAlert(tool, true);
+      flashSaved('已发送审批测试提醒');
+    });
+    btn.before(preview);
+    if (tool === 'codex' || tool === 'claude') {
+      const row = document.createElement('div');
+      row.className = 'audio-row hook-settings';
+      const action = document.createElement('button');
+      action.className = 'btn-ghost btn-sm';
+      action.type = 'button';
+      const note = document.createElement('span');
+      note.setAttribute('role', 'status');
+      row.append(action, note);
+      btn.closest('.monitor-card').append(row);
+      let installed = false;
+      async function refresh(enable) {
+        action.disabled = true;
+        const result = await window.arkPet.approvalHook(tool, enable).catch(() => null);
+        if (result && !result.error) installed = result.enabled;
+        action.textContent = installed ? '移除审批 Hook' : '安装审批 Hook';
+        note.textContent = !result ? '无法读取 Hook 状态' : result.error || (!installed
+          ? '可选，需 Node.js。只发送本地提醒，不代替你审批。'
+          : tool === 'codex' ? '已写入配置。请在 Codex 设置的 Hooks 或 /hooks 中审核并信任。'
+            : '已写入配置。请重新启动 Claude Code 会话。');
+        action.disabled = false;
+      }
+      action.addEventListener('click', () => refresh(!installed));
+      refresh();
+    }
     btn.addEventListener('click', () => {
       audioPreview.cancelAlert();
       audioPreview.cancelClick();
@@ -1289,6 +1328,11 @@
 
   cfgSound.addEventListener('change', async () => {
     await window.arkPet.updateConfig({ soundEnabled: cfgSound.checked });
+    flashSaved();
+  });
+
+  cfgApprovalSpeech.addEventListener('change', async () => {
+    await window.arkPet.updateConfig({ approvalSpeech: cfgApprovalSpeech.checked });
     flashSaved();
   });
 

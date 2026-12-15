@@ -9,6 +9,8 @@ function createAudioPlayer(api, getConfig, report = () => {}) {
   let clickBuffer;
   let lastSfxStart = -Infinity;
   let voiceTimer;
+  // Chromium can populate the local voice list asynchronously on first use.
+  globalThis.speechSynthesis?.getVoices();
 
   function wake() { lastSfxStart = -Infinity; }
   const unsubscribeWake = api.onAudioWake?.(wake);
@@ -243,11 +245,43 @@ function createAudioPlayer(api, getConfig, report = () => {}) {
     }, gap);
   }
 
-  async function alert(toolId, preview = false) {
+  function speakApproval(text, toolId, cfg, version) {
+    const { defaultSound, perTool } = cfg.audio.alerts;
+    const sound = perTool[toolId]?.sound || 'inherit';
+    if ((sound === 'inherit' ? defaultSound : sound) === 'none') return false;
+    const synth = globalThis.speechSynthesis;
+    const voice = synth?.getVoices().find(v => v.localService && /^zh[-_](CN|Hans)/i.test(v.lang));
+    if (!voice) return false;
+    const line = new SpeechSynthesisUtterance(text);
+    line.voice = voice;
+    line.lang = voice.lang;
+    line.volume = alertVolume();
+    const release = () => {
+      line.onend = line.onerror = null;
+      synth.cancel();
+    };
+    line.onend = () => {
+      if (playing.get('alert') === release) playing.delete('alert');
+    };
+    line.onerror = () => {
+      line.onend();
+      if (version === alertVersion) alert(toolId);
+    };
+    playing.set('alert', release);
+    synth.speak(line);
+    return true;
+  }
+
+  async function alert(toolId, preview = false, speech = '') {
     cancelAlert();
     const version = alertVersion;
     const cfg = getConfig();
     if (!cfg || (!preview && !cfg.soundEnabled) || !alertVolume()) return;
+    if (speech && cfg.approvalSpeech !== false) {
+      try {
+        if (speakApproval(speech, toolId, cfg, version)) return;
+      } catch { stop('alert'); }
+    }
     try {
       const result = await api.resolveAlertAudio({ operatorId: cfg.operatorId, toolId });
       if (version !== alertVersion || result.kind === 'none') return;

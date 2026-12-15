@@ -25,7 +25,7 @@ class MonitorManager extends EventEmitter {
         this.states[key] = evt.stillWorking ? 'working' : evt.state === 'completed' ? 'idle' : evt.state;
         this.emit('status', {
           ...evt,
-          activeTools: this.getActiveTools(),
+          ...this.statusLists(),
         });
       });
     }
@@ -50,6 +50,13 @@ class MonitorManager extends EventEmitter {
     return Object.entries(this.states)
       .filter(([, state]) => state === 'working')
       .map(([tool]) => this.monitors[tool].label);
+  }
+
+  statusLists() {
+    return {
+      activeTools: this.getActiveTools(),
+      approvalTools: Object.values(this.monitors).filter(mon => mon.approvals.size).map(mon => mon.toolId),
+    };
   }
 
   startAll() {

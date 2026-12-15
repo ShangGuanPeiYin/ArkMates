@@ -32,6 +32,7 @@ const DEFAULT_CONFIG = {
   windowX: null,
   windowY: null,
   soundEnabled: true,
+  approvalSpeech: true,
   soundVolume: 0.65,
   dndWhenFocused: true,
   randomWalk: true,

@@ -195,6 +195,26 @@ test('Claude completion and four simultaneous tools respect per-pet settings and
   ]);
 });
 
+test('only one visible subscribed pet speaks and the approval badge is independent of patrol', t => {
+  const manager = fixture(t);
+  const quiet = manager.active;
+  manager.updatePet(quiet.id, { monitors: { receiveAlerts: false } });
+  manager.addPet({ monitors: { walkWhileWorking: false, receiveAlerts: true } });
+  const stationary = manager.active;
+  manager.addPet({ monitors: { receiveAlerts: true } });
+  const other = manager.active;
+  const events = [];
+  for (const pet of [quiet, stationary, other]) {
+    pet.send = (_, evt) => events.push([evt.state, evt.speaker, evt.approvalTools, evt.activeTools]);
+  }
+  manager.monitorStatus({ state: 'approval', tool: 'codex', approvalTools: ['codex'], activeTools: ['Codex'] });
+  assert.deepEqual(events, [
+    ['idle', false, ['codex'], ['Codex']],
+    ['approval', true, ['codex'], []],
+    ['approval', false, ['codex'], ['Codex']],
+  ]);
+});
+
 test('work animation, completion and reminder subscriptions are independent', t => {
   const manager = fixture(t);
   const first = manager.active;

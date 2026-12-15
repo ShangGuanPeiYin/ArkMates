@@ -21,13 +21,15 @@ async function sessionLogs(dir, cacheDir) {
 }
 
 // Each append is a Zstd frame with one or more JSONL records. Keep only
-// boundaries and sequence numbers. A partial final frame is retried next poll.
+// lifecycle metadata. A partial final frame is retried next poll.
 async function readTurns(file, cursor) {
   const stat = await fs.lstat(file);
   if (!stat.isFile()) return [];
   if (cursor.ino !== stat.ino || cursor.size > stat.size) {
     cursor.offset = 0;
     cursor.size = undefined;
+    cursor.sequence = -1;
+    cursor.requests = new Set();
   }
   cursor.ino = stat.ino;
   if (cursor.size === stat.size) return [];
@@ -56,12 +58,25 @@ async function readTurns(file, cursor) {
       cursor.offset = start + (i === bytesRead ? frameStart : i);
       if (frame.buffer.at(-1) !== 10) continue;
       const text = frame.buffer.toString('utf8');
-      if (!text.includes('turn/')) continue;
+      if (!text.includes('turn/') && !text.includes('approval/')) continue;
       for (const line of text.split('\n')) {
-        if (!line.includes('turn/')) continue;
+        if (!line.includes('turn/') && !line.includes('approval/')) continue;
         let row;
         try { row = JSON.parse(line); } catch { continue; }
-        if (!Number.isInteger(row?.seq) || !['turn/start', 'turn/end'].includes(row.type)) continue;
+        if (!Number.isInteger(row?.seq) || row.seq <= cursor.sequence) continue;
+        // The projection can be ahead of this frame. Track journal IDs
+        // independently so a snapshot cannot swallow an outstanding request.
+        if (row.type === 'approval/asked' || row.type === 'approval/decided') {
+          if (typeof row.data?.id !== 'string' || !row.data.id) continue;
+          cursor.sequence = row.seq;
+          if (row.type === 'approval/asked') cursor.requests.add(row.data.id);
+          else cursor.requests.delete(row.data.id);
+          turns.push({ seq: row.seq, open: true, time: row.time });
+          continue;
+        }
+        if (!['turn/start', 'turn/end'].includes(row.type)) continue;
+        cursor.sequence = row.seq;
+        cursor.requests.clear();
         const kind = row.data?.reason?.kind;
         turns.push({ seq: row.seq, open: row.type === 'turn/start', turns: row.data?.turn,
           time: row.time, cancelled: !!kind && kind !== 'completed' });

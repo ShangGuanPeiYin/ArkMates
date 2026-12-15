@@ -1,6 +1,6 @@
 const os = require('node:os');
 const path = require('node:path');
-const { JsonlMonitor, entries } = require('./sessionMonitor');
+const { HookMonitor, entries } = require('./sessionMonitor');
 
 // Return only lifecycle signals. Never put prompts, paths or responses into IPC.
 function signal(row) {
@@ -29,12 +29,14 @@ function signal(row) {
   return 'done';
 }
 
-class ClaudeCodeMonitor extends JsonlMonitor {
+class ClaudeCodeMonitor extends HookMonitor {
   constructor(projectsDir) {
     super('claude', 'Claude Code', 1500);
     const home = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
     this.projectsDir = projectsDir || path.join(home, 'projects');
   }
+
+  get hookHome() { return path.dirname(this.projectsDir); }
 
   async listFiles() {
     const files = [];
@@ -55,6 +57,10 @@ class ClaudeCodeMonitor extends JsonlMonitor {
     // Forks can copy earlier turns into a newly created transcript.
     if (!cursor.initial && Date.parse(row?.timestamp) < this.since) return;
     const event = signal(row);
+    if (event === 'start' || (row?.type === 'user' && !row.isSidechain && !row.agentId &&
+        Array.isArray(row.message?.content) && row.message.content.some(b => b?.type === 'tool_result'))) {
+      cursor.progressAt = Date.parse(row.timestamp) || (event === 'start' ? 0 : Date.now());
+    }
     if (event === 'start' && row.uuid) {
       if (row.uuid === cursor.prompt) return;
       cursor.prompt = row.uuid;

@@ -4,7 +4,7 @@ const fs = require('fs');
 /**
  * Base class for read-only local AI tool status monitors.
  * Emits:
- *   - 'status': { tool, label, state: 'idle'|'working'|'completed'|'error', detail, timestamp }
+ *   - 'status': { tool, label, state: 'idle'|'working'|'approval'|'completed'|'error', detail, timestamp }
  */
 class BaseMonitor extends EventEmitter {
   constructor(toolId, label, pollIntervalMs = 1200) {
@@ -52,8 +52,8 @@ class BaseMonitor extends EventEmitter {
     // Subclasses override this.
   }
 
-  _emitState(nextState, detail = '', stillWorking = false) {
-    if (nextState === this.state && nextState !== 'completed') {
+  _emitState(nextState, detail = '', stillWorking = false, force = false) {
+    if (!force && nextState === this.state && nextState !== 'completed') {
       return;
     }
     this.state = stillWorking ? 'working' : nextState;

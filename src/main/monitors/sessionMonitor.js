@@ -1,6 +1,8 @@
 const fs = require('node:fs/promises');
 const { watch } = require('node:fs');
 const { BaseMonitor } = require('./baseMonitor');
+const path = require('node:path');
+const { markerName } = require('./notifyApproval.cjs');
 
 const STALE_MS = 30 * 60 * 1000;
 const MAX_READ = 4 * 1024 * 1024;
@@ -16,6 +18,7 @@ class SessionMonitor extends BaseMonitor {
   reset() {
     this.files = new Map();
     this.active = new Set();
+    this.approvals = new Map();
     this.since = Date.now();
     this.baseline = true;
     this.scanning = false;
@@ -50,14 +53,29 @@ class SessionMonitor extends BaseMonitor {
     if (this.enabled) this.state = 'idle';
   }
 
+  // Only the tool's aggregate status leaves this process. A decision never
+  // counts as a completed turn, even when it closes the last prompt.
+  setApprovals(file, requests) {
+    if (!this.active.has(file)) return;
+    const previous = this.approvals.get(file);
+    if (requests.size) {
+      this.approvals.set(file, new Set(requests));
+      if ([...requests].some(id => !previous?.has(id))) this._emitState('approval', '', true);
+    } else if (this.approvals.delete(file) && !this.approvals.size) {
+      this._emitState('working', '', false, true);
+    }
+  }
+
   update(file, event) {
     if (event === 'start') {
       this.active.add(file);
       this._emitState('working', this.label + ' 正在执行任务…');
     } else if (event && this.active.delete(file)) {
+      const cleared = this.approvals.delete(file);
       if (event === 'done') {
         this._emitState('completed', this.label + ' 已完成本轮回复。', this.active.size > 0);
       } else if (!this.active.size) this._emitState('idle');
+      else if (cleared && !this.approvals.size) this._emitState('working', '', false, true);
     }
   }
 
@@ -80,6 +98,9 @@ class SessionMonitor extends BaseMonitor {
           files.delete(file);
           this.update(file, 'cancel');
         }
+      }
+      if (this.checkApprovals) {
+        await Promise.allSettled([...this.active].map(file => this.checkApprovals(file, files)));
       }
       this.baseline = false;
     } finally {
@@ -165,4 +186,21 @@ class JsonlMonitor extends SessionMonitor {
   }
 }
 
-module.exports = { SessionMonitor, JsonlMonitor, entries, STALE_MS };
+// PermissionRequest is opt-in. Completion and tool results already appear in
+// local transcripts, so no extra hook process is needed on every tool call.
+class HookMonitor extends JsonlMonitor {
+  async checkApprovals(file, files) {
+    const cursor = files.get(file);
+    const marker = path.join(this.hookHome, 'arkmates-approvals', markerName(file));
+    let stat;
+    try { stat = await fs.lstat(marker); } catch (err) {
+      if (err.code !== 'ENOENT') throw err;
+    }
+    if (files !== this.files) return;
+    const pending = stat?.isFile() && stat.mtimeMs > (cursor.progressAt ?? 0) &&
+      Date.now() - stat.mtimeMs < STALE_MS;
+    this.setApprovals(file, new Set(pending ? [stat.mtimeMs] : []));
+  }
+}
+
+module.exports = { SessionMonitor, JsonlMonitor, HookMonitor, entries, STALE_MS };

@@ -83,7 +83,8 @@ contextBridge.exposeInMainWorld('arkPet', {
     return () => ipcRenderer.removeListener('memory:updated', handler);
   },
   focusTool: (toolId) => ipcRenderer.invoke('tool:focus', toolId),
-  testAlert: (toolId) => ipcRenderer.invoke('monitor:test-alert', toolId),
+  testAlert: (toolId, approval) => ipcRenderer.invoke('monitor:test-alert', toolId, approval),
+  approvalHook: (toolId, enable) => ipcRenderer.invoke('monitor:approval-hook', toolId, enable),
 
   toggleChat: () => ipcRenderer.send('chat:toggle'),
   closeChat: () => ipcRenderer.send('chat:close'),
