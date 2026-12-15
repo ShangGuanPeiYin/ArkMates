@@ -339,6 +339,7 @@ function createPetScene(width, height) {
     // Detach old per-context texture slots while the old UID is still valid.
     event.preventDefault();
     lost = true;
+    window.arkPet?.contextFailure?.();
     cancelAnimationFrame(frame);
     frame = null;
     releaseAtlas();

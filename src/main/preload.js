@@ -7,6 +7,8 @@ function subscribe(channel, cb) {
 }
 
 contextBridge.exposeInMainWorld('arkPet', {
+  modelFailure: () => ipcRenderer.send('report:pet', 'model-load'),
+  contextFailure: () => ipcRenderer.send('report:pet', 'webgl-lost'),
   addPet: patch => ipcRenderer.invoke('pets:add', patch),
   removePet: id => ipcRenderer.invoke('pets:remove', id),
   duplicatePet: id => ipcRenderer.invoke('pets:duplicate', id),

@@ -1,0 +1,24 @@
+name = "arkmates-reports"
+main = "worker.mjs"
+compatibility_date = "2026-06-01"
+workers_dev = true
+preview_urls = false
+
+[observability]
+enabled = false
+
+[vars]
+VERSIONS = "1.8.8"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[[ratelimits]]
+name = "REPORT_LIMIT"
+namespace_id = "21887"
+simple = { limit = 30, period = 60 }
+
+[[d1_databases]]
+binding = "DB"
+database_name = "arkmates-reports"
+database_id = "e45083e8-2348-4367-a26c-f716cb91d41f"

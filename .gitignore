@@ -8,3 +8,5 @@ ArkMates.exe
 Thumbs.db
 .env
 .env.*
+.dev.vars*
+.wrangler/

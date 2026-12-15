@@ -319,6 +319,7 @@ function createPetActor(root, petId, api, acquireModel) {
     } catch (err) {
       if (request !== loadVersion) return;
       root.dataset.error = String(err.message || err);
+      window.arkPet?.modelFailure?.();
       if (document.querySelector('[data-pet]') === root) window.__petLoadError = root.dataset.error;
       showBubble('模型加载失败', assets.name, String(err.message || err), null);
     } finally {

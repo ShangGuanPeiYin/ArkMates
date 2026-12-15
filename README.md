@@ -3,16 +3,16 @@
   <h1>ArkMates</h1>
   <p><strong>AI 任务完成时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.8.7 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.8.8 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.7/ArkMates-Setup-1.8.7.exe">Windows 安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.7/ArkMates-1.8.7-win-x64.zip">Windows 便携版</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.7/ArkMates-1.8.7-linux-amd64.deb">Ubuntu DEB</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.7/ArkMates-1.8.7-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.7/ArkMates-1.8.7-mac-arm64.dmg">macOS arm64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.7/ArkMates-1.8.7-mac-arm64.zip">arm64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.7/ArkMates-1.8.7-mac-x64.dmg">macOS x64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.7/ArkMates-1.8.7-mac-x64.zip">x64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.8/ArkMates-Setup-1.8.8.exe">Windows 安装版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.8/ArkMates-1.8.8-win-x64.zip">Windows 便携版</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.8/ArkMates-1.8.8-linux-amd64.deb">Ubuntu DEB</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.8/ArkMates-1.8.8-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.8/ArkMates-1.8.8-mac-arm64.dmg">macOS arm64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.8/ArkMates-1.8.8-mac-arm64.zip">arm64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.8/ArkMates-1.8.8-mac-x64.dmg">macOS x64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.8/ArkMates-1.8.8-mac-x64.zip">x64 ZIP</a> ·
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
   </p>
 </div>
@@ -236,6 +236,12 @@ Windows 和 macOS 会监听 Codex 与 DSH 会话目录的变化，合并短时�
 
 ## 数据与隐私
 
+### 可选错误反馈
+
+仅在配置了正式接收服务的构建中启用。模型加载失败、WebGL 上下文丢失、渲染或 GPU 进程异常退出时，桌宠会显示报告预览。同一故障每次运行最多提示一次。默认选中「不发送」，关闭窗口或取消均不会发出请求。选择「发送本次报告」只对当前报告生效。程序整体退出时无法弹窗，不保存待发送报告。
+
+正文仅含版本、系统平台、处理器架构、故障模块和固定错误码。没有账号、设备标识、聊天内容、密钥、调用栈、原始错误消息、日志或本机路径。连接时 Cloudflare 会接触网络地址，应用不会把 IP 写入统计表或转发给 GitHub。Cloudflare D1 按五项组合汇总次数，开发者通过 GitHub 私有 Issues 查看。计数不能用于确定用户人数。服务端与验证说明见 [reports](./reports/README.md)。
+
 启用自动检查或手动检查时会请求 GitHub Releases 的公开版本信息。自动检查失败时静默延后重试，手动检查会显示结果。Windows 安装版开始下载时，electron-updater 会向 GitHub 请求版本清单和安装包，清单请求包含更新器在本机生成的随机标识。
 
 **API Key、聊天记录和记忆以明文保存在本机。** 不要把整个用户数据目录上传到公开仓库或附在问题反馈中。
@@ -301,6 +307,8 @@ ArkMates/
 │   ├── main/
 │   │   ├── updates.js              # 正式版及平台附件检查、下载校验和安装
 │   │   ├── updateManager.js        # 启动及定期检查、提醒调度、下载与安装选择
+│   │   ├── reporter.js             # 报告预览、逐次授权和发送
+│   │   ├── reportSchema.js         # 客户端和云端共用的字段白名单
 │   │   ├── updateState.js          # 更新偏好和单版本延后记录
 │   │   ├── updateHost.js           # 更新窗口、托盘、休眠与安装前提醒
 │   │   ├── updateQuiet.js          # 按需检测前台全屏状态
@@ -368,6 +376,7 @@ ArkMates/
 | [updateManager.test.js](./tests/updateManager.test.js) | 启动和定期调度、恢复、提醒期限、忽略、下载与升级介绍 |
 | [updateQuiet.test.js](./tests/updateQuiet.test.js) | 全屏判断、跨显示器和不支持平台的回退 |
 | [updateUI.test.js](./tests/updateUI.test.js) | 设置面板和更新弹窗的按钮、进度、错误及状态切换 |
+| [reporter.test.js](./tests/reporter.test.js)、[reportSchema.test.js](./tests/reportSchema.test.js)、[reportWorker.test.js](./tests/reportWorker.test.js) | 拒绝上传、字段过滤、限流、私有仓库校验、报告合并和同步重试 |
 | [releaseNotes.test.js](./tests/releaseNotes.test.js) | 版本匹配、日志分组、发布正文生成、弹窗摘要、旧版本兼容与手动回看 |
 | [audioCache.test.js](./tests/audioCache.test.js) | 双源下载去重、中日配回退、独立音量与继承、零音量跳过、工具覆盖、本地文件安全、空闲和系统唤醒、高延迟设备、坏缓存修复、慢下载、播放停滞、备用音顺序与连点取消 |
 | [voiceCatalog.test.js](./tests/voiceCatalog.test.js) | 随机选项门槛与逐次抽取、逐条核对语种路径、单语与联动原声、全局及桌宠偏好、换装、试听、信赖触摸、双源缺失、离线复用与档案更新 |
