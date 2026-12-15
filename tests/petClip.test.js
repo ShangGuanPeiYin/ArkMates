@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { packPetCells, hasPetClip, checkPetTarget } = require('../src/renderer/petScene');
+const { packPetCells, preparePetSlots, needsPetLayers, checkPetTarget } = require('../src/renderer/petScene');
 const { petBufferExtent } = require('../src/renderer/petStage');
 
 test('a late Spine mask expands its own cell before the cached bounds shortcut', () => {
@@ -9,15 +9,15 @@ test('a late Spine mask expands its own cell before the cached bounds shortcut',
     skeleton: { slots: [{ currentGraphics: {}, getAttachment: () => attachment }] },
     getBounds: () => ({ right: 274, y: 231, width: 139, height: 165 }),
   };
-  const measure = previous => petBufferExtent(model, previous, hasPetClip(model), 360, 420, 1, 2);
+  const measure = previous => petBufferExtent(model, previous, preparePetSlots(model), 360, 420, 1, 2);
   const small = measure(null);
   assert.deepEqual(small, { width: 296, height: 208 });
   attachment = { endSlot: {} };
   const full = measure(small);
   assert.deepEqual(full, { width: 360, height: 420 });
   const plan = packPetCells([{ extent: full }, { extent: small }], 2, 4096);
-  assert.equal(plan.height, 420);
-  assert.equal(plan.cells[1].x, 368);
+  assert.deepEqual(plan.cells, [{ x: 0, y: 0 }, { x: 0, y: 428 }]);
+  assert.equal(plan.height, 636);
   attachment = null;
   assert.equal(measure(full), full);
   assert.deepEqual(measure(null), small);
@@ -37,11 +37,73 @@ test('keep the atlas cells separated, wrap rows and reject oversized surfaces', 
   const small = { extent: { width: 248, height: 176 } };
   const plan = packPetCells([wide, small, wide], 2, 1800);
   assert.deepEqual(plan, {
-    width: 616, height: 848,
-    cells: [{ x: 0, y: 0 }, { x: 368, y: 0 }, { x: 0, y: 428 }],
+    width: 728, height: 604,
+    cells: [{ x: 0, y: 0 }, { x: 0, y: 428 }, { x: 368, y: 0 }],
   });
   assert.equal(packPetCells([wide, wide], 4, 1024), null);
   assert.equal(packPetCells(Array(8).fill(wide), 4, 16384), null);
+});
+
+test('atlas plans stay in actor order and do not overlap at any supported count', () => {
+  for (const scale of [2, 2.5, 3, 3.5, 4]) {
+    for (let n = 2; n <= 12; n++) {
+      const actors = Array.from({ length: n }, (_, i) => ({
+        extent: { width: 184 + (i * 7 % 18) * 8, height: 104 + (i * 5 % 14) * 8 },
+      }));
+      const { cells, width, height } = packPetCells(actors, scale, 8192);
+      assert.ok(width * height * scale ** 2 <= 4096 ** 2);
+      for (const [i, a] of cells.entries()) {
+        const e = actors[i].extent;
+        assert.ok(a.x >= 0 && a.x + e.width <= width && a.y >= 0 && a.y + e.height <= height);
+        for (let j = 0; j < i; j++) {
+          const b = cells[j], f = actors[j].extent;
+          assert.ok(a.x + e.width + 8 <= b.x || b.x + f.width + 8 <= a.x ||
+            a.y + e.height + 8 <= b.y || b.y + f.height + 8 <= a.y);
+        }
+      }
+    }
+  }
+});
+
+test('a deform changes Pixi bounds before the same frame is drawn, even with a static transform', t => {
+  const { settings } = require('@pixi/settings');
+  t.mock.method(settings.ADAPTER, 'createCanvas', () => ({ getContext: () => null }));
+  const { SimpleMesh } = require('@pixi/mesh-extras');
+  const mesh = new SimpleMesh(undefined, new Float32Array([0, 0, 10, 0, 0, 5]));
+  const model = { skeleton: { slots: [{ currentMesh: mesh }] } };
+  assert.equal(mesh.getBounds().width, 10);
+  for (const width of [100, 25, 310]) {
+    mesh.vertices[2] = width;
+    preparePetSlots(model);
+    assert.equal(mesh.getBounds().width, width);
+    assert.equal(mesh.autoUpdate, false);
+  }
+  mesh.destroy();
+});
+
+test('only an earlier HUD under a later body needs copy, including partially masked meshes', () => {
+  const hud = { center: 180, bottom: 180, width: 100, height: 24 };
+  const body = { x: 140, right: 220, y: 221, bottom: 400, width: 80, height: 179 };
+  const mesh = { visible: true, renderable: true, getBounds: () => body };
+  const model = { getBounds: () => body, skeleton: { slots: [{ currentMesh: mesh }] } };
+  const back = { x: 0, bottom: 420, separate: () => false, overlayBounds: () => hud };
+  const front = { ...back, x: 160, extent: { width: 360, height: 420 }, stage: { children: [model] } };
+  const layers = () => needsPetLayers([back, front], 420);
+  assert.equal(layers(), false);
+  front.x = 0;
+  assert.equal(layers(), true);
+  front.clipping = true;
+  model.getBounds = () => assert.fail('never trust clipped bounds');
+  assert.equal(layers(), true);
+  front.bottom += 100;
+  assert.equal(layers(), false);
+  front.bottom -= 100;
+  back.overlayBounds = () => ({ width: 0, height: 0 });
+  assert.equal(layers(), true);
+  back.overlayBounds = () => null;
+  assert.equal(layers(), false);
+  front.separate = () => true;
+  assert.equal(layers(), true);
 });
 
 test('a cached clipping polygon is only active when the attachment is still present', () => {
@@ -49,11 +111,11 @@ test('a cached clipping polygon is only active when the attachment is still pres
   const model = {
     skeleton: { slots: [{}, { currentGraphics: {}, getAttachment: () => attachment }] },
   };
-  assert.equal(hasPetClip(model), false);
+  assert.equal(preparePetSlots(model), false);
   attachment = { endSlot: {} };
-  assert.equal(hasPetClip(model), true);
+  assert.equal(preparePetSlots(model), true);
   attachment = null;
-  assert.equal(hasPetClip(model), false);
+  assert.equal(preparePetSlots(model), false);
 });
 
 function target() {

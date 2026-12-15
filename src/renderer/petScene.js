@@ -10,14 +10,32 @@ function createPetLayer(options) {
 // Layout is in CSS pixels. The original projection is anchored at the lower
 // left of each cell. Extra space between cells isolates the bilinear samples.
 function packPetCells(actors, resolution, limit) {
-  let x = 0, y = 0, row = 0, width = 0;
-  const cells = [];
-  for (const { extent } of actors) {
-    if (x && (x + extent.width) * resolution > Math.min(4096, limit)) {
-      y += row + 8;
-      x = row = 0;
+  const order = actors.map((_, i) => i);
+  const byHeight = order.slice().sort((a, b) => actors[b].extent.height - actors[a].extent.height);
+  let best = null;
+  // Keep the original layout on ties. A narrow last row can otherwise
+  // allocate almost a second full row of multisampled transparent pixels.
+  for (const indices of [order, byHeight]) {
+    for (let columns = actors.length; columns > 0; columns--) {
+      const plan = packRows(actors, indices, columns, resolution, limit);
+      if (plan && (!best || plan.width * plan.height < best.width * best.height)) best = plan;
     }
-    cells.push({ x, y });
+  }
+  return best;
+}
+
+function packRows(actors, indices, columns, resolution, limit) {
+  let x = 0, y = 0, row = 0, width = 0;
+  let count = 0;
+  const cells = [];
+  for (const index of indices) {
+    const { extent } = actors[index];
+    if (count === columns || (x && (x + extent.width) * resolution > Math.min(4096, limit))) {
+      y += row + 8;
+      x = row = count = 0;
+    }
+    cells[index] = { x, y };
+    count++;
     row = Math.max(row, extent.height);
     width = Math.max(width, x + extent.width);
     x += extent.width + 8;
@@ -31,9 +49,64 @@ function packPetCells(actors, resolution, limit) {
 }
 
 // Spine caches currentGraphics even when a later frame removes the clip.
-// Match SpineBase's display-list test instead of treating the cache as active.
-function hasPetClip(model) {
-  return model.skeleton.slots.some(slot => slot.currentGraphics && slot.getAttachment());
+function preparePetSlots(model) {
+  let clipping = false;
+  for (const slot of model.skeleton.slots) {
+    if (slot.currentGraphics && slot.getAttachment()) clipping = true;
+    // Spine writes into SimpleMesh.vertices in place during updateTransform.
+    // Mark this version before getBounds, instead of waiting for _render.
+    const mesh = slot.currentMesh;
+    if (mesh?.visible && mesh.renderable) {
+      mesh.autoUpdate = false;
+      mesh.verticesBuffer.update();
+    }
+  }
+  return clipping;
+}
+
+// Ignore the mask when testing overlap. It can hide a sprite or mesh,
+// but cannot paint outside the original geometry of that attachment.
+function overlapsPetPose(front, left, top, right, bottom) {
+  const model = front.stage.children[0];
+  if (!front.clipping) {
+    const b = model.getBounds(true);
+    if (b.width > 0 && b.height > 0 &&
+        (b.x > right || b.right < left || b.y > bottom || b.bottom < top)) return false;
+  }
+  for (const slot of model.skeleton.slots) {
+    const part = slot.currentMesh || slot.currentSprite;
+    if (!part?.visible || !part.renderable) continue;
+    const b = part.getBounds(true);
+    if (!(b.x > right || b.right < left || b.y > bottom || b.bottom < top)) return true;
+  }
+  return false;
+}
+
+// A body drawn on the shared canvas sits behind every DOM overlay. This
+// changes the stacking order only if a later body can cover an earlier HUD.
+function needsPetLayers(actors, height) {
+  for (let i = 0; i < actors.length; i++) {
+    const actor = actors[i];
+    if (actor.separate()) return true;
+    if (i === actors.length - 1) break;
+    const hud = actor.overlayBounds?.();
+    if (!hud) continue;
+    if (!(hud.width > 0 && hud.height > 0 && Number.isFinite(hud.center))) return true;
+    // Include CSS shadows, focus rings, the bubble's 6px entry animation,
+    // and rounding of the cached CSS dimensions.
+    const x = actor.x + hud.center;
+    const half = hud.width / 2 + 32;
+    const bottom = actor.bottom - hud.bottom;
+    for (let j = i + 1; j < actors.length; j++) {
+      const front = actors[j];
+      if (front.x > x + half || front.x + front.extent.width < x - half ||
+          front.bottom < bottom - hud.height - 32 || front.bottom - front.extent.height > bottom + 32) continue;
+      const y = bottom - front.bottom + height;
+      if (overlapsPetPose(front, x - half - front.x, y - hud.height - 32,
+                          x + half - front.x, y + 32)) return true;
+    }
+  }
+  return false;
 }
 
 // Provision a stencil attachment only when an active polygon needs it.
@@ -124,12 +197,19 @@ function createPetScene(width, height) {
     }
   };
 
+  let layeredUntil = 0;
   function layoutMode() {
     if (visible.length === 1) return 'direct';
     if (fallback || renderer.context.webGLVersion < 2 || !Number.isInteger(dpr * 8) ||
         !Number.isInteger(scale * 8)) return 'serial';
-    if (visible.some(actor => actor.separate()) || samples < 2 ||
-        renderer.framebuffer.detectSamples(samples) !== samples) return 'copy';
+    if (samples < 2 || renderer.framebuffer.detectSamples(samples) !== samples) return 'copy';
+    // Switch immediately on contact. Let passing actors clear the boundary
+    // before reallocating the output if hair or a tail crosses it repeatedly.
+    if (needsPetLayers(visible, height)) {
+      layeredUntil = performance.now() + 350;
+      return 'copy';
+    }
+    if (mode === 'copy' && performance.now() < layeredUntil) return 'copy';
     return 'composite';
   }
 
@@ -230,11 +310,11 @@ function createPetScene(width, height) {
     stage.disableTempParent(parent);
     const model = stage.children[0];
     const prev = actor.extent;
-    actor.clipping = hasPetClip(model);
+    actor.clipping = preparePetSlots(model);
     const top = parseFloat(actor.root.style.top) || 0;
     // Absolute CSS top snaps to a physical pixel, translated X does not.
     actor.bottom = renderQuality.snapToPhysicalPixel(top, dpr) + height;
-    const next = petBufferExtent(model, prev, actor.clipping, width, height, dpr, scale);
+    const next = petBufferExtent(model, prev, actor.clipping, width, height, dpr, scale, actor.history);
     if (next.width !== prev?.width || next.height !== prev.height) {
       actor.extent = next;
       dirty = true;
@@ -328,7 +408,12 @@ function createPetScene(width, height) {
   }
 
   const listener = { signal: events.signal };
-  window.addEventListener('resize', () => { dirty = true; }, listener);
+  window.addEventListener('resize', () => {
+    // fitStripe resizes the final canvas independently of the MSAA atlas.
+    // Retry a size-limited fallback once the window fits again.
+    stripe = null;
+    if (preferred === 'composite' && mode !== 'composite') dirty = true;
+  }, listener);
   sheet.addEventListener('webglcontextlost', event => {
     // Pixi's context system requests restoration and allocates a new UID.
     // Detach old per-context texture slots while the old UID is still valid.
@@ -347,10 +432,11 @@ function createPetScene(width, height) {
     schedule();
   }, listener);
 
-  function add({ root, stageWrap, separate, beforeRender, animating }) {
+  function add({ root, stageWrap, separate, overlayBounds, beforeRender, animating }) {
     const stage = new PIXI.Container();
     const actor = {
-      root, stageWrap, stage, separate, beforeRender, animating, active: false, x: 0,
+      root, stageWrap, stage, separate, overlayBounds, beforeRender, animating, active: false, x: 0,
+      history: {},
       start() { actor.active = true; schedule(); },
       stop() { actor.active = false; schedule(); },
       render() { actor.active = true; draw(); },
@@ -387,4 +473,4 @@ function createPetScene(width, height) {
   return { add };
 }
 
-if (typeof module !== 'undefined') module.exports = { packPetCells, hasPetClip, checkPetTarget };
+if (typeof module !== 'undefined') module.exports = { packPetCells, preparePetSlots, needsPetLayers, checkPetTarget };

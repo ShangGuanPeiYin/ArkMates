@@ -35,12 +35,22 @@ function createPetActor(root, petId, api, acquireModel) {
   const guide = part('track-guide');
   let guideFadingUntil = 0;
   let gliding = false;
+  const overlay = {};
+  let overlayReady = false;
+  function overlayBounds() {
+    if (statusList.classList.contains('hidden') && alertBubble.classList.contains('hidden') &&
+        pomodoroPill.classList.contains('hidden')) return null;
+    // A content change invalidates the previous measurement before the
+    // next animation frame. Never use the old size for a larger bubble.
+    if (!overlayReady) positionOverlay();
+    overlay.center = lastAppliedOverlayLeft;
+    return overlay;
+  }
   const app = createPetLayer({
     root, stageWrap, width: ACTOR_W, height: ACTOR_H,
     separate: () => stageWrap.classList.contains('pet-land') ||
-      guide.dataset.mode !== 'off' || performance.now() < guideFadingUntil ||
-      !statusList.classList.contains('hidden') || !alertBubble.classList.contains('hidden') ||
-      !pomodoroPill.classList.contains('hidden'),
+      guide.dataset.mode !== 'off' || performance.now() < guideFadingUntil,
+    overlayBounds,
     animating: () => gliding,
     beforeRender: now => { if (gliding) glide(now); },
   });
@@ -230,7 +240,11 @@ function createPetActor(root, petId, api, acquireModel) {
     const maxBottom = Math.max(margin, ACTOR_H - overlayH - margin);
     const clampedBottom = Math.max(margin, Math.min(maxBottom, desiredBottom));
 
-    topOverlay.style.bottom = `${Math.round(clampedBottom)}px`;
+    overlay.bottom = Math.round(clampedBottom);
+    overlay.height = overlayH;
+    overlay.width = cachedOverlayW;
+    overlayReady = true;
+    topOverlay.style.bottom = `${overlay.bottom}px`;
     updateOverlayEdgeClamp();
   }
 
@@ -251,6 +265,7 @@ function createPetActor(root, petId, api, acquireModel) {
   }
 
   listen('resize', () => {
+    overlayReady = false;
     viewportWidth = window.innerWidth || ACTOR_W;
     updateOverlayEdgeClamp();
   });
@@ -333,6 +348,7 @@ function createPetActor(root, petId, api, acquireModel) {
     alertTitle.textContent = title;
     alertDetail.textContent = detail;
     alertBubble.classList.remove('hidden');
+    overlayReady = false;
     api.setWalkPause('alert', true);
     requestAnimationFrame(positionOverlay);
 
@@ -340,6 +356,7 @@ function createPetActor(root, petId, api, acquireModel) {
     if (autoHideMs > 0) {
       alertHideTimer = setTimeout(() => {
         alertBubble.classList.add('hidden');
+        overlayReady = false;
         currentAlertTool = null;
         api.setWalkPause('alert', false);
       }, autoHideMs);
@@ -349,6 +366,7 @@ function createPetActor(root, petId, api, acquireModel) {
   function hideBubble() {
     if (alertHideTimer) clearTimeout(alertHideTimer);
     alertBubble.classList.add('hidden');
+    overlayReady = false;
     currentAlertTool = null;
     api.setWalkPause('alert', false);
   }
@@ -518,6 +536,7 @@ function createPetActor(root, petId, api, acquireModel) {
     const visible = cfg.pets?.find(p => p.id === petId)?.visible !== false;
     if (visible === drawing) return;
     drawing = visible;
+    overlayReady = false;
     if (!visible) {
       // Mouse events still arrive for other actors in this same document.
       isDragging = false;
@@ -706,6 +725,7 @@ function createPetActor(root, petId, api, acquireModel) {
       return false;
     }
     lastStatusToolsKey = nextKey;
+    overlayReady = false;
     statusList.innerHTML = '';
     if (!activeTools.length) {
       statusList.classList.add('hidden');
@@ -773,6 +793,7 @@ function createPetActor(root, petId, api, acquireModel) {
   });
 
   api.onPomodoroTick((st) => {
+    overlayReady = false;
     if (st && st.active) {
       const m = String(Math.floor(st.remainingSec / 60)).padStart(2, '0');
       const s = String(st.remainingSec % 60).padStart(2, '0');

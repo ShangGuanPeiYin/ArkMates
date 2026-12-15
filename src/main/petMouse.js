@@ -48,14 +48,14 @@ function createPetMouse(win, screen, repairInput = createInputRepair(win)) {
   function refresh(sample) {
     if (win.isDestroyed()) return;
     let hit = dragging || guideDragging;
-    if (!hit && (regions.length || guideRegions.length) && win.isVisible()) {
+    if (!hit && (regions.length || guideRegions.length) && win.isVisible(sample)) {
       const point = sample ? sample() : screen.getCursorScreenPoint();
-      const bounds = win.getContentBounds();
-      const zoom = win.webContents.getZoomFactor();
+      const bounds = win.getContentBounds(sample);
+      const zoom = win.webContents.getZoomFactor(sample);
       hit = hitsRegion(point, bounds, zoom, regions) || hitsRegion(point, bounds, zoom, guideRegions);
     }
     // Occlusion can change with the pointer still over the same pet.
-    if (hit) repairInput?.();
+    if (hit) repairInput?.(sample);
     if (ignoring === !hit) return;
     win.setIgnoreMouseEvents(!hit);
     ignoring = !hit;

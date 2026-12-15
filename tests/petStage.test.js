@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { bufferExtent } = require('../src/renderer/petStage');
+const { bufferExtent, petBufferExtent } = require('../src/renderer/petStage');
 
 const full = { width: 360, height: 420 };
 const pose = { right: 247, y: 260, width: 141, height: 136 };
@@ -32,6 +32,34 @@ test('physical pixel alignment and full canvas fallback for unsupported or empty
 });
 
 const { advanceHiddenPose } = require('../src/renderer/pet');
+
+test('shrink to the largest recent pose after sustained savings, never across a pause or mask', t => {
+  let time = 0;
+  t.mock.method(performance, 'now', () => time);
+  const history = {};
+  let bounds = pose;
+  const model = { getBounds: () => bounds };
+  let extent = { width: 352, height: 352 };
+  function frame(clipping = false) {
+    extent = petBufferExtent(model, extent, clipping, 360, 420, 1.5, 3, history);
+    time += 250;
+  }
+  frame();
+  time += 10000;
+  for (let i = 0; i < 24; i++) {
+    bounds = i === 4 ? { ...pose, right: 270 } : pose;
+    frame();
+    assert.equal(extent.width, 352);
+  }
+  frame();
+  assert.deepEqual(extent, { width: 288, height: 176 });
+  bounds = { ...pose, right: 310 };
+  frame();
+  assert.equal(extent.width, 328);
+  frame(true);
+  for (let i = 0; i < 32; i++) frame();
+  assert.deepEqual(extent, full);
+});
 
 for (const version of ['3.8', '4.1']) {
   test('Spine ' + version + ' resumes queued idle before first visible frame', () => {

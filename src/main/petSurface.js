@@ -9,6 +9,17 @@ const { createInputRepair } = require('./petInputWin');
 function createPetSurface({ BrowserWindow, screen }) {
   const members = new Map();
   let win, bounds, repairInput, ready = false, ignoring = true;
+  // A fresh sample function is created for each timer tick or IPC batch.
+  // Never reuse a window snapshot for an immediate drag or guide event.
+  const samples = new WeakMap();
+  function snapshot(sample) {
+    let state = samples.get(sample);
+    if (!state) {
+      state = { visible: win.isVisible() };
+      samples.set(sample, state);
+    }
+    return state;
+  }
   const anyVisible = () => [...members.values()].some(m => m.visible);
   function updateInput() {
     const next = ![...members.values()].some(m => m.visible && m.hit);
@@ -83,9 +94,9 @@ function createPetSurface({ BrowserWindow, screen }) {
     const member = Object.assign(new EventEmitter(), {
       id, bounds: rect, visible, hit: false,
       isDestroyed: () => !members.has(id) || win.isDestroyed(),
-      isVisible: () => member.visible && win.isVisible(),
-      getContentBounds: () => {
-        const rect = win.getContentBounds();
+      isVisible: sample => member.visible && (!sample ? win.isVisible() : snapshot(sample).visible),
+      getContentBounds: sample => {
+        const rect = sample ? (snapshot(sample).rect ??= win.getContentBounds()) : win.getContentBounds();
         return { ...rect, y: rect.y + member.bounds.y - bounds.y, height: member.bounds.height };
       },
       setIgnoreMouseEvents(ignore) {
@@ -112,10 +123,18 @@ function createPetSurface({ BrowserWindow, screen }) {
     });
     member.webContents = {
       on: member.on.bind(member),
-      getZoomFactor: () => win.webContents.getZoomFactor(),
+      getZoomFactor: sample => sample ? (snapshot(sample).zoom ??= win.webContents.getZoomFactor())
+        : win.webContents.getZoomFactor(),
     };
     members.set(id, member);
-    member.mouse = createPetMouse(member, screen, repairInput);
+    member.mouse = createPetMouse(member, screen, sample => {
+      if (sample) {
+        const state = snapshot(sample);
+        if (state.repaired) return;
+        state.repaired = true;
+      }
+      repairInput?.();
+    });
     if (!visible) member.emit('hide');
     if (first) win.loadFile(path.join(__dirname, '..', 'renderer', 'pet.html'), { query: { petId: id } });
     else {

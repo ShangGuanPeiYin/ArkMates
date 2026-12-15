@@ -314,6 +314,26 @@ test('one cursor read per batch, including when another member has just been rem
   assert.equal(b.layer.isDestroyed(), true);
 });
 
+test('a surface samples native geometry once per batch and rereads it for immediate input', t => {
+  const { a, b, win } = setup(t);
+  const rect = [345, 205, 470, 305];
+  const bounds = t.mock.method(win, 'getContentBounds');
+  const zoom = t.mock.method(win.webContents, 'getZoomFactor');
+  for (let i = 1; i <= 3; i++) {
+    const sample = () => ({ x: 400, y: 650 });
+    a.hit([rect], [], rect, sample);
+    b.hit([rect], [], rect, sample);
+    assert.equal(bounds.mock.callCount(), i);
+    assert.equal(zoom.mock.callCount(), i);
+    assert.equal(win.passThrough, false);
+  }
+  win.bounds.x += 500;
+  b.hit([rect], [], rect);
+  assert.equal(bounds.mock.callCount(), 4);
+  assert.equal(zoom.mock.callCount(), 4);
+  assert.equal(win.passThrough, true);
+});
+
 test('already connected screens always use independent native windows', t => {
   const { a, b } = setup(t, 2);
   assert.notEqual(a.petWindow, b.petWindow);
