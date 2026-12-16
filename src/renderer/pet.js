@@ -31,9 +31,9 @@ function createIdleSpecial(ready, play) {
     if (ready()) play();
     else timer = setTimeout(attempt, 1000);
   }
-  return function reset(enabled) {
+  return function reset(enabled, seconds = 30) {
     clearTimeout(timer);
-    if (enabled) timer = setTimeout(attempt, 180_000);
+    if (enabled) timer = setTimeout(attempt, seconds * 1000);
   };
 }
 
@@ -245,7 +245,7 @@ function createPetActor(root, petId, api, acquireModel) {
   );
 
   function resetSpecial() {
-    scheduleSpecial(drawing && animMap.special && !isWorking && !isDragging);
+    scheduleSpecial(drawing && animMap.special && !isWorking && !isDragging, config?.idleSpecialSeconds);
   }
 
   function playAnim(kind, loop = true, fallbackToIdle = false, timeScale = 1.0) {
@@ -747,7 +747,9 @@ function createPetActor(root, petId, api, acquireModel) {
     if (opChanged || rootChanged || changed('defaults') || changed('perOperator')) player.cancelClick();
     if (opChanged || rootChanged || !nextCfg.soundEnabled || changed('alerts') ||
         config?.approvalSpeech !== nextCfg.approvalSpeech) player.cancelAlert();
+    const delayChanged = config?.idleSpecialSeconds !== nextCfg.idleSpecialSeconds;
     config = nextCfg;
+    if (delayChanged) resetSpecial();
     syncDrawing(config);
     if (opChanged || rootChanged) {
       await loadOperator(config.operatorId, rootChanged);

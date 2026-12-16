@@ -29,6 +29,7 @@ const DEFAULT_CONFIG = {
   opacity: 1.0,
   flipX: false,
   lockPosition: false,
+  idleSpecialSeconds: 30,
   windowX: null,
   windowY: null,
   soundEnabled: true,
@@ -152,7 +153,7 @@ function normalizeAudio(audio) {
 }
 
 
-const petFields = ['operatorId','scale','opacity','flipX','lockPosition','windowX','windowY','randomWalk','walk'];
+const petFields = ['operatorId','scale','opacity','flipX','lockPosition','idleSpecialSeconds','windowX','windowY','randomWalk','walk'];
 const aiFields = ['chatEnabled','doubleClickChat','userNickname','companionNote','memoryScope'];
 const pick = (obj, keys) => Object.fromEntries(keys.filter(k => obj?.[k] !== undefined).map(k => [k, obj[k]]));
 
@@ -165,6 +166,7 @@ function normalizePet(raw, defaults) {
       ? Number.isFinite(pet[key]) : typeof pet[key] === typeof base[key];
     if (!valid) pet[key] = base[key];
   }
+  pet.idleSpecialSeconds = Math.min(3600, Math.max(1, Math.round(pet.idleSpecialSeconds)));
   const walk = { ...base.walk };
   for (const key of Object.keys(walk)) {
     const v = raw.walk?.[key];

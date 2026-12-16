@@ -37,6 +37,7 @@
   const cfgOpacity = document.getElementById('cfg-opacity');
   const valOpacity = document.getElementById('val-opacity');
   const cfgFlipX = document.getElementById('cfg-flipx');
+  const cfgIdleSpecial = document.getElementById('cfg-idle-special');
   const cfgLockPos = document.getElementById('cfg-lock-pos');
   const cfgOpenSettings = document.getElementById('cfg-open-settings');
   const cfgHideFullscreen = document.getElementById('cfg-hide-fullscreen');
@@ -1077,6 +1078,9 @@
     valOpacity.textContent = `${opPct}%`;
 
     cfgFlipX.checked = Boolean(cfg.flipX);
+    if (document.activeElement !== cfgIdleSpecial || previous?.activePetId !== cfg.activePetId) {
+      cfgIdleSpecial.value = cfg.idleSpecialSeconds ?? 30;
+    }
     cfgLockPos.checked = Boolean(cfg.lockPosition);
     cfgOpenSettings.checked = cfg.openSettingsOnStart !== false;
     cfgHideFullscreen.checked = cfg.hideOnFullscreen === true;
@@ -1220,6 +1224,22 @@
   cfgWalkSnap.addEventListener('change', async () => {
     currentCfg = await window.arkPet.updateConfig({ walk: { snapToGround: cfgWalkSnap.checked } });
     flashSaved();
+  });
+
+  cfgIdleSpecial.addEventListener('change', async () => {
+    const seconds = cfgIdleSpecial.valueAsNumber;
+    if (!Number.isInteger(seconds) || !cfgIdleSpecial.validity.valid) {
+      cfgIdleSpecial.value = currentCfg.idleSpecialSeconds ?? 30;
+      flashSaved('请输入 1 到 3600 之间的整数秒数');
+      return;
+    }
+    try {
+      await window.arkPet.updatePet(currentCfg.activePetId, { idleSpecialSeconds: seconds });
+      flashSaved();
+    } catch (err) {
+      cfgIdleSpecial.value = currentCfg.idleSpecialSeconds ?? 30;
+      report(err);
+    }
   });
 
   cfgLockPos.addEventListener('change', async () => {

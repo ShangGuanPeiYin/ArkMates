@@ -382,6 +382,17 @@
             </div>
           </div>
 
+          <div class="toggle-row static-row">
+            <div class="toggle-copy">
+              <label class="toggle-title" for="cfg-idle-special">专属待机等待时间</label>
+              <div class="toggle-sub" id="idle-special-hint">未操作桌宠时播放一次专属动作，仅限支持 Special 的干员。默认 30 秒，可设 1–3600 秒。</div>
+            </div>
+            <div class="pomo-field">
+              <input id="cfg-idle-special" name="idleSpecialSeconds" class="num-input" type="number" inputmode="numeric" min="1" max="3600" step="1" value="30" aria-describedby="idle-special-hint" />
+              <span class="unit-label">秒</span>
+            </div>
+          </div>
+
           <label class="toggle-row">
             <div class="toggle-copy">
               <div class="toggle-title">水平翻转朝向</div>

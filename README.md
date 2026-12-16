@@ -3,16 +3,16 @@
   <h1>ArkMates</h1>
   <p><strong>AI 等待审批或完成任务时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.8.19 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.8.20 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.19/ArkMates-Setup-1.8.19.exe">Windows 安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.19/ArkMates-1.8.19-win-x64.zip">Windows 便携版</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.19/ArkMates-1.8.19-linux-amd64.deb">Ubuntu DEB</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.19/ArkMates-1.8.19-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.19/ArkMates-1.8.19-mac-arm64.dmg">macOS arm64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.19/ArkMates-1.8.19-mac-arm64.zip">arm64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.19/ArkMates-1.8.19-mac-x64.dmg">macOS x64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.19/ArkMates-1.8.19-mac-x64.zip">x64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.20/ArkMates-Setup-1.8.20.exe">Windows 安装版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.20/ArkMates-1.8.20-win-x64.zip">Windows 便携版</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.20/ArkMates-1.8.20-linux-amd64.deb">Ubuntu DEB</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.20/ArkMates-1.8.20-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.20/ArkMates-1.8.20-mac-arm64.dmg">macOS arm64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.20/ArkMates-1.8.20-mac-arm64.zip">arm64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.20/ArkMates-1.8.20-mac-x64.dmg">macOS x64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.20/ArkMates-1.8.20-mac-x64.zip">x64 ZIP</a> ·
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
   </p>
 </div>
@@ -44,7 +44,7 @@ ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT、Claude
 
 **部署上限** 每个队列最多可部署 12 只桌宠，隐藏的桌宠也计入上限。满员后添加和复制按钮会停用，移除一只即可继续添加。
 
-**专属待机动画**　连续 3 分钟没有点击或拖动桌宠时，支持 `Special` 的干员会在站定后播放一次专属动作，随后恢复普通待机。每只桌宠单独计时。互动、任务结束或重新显示后重新计时。没有专属动作的干员保持原样。
+**专属待机动画**　在「行为与巡逻 → 桌面显示与行为参数 → 专属待机等待时间」中设置等待秒数（1–3600 秒，默认 30 秒）。修改后立即重新计时。在这段时间内没有点击或拖动桌宠时，支持 `Special` 的干员会在站定后播放一次专属动作，随后恢复普通待机。每只桌宠单独计时。互动、任务结束或重新显示后重新计时。没有专属动作的干员保持原样。
 
 **资源占用**　单屏启动时，最多 12 只桌宠共用一个透明窗口和一个 WebGL 渲染器。每只桌宠仍有自己的动画、提醒和点击区域。暂时不需要的桌宠可以直接在队列里隐藏，隐藏期间暂停绘制和巡逻计时，显示后自动恢复。多屏启动时沿用独立窗口以适配各屏幕的缩放比例。
 
@@ -441,7 +441,7 @@ ArkMates/
 | [approval.test.js](./tests/approval.test.js) | DSH 请求与决定、Antigravity 步骤与数据库、Codex 和 Claude Code Hook 安装与运行、并行会话、状态标记及朗读 |
 | [sessionMonitor.test.js](./tests/sessionMonitor.test.js) | 长任务恢复、文件时间不更新、多会话并行、启动顺序、分段写入、DSH 压缩日志分次写入、延迟缓存去重、中断和短任务 |
 | [claudeCodeMonitor.test.js](./tests/claudeCodeMonitor.test.js) | 无安装环境、自定义目录、历史去重、工具调用、思考、子代理、异常中断、并发项目、四工具共存和独立通知音 |
-| [idleSpecial.test.js](./tests/idleSpecial.test.js) | 专属待机计时、延后、重置和取消 |
+| [idleSpecial.test.js](./tests/idleSpecial.test.js) | 专属待机默认时长、分宠保存、自定义计时、延后、重置和取消 |
 | [walk.test.js](./tests/walk.test.js) | 步幅与动画同步、亚像素位置、巡逻边界、拖拽落地、阻尼回升、越界归位与中断 |
 | [walkGuide.test.js](./tests/walkGuide.test.js) | [巡逻标尺](./src/main/walkGuide.js) 的跨屏坐标、5% 最小区间、四种拖拽、键盘微调、穿透与退出清理 |
 | [companionNote.test.js](./tests/companionNote.test.js) | 对话设定窗口复用、长文保存与传入模型、跨桌宠隔离、清空、取消和保存失败保留草稿 |
