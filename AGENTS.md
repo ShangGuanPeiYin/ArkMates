@@ -2,7 +2,8 @@
 
 默认自动提交、推送并发布更新，无需停下来反复询问用户确认。**每次更新项目，都必须完成以下全部动作**：
 - **同步更新 `README.md`**（功能说明、使用指引、版本号、三平台下载链接、目录与测试说明与代码保持一致）；
-- **每次软件发布都同步更新官网**（`E:\Software_my\boke`）。GitHub 最新正式版的 8 个安装包全部上传后，更新 `content/arkmates/index.md` 中的静态回退版本，检查首页主按钮、下载区 8 个直链和两处版本号。保留网页自动跟随最新完整正式版的逻辑，文件名改变时同步修改模板和测试。按官网仓库 AGENTS.md 构建并发布，核对线上 https://www.fromfuture.top/arkmates/ 与 GitHub Release 一致，汇报部署结果；
+- **每次软件发布都同步更新夸克网盘和官网**（`E:\Software_my\boke`）。先阅读本地 `skills/update-quark-downloads/SKILL.md`。GitHub 正式版的 8 个安装包发布后，按 SHA-256 校验，上传到夸克网盘 arkmates 下的 Windows、macOS、Ubuntu 三个独立文件夹，分别验证公开分享页的 2、4、2 个文件。只分享对应系统目录。验证通过后再同步官网 `content/arkmates/index.md` 的 version 和三个 [quark] 链接。保留 GitHub 开源入口和 Releases 直接下载入口。按官网仓库 AGENTS.md 测试、发布，检查 https://www.fromfuture.top/arkmates/ 两处版本号和各下载入口。若网盘未就绪，保留原有可用版本或维护状态并报告；
+- **本地技能不上传 GitHub**。`/skills/` 已由 .gitignore 排除，禁止强制添加、提交或打包。若本机缺少指南，按上面的核对流程操作。分享页需经访客验证，不能仅凭 HTTP 200 判断下载可用；
 - **macOS 保持免费临时签名**，检查两个架构的 DMG 与 ZIP，不引入付费签名或公证依赖；
 - **提交并 `git push origin main`**；
 - **更新 GitHub Release，必须包含 Windows、Ubuntu、macOS 三个系统的安装包/压缩包**（Windows x64 EXE/ZIP、Ubuntu x64 DEB/AppImage、macOS arm64 & x64 DMG/ZIP）。

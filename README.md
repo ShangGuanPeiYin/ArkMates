@@ -28,6 +28,8 @@ ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT、Claude
 
 ## 快速开始
 
+可在 [官网按系统选择夸克网盘下载](https://www.fromfuture.top/arkmates/#downloads)，也可以前往 [GitHub Releases 直接下载](https://github.com/ShangGuanPeiYin/ArkMates/releases/latest)。
+
 1. **按平台安装并启动。**
    - **Windows x64** 运行 Setup 安装程序，或完整解压便携 ZIP 后启动 `ArkMates.exe`。
    - **Ubuntu x64** 在下载目录执行 `sudo apt install ./ArkMates-*-linux-amd64.deb`，或给 .AppImage 添加执行权限后双击运行。X11 下可用 `sudo apt install xdotool wmctrl` 启用窗口检测与切换，Wayland 下自动停用这两项功能。
