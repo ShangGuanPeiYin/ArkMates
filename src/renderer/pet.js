@@ -24,7 +24,20 @@ function statusPills(active, approvals) {
   });
 }
 
-if (typeof module !== 'undefined') module.exports = { advanceHiddenPose, statusPills, APPROVAL_LINE };
+// Each actor gets one performance per idle period. Automatic walks only defer it.
+function createIdleSpecial(ready, play) {
+  let timer;
+  function attempt() {
+    if (ready()) play();
+    else timer = setTimeout(attempt, 1000);
+  }
+  return function reset(enabled) {
+    clearTimeout(timer);
+    if (enabled) timer = setTimeout(attempt, 180_000);
+  };
+}
+
+if (typeof module !== 'undefined') module.exports = { createIdleSpecial, advanceHiddenPose, statusPills, APPROVAL_LINE };
 
 function createPetActor(root, petId, api, acquireModel) {
   const part = name => root.querySelector('[data-part="' + name + '"]');
@@ -205,14 +218,39 @@ function createPetActor(root, petId, api, acquireModel) {
       return names[0] || null;
     };
     return {
+      special: names.find(name => name.toLowerCase() === 'special') || null,
       idle: findMatch(['Relax', 'Idle', 'Default', 'Stand']),
       move: findMatch(['Move', 'Walk', 'Run']),
       interact: findMatch(['Interact', 'Special', 'Attack', 'Skill']),
     };
   }
 
+  let specialTrack;
+  function releaseSpecial() {
+    if (!specialTrack) return;
+    specialTrack.listener = null;
+    specialTrack = null;
+    api.setWalkPause('special', false);
+  }
+
+  const scheduleSpecial = createIdleSpecial(
+    () => !isWalkingNow && !gliding && !currentAlertTool &&
+      guide.dataset.mode !== 'edit' && spineObj?.state.tracks[0]?.animation.name === animMap.idle,
+    () => {
+      specialTrack = playAnim('special', false, true);
+      if (!specialTrack) return;
+      api.setWalkPause('special', true);
+      specialTrack.listener = { end: releaseSpecial };
+    },
+  );
+
+  function resetSpecial() {
+    scheduleSpecial(drawing && animMap.special && !isWorking && !isDragging);
+  }
+
   function playAnim(kind, loop = true, fallbackToIdle = false, timeScale = 1.0) {
     if (!spineObj) return;
+    if (kind === 'interact') resetSpecial();
     const animName = animMap[kind] || animMap.idle;
     if (!animName) return;
     try {
@@ -223,11 +261,12 @@ function createPetActor(root, petId, api, acquireModel) {
         return;
       }
       currentAnimKind = kind;
-      spineObj.state.setAnimation(0, animName, loop);
+      const entry = spineObj.state.setAnimation(0, animName, loop);
       if (!loop && fallbackToIdle && animMap.idle) {
         currentAnimKind = 'idle';
         spineObj.state.addAnimation(0, animMap.idle, true, 0);
       }
+      return entry;
     } catch {
       // Ignore missing animation name edge cases.
     }
@@ -309,6 +348,7 @@ function createPetActor(root, petId, api, acquireModel) {
       renderQuality.applySpineTextureClarity(resource, PIXI);
       const replacement = new PIXI.spine.Spine(resource.spineData);
 
+      releaseSpecial();
       if (spineObj) {
         app.stage.removeChild(spineObj);
         spineObj.destroy({ children: true });
@@ -320,6 +360,7 @@ function createPetActor(root, petId, api, acquireModel) {
       next = null;
       spineObj = replacement;
       animMap = resolveAnimations(spineObj);
+      resetSpecial();
       currentAnimKind = null;
       cachedPetTopY = null;
       app.stage.resetBuffer();
@@ -551,6 +592,7 @@ function createPetActor(root, petId, api, acquireModel) {
     const visible = cfg.pets?.find(p => p.id === petId)?.visible !== false;
     if (visible === drawing) return;
     drawing = visible;
+    resetSpecial();
     overlayReady = false;
     if (!visible) {
       // Mouse events still arrive for other actors in this same document.
@@ -577,6 +619,7 @@ function createPetActor(root, petId, api, acquireModel) {
   function cancelDrag() {
     if (!isDragging) return;
     isDragging = false;
+    resetSpecial();
     if (dragMoved) api.saveWindowPos();
     else api.setWalkPause('drag', false);
     dragMoved = false;
@@ -608,11 +651,13 @@ function createPetActor(root, petId, api, acquireModel) {
     if (e.button === 0 && isPointOverPet(e.clientX, e.clientY)) {
       stageWrap.classList.remove('pet-land');
       isDragging = true;
+      resetSpecial();
       dragMoved = false;
       dragLastScreenX = e.screenX;
       dragLastScreenY = e.screenY;
       api.setWalkPause('drag', true);
     } else if (e.button === 2 && isPointOverPet(e.clientX, e.clientY)) {
+      resetSpecial();
       api.showContextMenu();
     }
   });
@@ -620,6 +665,7 @@ function createPetActor(root, petId, api, acquireModel) {
   listen('mouseup', (e) => {
     if (!isDragging) return;
     isDragging = false;
+    resetSpecial();
     if (dragMoved && !gliding) applyActorTransform(true);
     publishHitRegions();
     if (dragMoved) {
@@ -774,13 +820,14 @@ function createPetActor(root, petId, api, acquireModel) {
       hideBubble();
     }
     if (renderStatusList(active, approvals)) requestAnimationFrame(positionOverlay);
-    if (active.length > 0) {
-      isWorking = true;
+    const wasWorking = isWorking;
+    isWorking = active.length > 0;
+    if (wasWorking !== isWorking) resetSpecial();
+    if (isWorking) {
       if (!isWalkingNow) {
         playAnim('move', true, false, 1.0);
       }
     } else {
-      isWorking = false;
       if (evt.state !== 'completed' && !isWalkingNow) {
         playAnim('idle', true, false, 1.0);
       }
@@ -844,6 +891,8 @@ function createPetActor(root, petId, api, acquireModel) {
       if (!solo && drawing && !root.hidden) publishHitRegions();
     },
     dispose() {
+      scheduleSpecial(false);
+      releaseSpecial();
       lifecycle.abort();
       loadVersion++;
       stopWatchingDpr();

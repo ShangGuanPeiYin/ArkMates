@@ -130,6 +130,7 @@ class PetInstance {
         // Timers owned by the former page will no longer release these.
         walkController?.setPauseReason('interact', false);
         walkController?.setPauseReason('alert', false);
+        walkController?.setPauseReason('special', false);
       };
       layer.on('render-process-gone', resetInput);
       layer.on('did-start-loading', resetInput);
