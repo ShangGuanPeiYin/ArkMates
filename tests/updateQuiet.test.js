@@ -13,7 +13,7 @@ function probe(platform, api = {}, env = {}) {
     return { load: () => ({ func: signature => api[signature.match(/(\w+)\(/)[1]] }) };
   }
   vm.runInNewContext(source, { Buffer, module, require: load, process: { pid: 13, platform, env } });
-  return { check: module.exports.isFullscreen, loads };
+  return { check: module.exports.isFullscreen, spaces: module.exports.readMacSpaces, loads };
 }
 
 test('Windows compares the native client and full monitor, including negative origins and mixed DPI', async () => {
@@ -73,6 +73,90 @@ test('macOS checks presentation flags without querying window titles or Accessib
   options = 10;
   assert.equal(await check(), true);
   assert.deepEqual(loads, ['koffi']);
+});
+
+test('macOS maps each managed display and only reports its full-screen Spaces', () => {
+  let serial = 1;
+  const objects = new Map();
+  const make = value => {
+    const id = serial++;
+    objects.set(id, value);
+    return id;
+  };
+  const read = id => objects.get(id);
+  const string = text => make({ kind: 'string', value: text });
+  const number = value => make({ kind: 'number', value });
+  const dictionary = entries => make({ kind: 'dict', value: new Map(entries) });
+  const displayUuids = new Map([[1, 'UUID-1'], [2, 'UUID-2'], [3, 'UUID-3']]);
+  const spaces = [
+    { uuid: 'UUID-1', type: 4 },
+    { uuid: 'UUID-2', type: 0 },
+    { uuid: 'UUID-3', type: 4 },
+  ];
+  const info = spaces.map(space => dictionary([
+    ['Display Identifier', string(space.uuid)],
+    ['Current Space', dictionary([['type', number(space.type)]])],
+  ]));
+  const api = {
+    CGSMainConnectionID: () => 7,
+    CGSCopyManagedDisplaySpaces: () => make({ kind: 'array', value: info }),
+    CFArrayGetCount: ptr => read(ptr).value.length,
+    CFArrayGetValueAtIndex: (ptr, index) => read(ptr).value[index],
+    CFDictionaryGetValue: (ptr, key) => {
+      const dict = read(ptr);
+      const name = read(key);
+      return dict?.value.get(name?.value) || 0;
+    },
+    CFStringCreateWithCString: (_allocator, text) => string(text),
+    CFStringGetCString: (ptr, buffer) => {
+      const value = read(ptr);
+      if (value?.kind !== 'string') return false;
+      buffer.fill(0);
+      buffer.write(value.value, 0, 'utf8');
+      return true;
+    },
+    CFNumberGetValue: (ptr, type, out) => {
+      const value = read(ptr);
+      if (value?.kind !== 'number') return false;
+      out[0] = value.value;
+      return true;
+    },
+    CFRelease: ptr => { objects.delete(ptr); },
+    CGDisplayCreateUUIDFromDisplayID: id => displayUuids.has(id)
+      ? make({ kind: 'uuid', value: displayUuids.get(id) }) : 0,
+    CFUUIDCreateString: (_allocator, ptr) => string(read(ptr).value),
+  };
+  const { spaces: snapshot } = probe('darwin', api);
+  const displays = ids => snapshot(ids).displays;
+  assert.deepEqual([...displays([1, 2, 3])], [1, 3]);
+  assert.deepEqual([...displays([2])], []);
+  assert.deepEqual([...displays([1, 2])], [1]);
+  assert.deepEqual([...displays([1, 99])], [1]);
+  assert.deepEqual([...displays([])], []);
+  assert.deepEqual([...snapshot([1, 99]).unknown], [99]);
+  displayUuids.delete(1);
+  assert.deepEqual([...snapshot([1, 2, 3]).unknown], [1]);
+  read(info[2]).value.delete('Current Space');
+  assert.deepEqual([...snapshot([1, 2, 3]).unknown], [1, 3]);
+  displayUuids.clear();
+  assert.deepEqual([...snapshot([1, 2, 3]).unknown], [1, 2, 3]);
+});
+
+test('macOS active Space is sampled by the worker even without display mapping APIs', async () => {
+  let calls = 0;
+  const { check, spaces, loads } = probe('darwin', {
+    CGSMainConnectionID: () => 7,
+    CGSGetActiveSpace: () => { calls++; return 2; },
+    CGSSpaceGetType: () => 4,
+  });
+  assert.equal(await check({ activeSpace: true }), true);
+  assert.deepEqual(loads, []);
+  const snapshot = spaces([1]);
+  assert.equal(snapshot.active, true);
+  assert.deepEqual([...snapshot.unknown], [1]);
+  assert.equal(await check({ activeSpace: snapshot.active }), true);
+  assert.equal(await check({ activeSpace: false }), false);
+  assert.equal(calls, 1);
 });
 
 test('X11 only reads foreground window ID, fullscreen state and owner', async () => {

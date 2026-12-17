@@ -5,7 +5,7 @@ const { isWindowsInstall, summarizeChanges } = require('./updates');
 const { createUpdateManager } = require('./updateManager');
 const { updateFile } = require('./updateState');
 
-function createUpdateHost({ settings, refreshTray, risks, icon, upgrading, legacyIgnored }) {
+function createUpdateHost({ settings, refreshTray, risks, icon, upgrading, legacyIgnored, isQuiet }) {
   const current = app.getVersion();
   const installed = isWindowsInstall(app.isPackaged, process.platform, process.execPath);
   let popup, quitting = false, locked = false, suspended = false;
@@ -97,7 +97,7 @@ function createUpdateHost({ settings, refreshTray, risks, icon, upgrading, legac
     store: updateFile(path.join(app.getPath('userData'), 'update-state.json')),
     fetchRelease: (url, options) => net.fetch(url, options),
     open: url => shell.openExternal(url), getUpdater: () => require('electron-updater').autoUpdater,
-    isQuiet: () => require('./updateQuiet').isFullscreen(),
+    isQuiet,
     localChanges, risks, confirm, show, hide, changed,
   });
 

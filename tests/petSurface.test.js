@@ -19,6 +19,7 @@ class Window extends EventEmitter {
   }
   loadFile() {}
   removeMenu() {}
+  setHiddenInMissionControl() {}
   setAlwaysOnTop() {}
   setIgnoreMouseEvents(flag) {
     this.passThrough = flag;

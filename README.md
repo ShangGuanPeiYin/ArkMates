@@ -3,16 +3,16 @@
   <h1>ArkMates</h1>
   <p><strong>AI 等待审批或完成任务时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.8.20 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.8.21 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.20/ArkMates-Setup-1.8.20.exe">Windows 安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.20/ArkMates-1.8.20-win-x64.zip">Windows 便携版</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.20/ArkMates-1.8.20-linux-amd64.deb">Ubuntu DEB</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.20/ArkMates-1.8.20-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.20/ArkMates-1.8.20-mac-arm64.dmg">macOS arm64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.20/ArkMates-1.8.20-mac-arm64.zip">arm64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.20/ArkMates-1.8.20-mac-x64.dmg">macOS x64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.20/ArkMates-1.8.20-mac-x64.zip">x64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.21/ArkMates-Setup-1.8.21.exe">Windows 安装版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.21/ArkMates-1.8.21-win-x64.zip">Windows 便携版</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.21/ArkMates-1.8.21-linux-amd64.deb">Ubuntu DEB</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.21/ArkMates-1.8.21-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.21/ArkMates-1.8.21-mac-arm64.dmg">macOS arm64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.21/ArkMates-1.8.21-mac-arm64.zip">arm64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.21/ArkMates-1.8.21-mac-x64.dmg">macOS x64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.21/ArkMates-1.8.21-mac-x64.zip">x64 ZIP</a> ·
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
   </p>
 </div>
@@ -39,6 +39,8 @@ ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT、Claude
 4. **按需配置 AI 对话。** 工具监测、桌面巡逻、点击互动和番茄钟都不需要 API Key。如果想和干员聊天，需在「04 番茄钟与对话」点击「配置模型」，填写你自己的模型 API Key（或连接本地 Ollama）。
 
 关掉设置窗口后，桌宠会继续运行。双击系统托盘图标即可重新打开设置。需要重新加载程序时，右键托盘图标选择「重启软件」。重启会中断正在进行的对话生成、下载和番茄钟。
+
+**macOS 窗口行为**　桌宠使用非激活面板，可以跟随你切换桌面和进入原生全屏，不会单独出现在调度中心。应用默认隐藏 Dock 图标和 ⌘Tab 条目。要打开设置，请使用菜单栏中的 ArkMates 图标或重新启动应用。如果菜单栏图标创建失败，应用会恢复 Dock 入口。
 
 在左侧 SQUAD 队列点选桌宠，再编辑 SLOT 旁的备注。青色徽章表示仅修改当前桌宠，炭黑徽章表示全局共享。监测器、计时器和模型接口共用，每只桌宠可分别设置接收通知、称呼、人设备注与记忆范围。隐藏保留设置，移除会删除该槽位的配置，队列至少保留一只。
 
@@ -239,7 +241,7 @@ Windows 和 macOS 会监听 Codex 与 DSH 会话目录的变化，合并短时�
 
 - **开机自动启动** 开启后，当前用户登录系统时会启动 ArkMates。开机启动使用 Windows 登录项、macOS 应用登录项或 Linux 桌面自动启动文件。移动便携版或 AppImage 后，请在新位置重新开启。
 - **启动时自动打开设置中心** 关闭后，启动时只显示桌宠和托盘。需要调整设置时，右键干员或托盘图标即可打开设置中心。
-- **全屏时自动隐藏桌宠** 默认关闭。开启后，前台应用进入全屏时会卸载所有屏幕上的桌宠渲染窗口，暂停巡逻和鼠标检测。退出全屏或切回普通窗口后约 1 到 2 秒开始重新加载。位置、手动隐藏状态和已部署队列保留。全屏期间后台监测与计时继续，桌宠气泡和声音不会补播。关闭开关立即恢复。Windows 会区分普通最大化和全屏，macOS 依据系统全屏或演示状态，Linux X11 需要 `xprop`，Wayland 暂不支持。
+- **全屏时自动隐藏桌宠** 默认关闭。开启后，前台应用进入全屏时会卸载所有屏幕上的桌宠渲染窗口，暂停巡逻和鼠标检测。退出全屏或切回普通窗口后约 1 到 2 秒开始重新加载。位置、手动隐藏状态和已部署队列保留。全屏期间后台监测与计时继续，桌宠气泡和声音不会补播。关闭开关立即恢复。Windows 会区分普通最大化和全屏，macOS 依据当前原生全屏 Space 并保留演示状态回退，Linux X11 需要 `xprop`，Wayland 暂不支持。关闭该开关时，macOS 桌宠仍会显示在原生全屏 Space 上；启用贴地且未锁定位置的桌宠会按所在屏幕下边缘定位，退出全屏后回到 Dock 上方。逐屏识别依赖 macOS 私有接口 SkyLight。某块屏幕暂时无法识别时会保留该屏幕上次确认的布局。接口不可用时，自动隐藏和更新免打扰仍可使用系统演示状态。
 
 ![Windows 安装版的启动设置与软件更新](./assets/screenshots/settings-software.png)
 
@@ -252,7 +254,7 @@ Windows 和 macOS 会监听 Codex 与 DSH 会话目录的变化，合并短时�
 - **检查时间** 默认在启动约 10 秒后检查，15 分钟内重启可复用上次成功结果。常驻时默认每天检查一次，也可选每 6 小时、12 小时、3 天或每周一次。启动检查和定期检查可分别关闭。休眠期间错过的检查会在恢复后合并执行。
 - **稍后提醒** 可选择 1 小时后、6 小时后、明天上午 9 点、3 天后、7 天后或下次启动。直接关闭新版本提醒或按 `Esc` 默认延后 24 小时。已预约的提醒不依赖定期检查开关。
 - **忽略此版本** 只跳过这一个版本，可在软件设置中点「恢复提醒」。后续新版本正常通知。
-- **免打扰** 锁屏时暂缓自动弹窗。默认还会避开全屏应用，Windows 检测前台窗口，macOS 依据系统报告的全屏或演示状态，Linux X11 需要 `xprop`。Wayland 和缺少检测工具的环境无法识别全屏。
+- **免打扰** 锁屏时暂缓自动弹窗。默认还会避开全屏应用，Windows 检测前台窗口，macOS 依据原生全屏 Space 类型并回退检查演示状态，Linux X11 需要 `xprop`。Wayland 和缺少检测工具的环境无法识别全屏。
 - **下载与安装** Windows 安装版可在后台下载，显示进度、速度与预计剩余时间，支持取消和重试。「自动下载更新包」默认关闭。校验通过后选「立即重启安装」「稍后安装」，或勾选「退出软件时安装此版本」。退出安装只针对本次下载，可在退出前取消勾选。重启前请保存内容，AI 回复、素材下载和番茄钟可能中断。
 - **其他版本** Windows 便携版、Ubuntu 和 macOS 打开对应架构的官方安装包链接。源码运行时打开版本发布页。升级后首次启动会展示一次本版摘要，可随时回看完整发布日志。
 
@@ -353,15 +355,17 @@ ArkMates/
 │   │   ├── reportSchema.js         # 客户端和云端共用的字段白名单
 │   │   ├── updateState.js          # 更新偏好和单版本延后记录
 │   │   ├── updateHost.js           # 更新窗口、托盘、休眠与安装前提醒
-│   │   ├── updateQuiet.js          # 按需检测前台全屏状态
-│   │   ├── fullscreenPets.js       # 根据全屏状态卸载和恢复桌宠，过滤短暂焦点切换
+│   │   ├── updateQuiet.js          # 按需检测前台全屏状态，读取 macOS Space 类型与显示器映射
+│   │   ├── fullscreenPets.js       # 根据全屏状态卸载和恢复桌宠，逐显示器过滤短暂焦点切换
+│   │   ├── fullscreenDisplayProbe.js  # 主进程侧全屏探测 worker 客户端，超时后等待旧线程退出再重试
+│   │   ├── fullscreenDisplayWorker.js # 在独立线程读取 macOS 当前 Space 与显示器映射
 │   │   ├── updatePreload.js        # 仅向更新弹窗开放更新操作
 │   │   ├── loginStartup.js         # 用户登录时自动启动与系统状态查询
 │   │   ├── petManager.js           # 多桌宠窗口、鼠标、巡逻、队列和事件分发
 │   │   ├── index.js                # 应用入口、窗口与托盘、IPC、计时和素材协议
 │   │   ├── petSurface.js           # 单屏共享窗口、各角色坐标、可见性与鼠标穿透
 │   │   ├── surfaceIpc.js           # 按发送窗口和角色 ID 校验事件，批量接收命中区域
-│   │   ├── petWindow.js            # 透明跑道的首次显示与鼠标穿透
+│   │   ├── petWindow.js            # 透明跑道与 macOS 非激活面板的首次显示与鼠标穿透
 │   │   ├── petMouse.js             # 系统指针轮询、交互区域命中与拖拽锁定
 │   │   ├── petInputWin.js          # 通过 Koffi 恢复 Windows 桌宠窗口中被隐藏的 Chromium 输入子窗口
 │   │   ├── walkController.js       # 水平线巡逻、重力落地、阻尼上浮与越界自主归位
@@ -427,7 +431,7 @@ ArkMates/
 | :--- | :--- |
 | [updates.test.js](./tests/updates.test.js) | 正式版附件、平台匹配、取消重试、清单校验和退出安装授权 |
 | [updateManager.test.js](./tests/updateManager.test.js) | 启动和定期调度、恢复、提醒期限、忽略、下载与升级介绍 |
-| [updateQuiet.test.js](./tests/updateQuiet.test.js) | 全屏判断、跨显示器和不支持平台的回退 |
+| [updateQuiet.test.js](./tests/updateQuiet.test.js) | 全屏判断、macOS Space 类型与逐显示器映射、失败回退和不支持平台的回退 |
 | [updateUI.test.js](./tests/updateUI.test.js) | 设置面板和更新弹窗的按钮、进度、错误及状态切换 |
 | [reporter.test.js](./tests/reporter.test.js)、[reportSchema.test.js](./tests/reportSchema.test.js)、[reportWorker.test.js](./tests/reportWorker.test.js) | 授权与取消、发送结果、退出码隔离、窗口回退、正式版同步与备用地址校验、字段过滤、限流、私有仓库校验与合并重试 |
 | [releaseNotes.test.js](./tests/releaseNotes.test.js) | 版本匹配、日志分组、发布正文生成、弹窗摘要、旧版本兼容与手动回看 |
@@ -437,7 +441,8 @@ ArkMates/
 | [assets.test.js](./tests/assets.test.js) | 慢速贴图进度、无响应与断流换源、传输中取消、压缩响应、长度校验、截断 PNG 补下、自定义镜像、空索引保护、特殊字符与无后缀骨骼、目录越界、写入失败清理、批量失败统计与错误原因 |
 | [monitors.test.js](./tests/monitors.test.js) | 配置持久化、默认值合并及 Antigravity、Codex 和 DSH 状态识别 |
 | [codeMonitors.test.js](./tests/codeMonitors.test.js) | MiniMax 新旧数据库、Kimi 两代会话、MiMo 工具步骤与审批 Hook、七款工具并发和独立通知音 |
-| [fullscreenPets.test.js](./tests/fullscreenPets.test.js) 与 [petSurface.test.js](./tests/petSurface.test.js) | 全屏开关、焦点抖动、过期结果、全屏启动、单屏与多屏卸载重建和手动隐藏状态 |
+| [fullscreenPets.test.js](./tests/fullscreenPets.test.js) 与 [petSurface.test.js](./tests/petSurface.test.js) | 全屏开关、焦点抖动、过期结果、逐屏全屏状态、局部读取失败和恢复、单屏与多屏卸载重建和手动隐藏状态 |
+| [fullscreenDisplayProbe.test.js](./tests/fullscreenDisplayProbe.test.js) | 全屏探测线程复用、超时后限制并发、活动空间缓存与挂起请求清理 |
 | [approval.test.js](./tests/approval.test.js) | DSH 请求与决定、Antigravity 步骤与数据库、Codex 和 Claude Code Hook 安装与运行、并行会话、状态标记及朗读 |
 | [sessionMonitor.test.js](./tests/sessionMonitor.test.js) | 长任务恢复、文件时间不更新、多会话并行、启动顺序、分段写入、DSH 压缩日志分次写入、延迟缓存去重、中断和短任务 |
 | [claudeCodeMonitor.test.js](./tests/claudeCodeMonitor.test.js) | 无安装环境、自定义目录、历史去重、工具调用、思考、子代理、异常中断、并发项目、四工具共存和独立通知音 |
@@ -453,7 +458,7 @@ ArkMates/
 | [streaming.test.js](./tests/streaming.test.js) | UTF-8 拆包、SSE 事件、接口回退、禁用时阻止请求、停止、重生成与迟到回复隔离 |
 | [memory.test.js](./tests/memory.test.js) | 旧版备份与无损迁移、换装延续、分层记忆、多会话管理和摘要整理 |
 | [loginStartup.test.js](./tests/loginStartup.test.js) | 软件设置页的两个启动开关、Windows 启动器和安装版路径、禁用状态、macOS 登录项、Linux 自启动文件 |
-| [multiPet.test.js](./tests/multiPet.test.js) | 队列迁移、12 只桌宠配置重载及第 13 只拦截、连续添加与复制、窗口路由、注销与重启时的服装和位置恢复、隐藏与锁定、退出时的延迟鼠标消息、标尺和实例隔离 |
+| [multiPet.test.js](./tests/multiPet.test.js) | 队列迁移、12 只桌宠配置重载及第 13 只拦截、连续添加与复制、窗口路由、注销与重启时的服装和位置恢复、隐藏与锁定、全屏集合逐屏更新、退出时的延迟鼠标消息、标尺和实例隔离 |
 | [petSettings.test.js](./tests/petSettings.test.js) | 队列编号与预览同步、隐藏和移除后的编号、旧主进程兼容、换装、声音设置与 12 只添加上限 |
 | [petSurface.test.js](./tests/petSurface.test.js) | 共享窗口、独立定位、拖动中断、批量命中与窗口几何复用、显示器接入和跨屏拆分 |
 | [sharedMouse.test.js](./tests/sharedMouse.test.js) | 静止光标查询合并、隐藏和销毁时解除轮询 |
@@ -461,7 +466,7 @@ ArkMates/
 | [petStage.test.js](./tests/petStage.test.js) | 左侧偏移、双向扩容与稳定收缩、物理像素对齐、遮罩出现时恢复完整画布和恢复动画 |
 | [modelCache.test.js](./tests/modelCache.test.js) | 贴图解码设置、快速换装、并发加载、引用保护、过期和失败重试 |
 | [renderResources.test.js](./tests/renderResources.test.js) | 纹理与着色器回收、同款角色隔离、素材目录切换、加载失败和媒体释放 |
-| [petWindow.test.js](./tests/petWindow.test.js) | 透明窗口生命周期、首次绘制、托盘与重复启动、对话焦点 |
+| [petWindow.test.js](./tests/petWindow.test.js) | 透明窗口生命周期、macOS 面板与调度中心配置、首次绘制、托盘与重复启动、对话焦点 |
 | [windowHelper.test.js](./tests/windowHelper.test.js) | 前台窗口检测、应用激活、权限与工具缺失及 Wayland 降级 |
 | [petMouse.test.js](./tests/petMouse.test.js) | 跨屏坐标、缩放、静止指针命中、浮层间隙、拖拽锁定与释放、Windows 输入子窗口恢复及隐藏保护 |
 | [llmConnection.test.js](./tests/llmConnection.test.js) | 模拟接口验证模型解析、连接耗时、DeepSeek 禁用思考、缺失密钥、HTTP 错误与超时 |

@@ -15,6 +15,7 @@ class Window extends EventEmitter {
   loadFile(file, options) { this.id = options.query.petId; }
   setIgnoreMouseEvents() {}
   removeMenu() {}
+  setHiddenInMissionControl() {}
   setAlwaysOnTop() {}
   setBounds() {}
   isDestroyed() { return !!this.dead; }
@@ -25,11 +26,15 @@ class Window extends EventEmitter {
   destroy() { this.dead = true; this.emit('closed'); }
 }
 
-function fixture(t) {
+function fixture(t, platform) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'multi-pet-'));
   const configStore = new ConfigStore(path.join(dir, 'config.json'));
-  const display = { workArea: { x: 0, y: 0, width: 1600, height: 900 } };
-  const manager = new PetManager({ configStore, BrowserWindow: Window, settings: () => null,
+  const display = {
+    id: 1,
+    bounds: { x: 0, y: 0, width: 1600, height: 940 },
+    workArea: { x: 0, y: 0, width: 1600, height: 900 },
+  };
+  const manager = new PetManager({ platform, configStore, BrowserWindow: Window, settings: () => null,
     screen: { getPrimaryDisplay: () => display, getDisplayNearestPoint: () => display },
     context: { record() {} } });
   t.after(() => {
@@ -39,6 +44,50 @@ function fixture(t) {
   manager.initFromConfig();
   return manager;
 }
+
+test('a full-screen display switches only its own pets to the full display bounds', t => {
+  const manager = fixture(t, 'darwin');
+  const pet = manager.active;
+  assert.equal(pet.getDisplayId(), 1);
+  assert.equal(pet.coordinates().area.height, 900);
+  const initialY = pet.coordinates().y;
+  let handled = 0;
+  const original = pet.handleDisplayChange;
+  pet.handleDisplayChange = () => {
+    handled++;
+    original();
+  };
+  manager.setFullscreenDisplays([1]);
+  assert.equal(handled, 1);
+  assert.equal(pet.coordinates().area.height, 940);
+  assert.equal(pet.coordinates().y, initialY + 40);
+  manager.setFullscreenDisplays([1]);
+  assert.equal(handled, 1);
+  manager.setFullscreenDisplays([]);
+  assert.equal(handled, 2);
+  assert.equal(pet.coordinates().area.height, 900);
+  assert.equal(pet.coordinates().y, initialY);
+});
+
+test('full-screen state changes skip pets on unaffected displays', () => {
+  const manager = Object.create(PetManager.prototype);
+  manager.fullscreenDisplays = new Set();
+  manager.instances = new Map();
+  const calls = { a: [], b: [] };
+  for (const [key, displayId] of [['a', 1], ['b', 2]]) {
+    manager.instances.set(key, {
+      getDisplayId: () => displayId,
+      handleDisplayChange: () => calls[key].push(displayId),
+    });
+  }
+  manager.setFullscreenDisplays([1]);
+  assert.deepEqual(calls, { a: [1], b: [] });
+  manager.setFullscreenDisplays([1, 2]);
+  assert.deepEqual(calls, { a: [1], b: [2] });
+  manager.setFullscreenDisplays([2]);
+  assert.deepEqual(calls, { a: [1, 1], b: [2] });
+  assert.deepEqual([...manager.fullscreenDisplays], [2]);
+});
 
 test('legacy migration preserves coordinates, AI, click overrides and patrol', () => {
   const legacy = { operatorId: '102_texas', scale: 1.3, opacity: 0.4, flipX: true, lockPosition: true,

@@ -15,6 +15,9 @@ function createPetBandWindow(BrowserWindow, bounds, visible = () => true) {
     ...bounds,
     show: false,
     title: '',
+    // macOS: use an NSPanel so the pet does not activate the app, joins all
+    // Spaces, and can float above full-screen apps.
+    ...(process.platform === 'darwin' ? { type: 'panel' } : {}),
     transparent: true,
     backgroundColor: '#00000000',
     frame: false,
@@ -37,6 +40,7 @@ function createPetBandWindow(BrowserWindow, bounds, visible = () => true) {
 
   win.removeMenu();
   win.on('page-title-updated', (event) => event.preventDefault());
+  if (process.platform === 'darwin') win.setHiddenInMissionControl(true);
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setIgnoreMouseEvents(true);
   win.once('ready-to-show', () => {
