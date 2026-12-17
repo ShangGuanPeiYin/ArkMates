@@ -85,7 +85,8 @@ function createFullscreenDisplayProbe({
       const timer = setTimeout(() => {
         if (pending.has(id)) terminate(new Error('Full-screen display query timed out'));
       }, timeoutMs);
-      timer.unref?.();
+      // Keep the deadline alive while query() is awaiting a reply. The worker
+      // itself is unref'ed, and both stop() and replies clear this timer.
       pending.set(id, { resolve, reject, timer });
       try {
         (worker || start()).postMessage({ id, displayIds });

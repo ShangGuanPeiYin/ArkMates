@@ -74,8 +74,7 @@ test('a blocked native worker prevents replacements until termination completes'
     terminate() { return new Promise(resolve => { finish = resolve; }); }
   }
   const probe = createFullscreenDisplayProbe({ WorkerClass: SlowWorker, timeoutMs: 15 });
-  const keepAlive = setInterval(() => {}, 1000);
-  t.after(() => { clearInterval(keepAlive); probe.stop(); });
+  t.after(() => probe.stop());
   await assert.rejects(probe.query([1]), /timed out/);
   for (let n = 0; n < 3; n++) await assert.rejects(probe.query([1]), /still exiting/);
   assert.equal(FakeWorker.instances.length, 1);

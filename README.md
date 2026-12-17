@@ -3,16 +3,16 @@
   <h1>ArkMates</h1>
   <p><strong>AI 等待审批或完成任务时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.8.21 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.8.22 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
   <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.21/ArkMates-Setup-1.8.21.exe">Windows 安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.21/ArkMates-1.8.21-win-x64.zip">Windows 便携版</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.21/ArkMates-1.8.21-linux-amd64.deb">Ubuntu DEB</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.21/ArkMates-1.8.21-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.21/ArkMates-1.8.21-mac-arm64.dmg">macOS arm64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.21/ArkMates-1.8.21-mac-arm64.zip">arm64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.21/ArkMates-1.8.21-mac-x64.dmg">macOS x64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.21/ArkMates-1.8.21-mac-x64.zip">x64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.22/ArkMates-Setup-1.8.22.exe">Windows 安装版</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.22/ArkMates-1.8.22-win-x64.zip">Windows 便携版</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.22/ArkMates-1.8.22-linux-amd64.deb">Ubuntu DEB</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.22/ArkMates-1.8.22-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.22/ArkMates-1.8.22-mac-arm64.dmg">macOS arm64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.22/ArkMates-1.8.22-mac-arm64.zip">arm64 ZIP</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.22/ArkMates-1.8.22-mac-x64.dmg">macOS x64 DMG</a> ·
+    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.22/ArkMates-1.8.22-mac-x64.zip">x64 ZIP</a> ·
     <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
   </p>
 </div>
@@ -442,7 +442,7 @@ ArkMates/
 | [monitors.test.js](./tests/monitors.test.js) | 配置持久化、默认值合并及 Antigravity、Codex 和 DSH 状态识别 |
 | [codeMonitors.test.js](./tests/codeMonitors.test.js) | MiniMax 新旧数据库、Kimi 两代会话、MiMo 工具步骤与审批 Hook、七款工具并发和独立通知音 |
 | [fullscreenPets.test.js](./tests/fullscreenPets.test.js) 与 [petSurface.test.js](./tests/petSurface.test.js) | 全屏开关、焦点抖动、过期结果、逐屏全屏状态、局部读取失败和恢复、单屏与多屏卸载重建和手动隐藏状态 |
-| [fullscreenDisplayProbe.test.js](./tests/fullscreenDisplayProbe.test.js) | 全屏探测线程复用、超时后限制并发、活动空间缓存与挂起请求清理 |
+| [fullscreenDisplayProbe.test.js](./tests/fullscreenDisplayProbe.test.js) | 全屏探测线程复用、独立超时计时和超时后限制并发、活动空间缓存与挂起请求清理 |
 | [approval.test.js](./tests/approval.test.js) | DSH 请求与决定、Antigravity 步骤与数据库、Codex 和 Claude Code Hook 安装与运行、并行会话、状态标记及朗读 |
 | [sessionMonitor.test.js](./tests/sessionMonitor.test.js) | 长任务恢复、文件时间不更新、多会话并行、启动顺序、分段写入、DSH 压缩日志分次写入、延迟缓存去重、中断和短任务 |
 | [claudeCodeMonitor.test.js](./tests/claudeCodeMonitor.test.js) | 无安装环境、自定义目录、历史去重、工具调用、思考、子代理、异常中断、并发项目、四工具共存和独立通知音 |
