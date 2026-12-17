@@ -4,17 +4,6 @@
   <p><strong>AI 等待审批或完成任务时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
   <p>v1.8.22 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
-  <p>
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.22/ArkMates-Setup-1.8.22.exe">Windows 安装版</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.22/ArkMates-1.8.22-win-x64.zip">Windows 便携版</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.22/ArkMates-1.8.22-linux-amd64.deb">Ubuntu DEB</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.22/ArkMates-1.8.22-linux-x86_64.AppImage">Ubuntu AppImage</a><br />
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.22/ArkMates-1.8.22-mac-arm64.dmg">macOS arm64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.22/ArkMates-1.8.22-mac-arm64.zip">arm64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.22/ArkMates-1.8.22-mac-x64.dmg">macOS x64 DMG</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/download/v1.8.22/ArkMates-1.8.22-mac-x64.zip">x64 ZIP</a> ·
-    <a href="https://github.com/ShangGuanPeiYin/ArkMates/releases/latest">最新发布</a>
-  </p>
 </div>
 
 ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT、Claude Code、MiniMax Code、Kimi Code 和 MiMo Code 的运行状态。收到权限请求时，干员会说「博士，这里有个权限需要你审批。」点击气泡可尝试切回对应工具。Codex、Claude Code 和 MiMo Code 的审批提醒需要先[安装本地 Hook](#03-ai-工具监测)。播放视频或玩游戏时，可在[软件设置](#05-软件设置)开启全屏自动隐藏，释放桌宠渲染资源。
@@ -28,7 +17,7 @@ ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT、Claude
 
 ## 快速开始
 
-可在 [官网按系统、架构和文件格式选择夸克网盘下载](https://www.fromfuture.top/arkmates/#downloads)，也可以前往 [GitHub Releases 直接下载](https://github.com/ShangGuanPeiYin/ArkMates/releases/latest)。
+可在 [官网按系统、架构和文件格式选择夸克网盘下载](https://www.fromfuture.top/arkmates/#downloads)。
 
 1. **按平台安装并启动。**
    - **Windows x64** 运行 Setup 安装程序，或完整解压便携 ZIP 后启动 `ArkMates.exe`。

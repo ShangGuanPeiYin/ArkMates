@@ -1,7 +1,7 @@
 # ArkMates 项目协作约定
 
 默认自动提交、推送并发布更新，无需停下来反复询问用户确认。**每次更新项目，都必须完成以下全部动作**：
-- **同步更新 `README.md`**（功能说明、使用指引、版本号、三平台下载链接、目录与测试说明与代码保持一致）；
+- **同步更新 `README.md`**（功能说明、使用指引、版本号、目录与测试说明与代码保持一致）。README 下载入口只保留官网，不添加各平台安装包直链或「最新发布」链接。
 - **每次软件发布都同步更新夸克网盘和官网**（`E:\Software_my\boke`）。先阅读本地 `skills/update-quark-downloads/SKILL.md`。GitHub 正式版的 8 个安装包发布后，按 SHA-256 校验，上传到夸克网盘 arkmates 下的 Windows、macOS、Ubuntu 三个独立文件夹，每个安装包独立分享，逐个核对 8 个访客页面的文件名、大小及版本。官网按架构与格式显示 8 个独立按钮，禁止用目录分享代替。验证通过后再同步官网 `content/arkmates/index.md` 的 version 和八个 [quark] 链接。保留 GitHub 开源入口和 Releases 直接下载入口。按官网仓库 AGENTS.md 测试、发布，检查 https://www.fromfuture.top/arkmates/ 两处版本号和各下载入口。若网盘未就绪，保留原有可用版本或维护状态并报告；
 - **本地技能不上传 GitHub**。`/skills/` 已由 .gitignore 排除，禁止强制添加、提交或打包。若本机缺少指南，按上面的核对流程操作。分享页需经访客验证，不能仅凭 HTTP 200 判断下载可用；
 - **macOS 保持免费临时签名**，检查两个架构的 DMG 与 ZIP，不引入付费签名或公证依赖；
@@ -13,7 +13,7 @@
 ## 每次修改后的自动流程
 
 1. 完成代码、配置或文档修改后运行 `npm test`。如有失败，先排查修复并重新验证，全部通过后再提交。
-2. **每次更新项目都必须同步更新 `README.md`**。涉及功能或修复时，执行 `npm version patch --no-git-tag-version`（较大功能迭代可用 `npm version minor --no-git-tag-version`），核对 `package.json` 和 `package-lock.json` 的版本一致，同步更新 `README.md` 的版本号、三平台下载包名与链接、新特性、目录与测试说明，再次运行 `npm test` 验证发版内容。
+2. **每次更新项目都必须同步更新 `README.md`**。涉及功能或修复时，执行 `npm version patch --no-git-tag-version`（较大功能迭代可用 `npm version minor --no-git-tag-version`），核对 `package.json` 和 `package-lock.json` 的版本一致，同步更新 `README.md` 的版本号、新特性、目录与测试说明，再次运行 `npm test` 验证发版内容。
 3. 检查 `git status`，确认本次改动范围及无临时文件混入。执行 `git add -A`，审查暂存差异，使用清晰的提交说明执行 `git commit`，再执行 `git push origin main`。
 4. 对本次递增的版本创建附注标签。将下列命令中的 `<version>` 替换为实际版本号，执行 `git tag -a v<version> -m "ArkMates v<version>"` 和 `git push origin v<version>`。标签触发 `.github/workflows/release.yml`，自动并行构建 **Windows、Ubuntu、macOS 三个系统的安装包与压缩包**并统一更新 GitHub Release。仅文档等未升版的修改仍需提交和推送，不重复打已有标签。
 5. 修改了应用运行时代码时，自动重启本地 ArkMates。先核实进程路径及启动参数，只结束本项目的旧 `electron.exe` 实例，保留其他 Electron 应用。通过 PowerShell 执行 `Start-Process 'explorer.exe' 'E:\Software_my\ArkMates\ArkMates.exe'`，确认新主进程稳定存活。
