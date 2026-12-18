@@ -5,6 +5,7 @@
   <meta name="theme-color" content="#edf0f4" />
   <title>ArkMates — PRTS 终端</title>
   <link rel="stylesheet" href="./settings.css" />
+  <link rel="stylesheet" href="./daily.css">
 </head>
 <body>
   <div class="shell" inert>
@@ -653,10 +654,11 @@
               </div>
             </div>
           </div>
+          <div id="daily" class="water-row section-gap-top"></div>
         </div>
 
         <div class="pet-options"><span class="scope pet-scope"></span>
-          <label><input type="checkbox" id="pet-reminders"> 接收番茄钟与喝水提醒</label>
+          <label><input type="checkbox" id="pet-reminders"> 接收番茄钟、喝水与方舟日常提醒</label>
         </div>
         <div class="panel chat-panel">
           <h2 class="panel-title">
@@ -1090,5 +1092,6 @@
   <script src="./updateUI.js"></script>
   <script src="./noteLength.js"></script>
   <script src="./settings.js"></script>
+  <script src="./dailySettings.js"></script>
 </body>
 </html>

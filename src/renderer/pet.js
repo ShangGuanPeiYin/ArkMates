@@ -400,6 +400,7 @@ function createPetActor(root, petId, api, acquireModel) {
   }
 
   function showBubble(tag, title, detail, toolId = null, autoHideMs = 10000, approval = false) {
+    clearDaily();
     currentAlertTool = toolId;
     liveApproval = approval;
     alertBubble.classList.toggle('approval', title === APPROVAL_LINE);
@@ -418,6 +419,7 @@ function createPetActor(root, petId, api, acquireModel) {
   }
 
   function hideBubble() {
+    clearDaily();
     if (alertHideTimer) clearTimeout(alertHideTimer);
     alertBubble.classList.add('hidden');
     overlayReady = false;
@@ -852,7 +854,73 @@ function createPetActor(root, petId, api, acquireModel) {
     }
   });
 
+  const actions=document.createElement('div');
+  actions.className='daily-actions';
+  alertBubble.append(actions);
+  actions.addEventListener('click',e=>e.stopPropagation());
+  actions.addEventListener('keydown',e=>e.stopPropagation());
+  function clearDaily() {
+    actions.replaceChildren();
+    alertBubble.classList.remove('daily-active');
+  }
+  alertBubble.addEventListener('mouseenter',()=>{
+    if (alertBubble.classList.contains('daily-active')) clearTimeout(alertHideTimer);
+  });
+  alertBubble.addEventListener('mouseleave',()=>{
+    if (alertBubble.classList.contains('daily-active')) {
+      clearTimeout(alertHideTimer);
+      alertHideTimer=setTimeout(hideBubble,10000);
+    }
+  });
+  let lastLine=-1;
+  function showDaily(evt) {
+    if (evt.mode==='clear') {
+      if (alertBubble.classList.contains('daily-active')) hideBubble();
+      return;
+    }
+    if (liveApproval) return;
+    const lines=['博士，今天的日常做了吗？','博士，别忘了领取今天的任务奖励哦。','博士，忙完手头的事，回罗德岛看看吧！'];
+    lastLine=(lastLine+1+Math.floor(Math.random()*(lines.length-1)))%lines.length;
+    const replies={done:'辛苦啦，博士！今日日常已完成。',skip:'今天就好好休息吧，博士。',undo:'好的，已恢复今日提醒。',
+      later:evt.next?'好的，博士。'+evt.next+' 再来提醒你。':'已暂缓，本游戏日剩余时间免打扰。'};
+    const test=evt.mode==='test';
+    const reply=replies[evt.mode];
+    if (evt.motion) playAnim('interact',false,true);
+    if (evt.sound && !reply) player.alert();
+    showBubble(test?'明日方舟 · 测试提醒':'明日方舟 · 日常',reply||evt.message||lines[lastLine],
+      test?'仅预览，不影响打卡':'',null,reply?8000:evt.duration*1000);
+    alertBubble.classList.add('daily-active');
+    function button(label,fn) {
+      const b=document.createElement('button');
+      b.textContent=label;
+      b.onclick=fn;
+      actions.append(b);
+    }
+    async function act(action,value) {
+      if(test) return hideBubble();
+      const result=await window.arkPet.daily(action,value,evt.start,evt.id).catch(()=>null);
+      if (!result || result.error) {
+        alertDetail.textContent=result?.error||'操作失败，请重试';
+        requestAnimationFrame(positionOverlay);
+      }
+    }
+    if (reply) {
+      if (evt.mode!=='undo') button('撤销',()=>act('undo'));
+      return;
+    }
+    button('我今天已经做啦 ✓',()=>act('done'));
+    button('稍后提醒',()=>{
+      actions.replaceChildren();
+      for (const n of [10,30,60,120]) button(n+' 分',()=>act('later',n));
+      button('21:00',()=>act('later','21:00'));
+      button('自定义…',()=>window.arkPet.daily('open',null,evt.start,evt.id));
+      requestAnimationFrame(positionOverlay);
+    });
+    button('今天跳过',()=>act('skip'));
+  }
   api.onReminder((evt) => {
+    if (evt.kind==='daily') return showDaily(evt);
+    if (alertBubble.classList.contains('daily-active')) hideBubble();
     playAnim('interact', false, true);
     player.alert(evt.tool);
     showBubble('贴心提醒', evt.title, evt.detail, null, 15000);

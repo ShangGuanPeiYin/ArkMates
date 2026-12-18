@@ -60,6 +60,39 @@ let tray = null;
 let restarting = false;
 let updates;
 let configStore = null;
+let daily, dailyTimer, busyUntil=0;
+const { Daily } = require('./daily');
+
+function deliverDaily(mode, id) {
+  if (mode==='clear') {
+    for (const i of manager.instances.values()) i.send('reminder:trigger',{kind:'daily',mode});
+    return true;
+  }
+  if (manager.suspended || manager.approvalTools?.length || (mode==='prompt' && Date.now()<busyUntil)) return false;
+  const {c,s}=daily;
+  const pets=configStore.data.pets.filter(p=>p.visible && p.reminders.receiveReminders && manager.instances.get(p.id)?.layer.isVisible());
+  const pet=pets.find(p=>p.id===(id||c.speaker)) || pets[Math.floor(Math.random()*pets.length)];
+  if (!pet) return false;
+  manager.instances.get(pet.id).send('reminder:trigger',{kind:'daily',mode,id:pet.id,start:s.start,
+    message:c.message,duration:c.duration,sound:c.sound,motion:c.motion,next:daily.view().next});
+  return true;
+}
+
+function dailyMenu(id) {
+  const v=daily.view();
+  const item=(label,action,value)=>({label,click:()=>{
+    const result=daily.act(action,value,v.start,id);
+    if (result.error) dialog.showErrorBox('明日方舟日常',result.error);
+  }});
+  return { label:'明日方舟日常', submenu:[
+    {label:v.label,enabled:false},
+    ...(v.status ? [item('恢复今日提醒','undo')] : [
+      item('我今天已经做啦','done'),
+      {label:'稍后提醒',submenu:[10,30,60,120].map(n=>item(n+' 分钟后','later',n))},
+      item('今天跳过','skip')]),
+    {label:'提醒设置',click:()=>openSettingsWindow('daily')},
+  ]};
+}
 let loadedLore = null;
 let memoryStore = null;
 const consolidatingThreads = new Set();
@@ -180,10 +213,11 @@ function registerAssetProtocol() {
 }
 
 function openSettingsWindow(target = false) {
-  const page = target === true ? 'memory' : (['memory', 'lore', 'ai-setup'].includes(target) ? target : '');
+  const page = target === true ? 'memory' : (['memory', 'lore', 'ai-setup', 'daily'].includes(target) ? target : '');
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.show();
     settingsWindow.focus();
+    if (page === 'daily') settingsWindow.webContents.send('daily:open');
     if (page === 'lore') settingsWindow.webContents.send('settings:lore');
     else if (page === 'ai-setup') settingsWindow.webContents.send('settings:ai-setup');
     else if (page === 'memory') settingsWindow.webContents.send('settings:memory');
@@ -235,6 +269,7 @@ function buildContextMenu(id) {
   const add = { label: '+ 添加新桌宠', enabled: cfg.pets.length < MAX_PETS,
     click: () => { manager.addPet(); openSettingsWindow(); } };
   if (id) return Menu.buildFromTemplate([
+    ...(daily?.c.enabled ? [dailyMenu(id)] : []),
     { label: chatMenuLabel(chatShortcutEnabled(cfg.ai)), enabled: cfg.ai.chatEnabled, click: () => chatWith(id) },
     { label: cfg.lockPosition ? '解锁此桌宠位置' : '锁定此桌宠位置',
       click: () => manager.updatePet(id, { lockPosition: !cfg.lockPosition }) },
@@ -486,6 +521,7 @@ function startPomodoro() {
     if (rem <= 0) {
       context.record('finished', configStore.getAll().ai.context);
       stopPomodoro();
+      busyUntil=Date.now()+15000;
       manager?.notifyReminder('reminder:trigger', {
         kind: 'pomodoro',
         title: '番茄钟时间到！',
@@ -520,6 +556,7 @@ function setupWaterReminder() {
   if (!rem.waterEnabled) return;
   const ms = Math.max(5, Number(rem.waterMinutes) || 45) * 60 * 1000;
   waterTimer = setInterval(() => {
+    busyUntil=Date.now()+15000;
     manager?.notifyReminder('reminder:trigger', {
       kind: 'water',
       title: '喝水休息提醒',
@@ -987,6 +1024,17 @@ app.whenReady().then(async () => {
   manager = new PetManager({ BrowserWindow, screen, configStore, context,
     settings: () => settingsWindow, changed: publishConfig });
   registerAssetProtocol();
+  daily=new Daily(path.join(path.dirname(cfgPath),'daily.json'),deliverDaily);
+  ipcMain.handle('daily:action',(event,action,value,start,id)=>{
+    const settings=event.sender===settingsWindow?.webContents;
+    if (!settings && (!id || !manager.getByWebContents(event.sender,id) || !['done','skip','later','undo','open'].includes(action))) return;
+    if (action==='open') return openSettingsWindow('daily');
+    const result=action==='read' ? {} : daily.act(action,value,start,id);
+    if (!settings) return result;
+    return {...daily.view(),...result,pets:configStore.data.pets.map((p,i)=>({
+      id:p.id,name:(i+1)+' · '+(p.name || catalog.getEntry(p.operatorId)?.name || p.operatorId)
+    }))};
+  });
   registerIpc();
   if (!isSmokeTest) {
     fullscreenWatch = createFullscreenWatch(hidden => manager.setSuspended(hidden), foregroundFullscreen);
@@ -1025,6 +1073,15 @@ app.whenReady().then(async () => {
     openSettingsWindow();
   });
   setupWaterReminder();
+  dailyTimer=setInterval(()=>{
+    if (!daily.c.enabled) return;
+    const previous=daily.s.start;
+    try {
+      daily.roll(Date.now());
+      if (previous!==daily.s.start) deliverDaily('clear');
+      daily.tick();
+    } catch (err) { console.error('Daily reminder failed',err); }
+  },3000);
   monitorManager.startAll();
 
   const needsAssetSetup = !catalog.hasIndex || catalog.getCatalogMeta().downloadedCount === 0;
@@ -1082,6 +1139,7 @@ app.on('before-quit', event => {
     return;
   }
   updates?.stop();
+  clearInterval(dailyTimer);
   fullscreenWatch?.stop();
   fullscreenDisplayWatch?.stop();
   fullscreenDisplayProbe?.stop();

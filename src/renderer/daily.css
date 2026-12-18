@@ -1,0 +1,58 @@
+#daily [hidden] {
+  display: none;
+}
+.daily-body {
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.daily-body label,
+.daily-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-height: 38px;
+}
+.daily-card {
+  background: rgba(0, 180, 208, 0.09);
+  padding: 12px;
+  border-left: 3px solid #00a7c8;
+  margin-bottom: 10px;
+}
+.daily-card strong {
+  flex: 1 1 180px;
+}
+.daily-body input:not([type='checkbox']),
+.daily-body select,
+.daily-body button:not(.btn-primary) {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid #8197a680;
+  border-radius: 4px;
+  padding: 5px 8px;
+  max-width: 100%;
+}
+.daily-body button,
+.daily-body summary {
+  cursor: pointer;
+  margin: 4px 4px 4px 0;
+}
+.daily-body button:hover {
+  border-color: #00a7c8;
+  background-color: #00a7c822;
+}
+.daily-body details {
+  margin: 12px 0;
+}
+.daily-body input {
+  accent-color: #0087a8;
+}
+.daily-body option {
+  color: #182735;
+  background: white;
+}
+#daily {
+  grid-template-columns: minmax(0, 1fr);
+}

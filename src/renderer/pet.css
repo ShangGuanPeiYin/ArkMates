@@ -493,3 +493,11 @@ body {
   pointer-events: auto;
   touch-action: none;
 }
+[data-part="alert-bubble"].daily-active { max-height:176px }
+.daily-actions { display:flex; flex-wrap:wrap; gap:4px }
+.daily-actions button,.daily-actions input {
+  font:inherit; font-size:12px; color:inherit; cursor:pointer; margin-top:4px;
+  padding:4px 6px; border:1px solid var(--rhodes-cyan-line); border-radius:4px; background:transparent;
+}
+.daily-actions button:first-child { background:var(--rhodes-cyan); color:#102735 }
+.daily-actions button:hover { outline:1px solid var(--rhodes-cyan) }

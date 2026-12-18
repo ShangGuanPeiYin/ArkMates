@@ -3,7 +3,7 @@
   <h1>ArkMates</h1>
   <p><strong>AI 等待审批或完成任务时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.8.22 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.9.0 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
 </div>
 
 ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT、Claude Code、MiniMax Code、Kimi Code 和 MiMo Code 的运行状态。收到权限请求时，干员会说「博士，这里有个权限需要你审批。」点击气泡可尝试切回对应工具。Codex、Claude Code 和 MiMo Code 的审批提醒需要先[安装本地 Hook](#03-ai-工具监测)。播放视频或玩游戏时，可在[软件设置](#05-软件设置)开启全屏自动隐藏，释放桌宠渲染资源。
@@ -166,6 +166,10 @@ Windows 和 macOS 会监听 Codex 与 DSH 会话目录的变化，合并短时�
 ## 04 番茄钟与对话
 
 番茄钟默认专注 25 分钟，可从设置页、右键菜单或对话窗启动和停止。喝水提醒默认关闭，开启后可设置提醒间隔，默认每 45 分钟一次。
+
+**明日方舟日常提醒（v1.9.0）** 在「专注提醒与快捷对话」的喝水提醒下方开启。默认每个游戏日首次启动后延迟 30 秒提醒，另在 19:00、22:00 提醒，23:00 至 08:00 免打扰。默认北京时间 04:00 刷新，可更改固定 UTC 偏移和刷新时间。可选重复、补提醒、指定干员、动作、声音与自定义台词。测试提醒不会打卡。
+
+点击气泡、右键桌宠的「明日方舟日常」子菜单或设置页即可完成、跳过、延后或撤销。延后到指定时间前暂停普通提醒。完成或跳过后本游戏日不再提醒。所有桌宠共用本地 daily.json，仅一只可见且接收提醒的桌宠发言。状态由用户手动确认，不访问游戏账号。
 
 ![专注提醒、对话总开关、双击与热键设置，以及折叠的人设和记忆面板](./assets/screenshots/settings-assistant.png)
 
@@ -369,6 +373,7 @@ ArkMates/
 │   │   ├── audioCache.js           # 音频按需缓存、语种回退、通知音解析和路径校验
 │   │   ├── voiceCatalog.js         # 干员、时装、联动配音匹配与增量更新
 │   │   ├── voiceIndex.json         # 离线可用的模型语种索引
+│   │   ├── daily.js                # 游戏日调度与打卡存储
 │   │   ├── configStore.js          # 默认配置、持久化与旧配置迁移
 │   │   ├── llmClient.js            # OpenAI 兼容 SSE、连接测试与记忆整理
 │   │   ├── loreStore.js            # 完整档案、台词、缓存升级与专属设定
@@ -405,6 +410,7 @@ ArkMates/
 │       ├── petSettings.js          # 队列编号、部署与互动音频接口选择
 │       ├── chatGuide.js            # 04 页 AI 对话指南、收起动画与焦点返回
 │       ├── update.html / update.css / updateUI.js  # 更新弹窗和设置页更新面板
+│       ├── dailySettings.js、daily.css # 日常提醒设置和打卡面板
 │       └── settings.*              # PRTS 设置终端、软件启动设置、AI 对话指南、单行服装栏与双端巡逻滑轨
 ├── tests/                          # Node.js 单元测试，覆盖范围见下方表格
 ├── package.json                    # 依赖、运行脚本与跨平台打包配置
@@ -437,6 +443,7 @@ ArkMates/
 | [claudeCodeMonitor.test.js](./tests/claudeCodeMonitor.test.js) | 无安装环境、自定义目录、历史去重、工具调用、思考、子代理、异常中断、并发项目、四工具共存和独立通知音 |
 | [idleSpecial.test.js](./tests/idleSpecial.test.js) | 专属待机默认时长、分宠保存、自定义计时、延后、重置和取消 |
 | [walk.test.js](./tests/walk.test.js) | 步幅与动画同步、亚像素位置、巡逻边界、拖拽落地、阻尼回升、越界归位与中断 |
+| [daily.test.js](./tests/daily.test.js) | 启动去重、时区与游戏日、免打扰、补提醒、延后与打卡持久化 |
 | [walkGuide.test.js](./tests/walkGuide.test.js) | [巡逻标尺](./src/main/walkGuide.js) 的跨屏坐标、5% 最小区间、四种拖拽、键盘微调、穿透与退出清理 |
 | [companionNote.test.js](./tests/companionNote.test.js) | 对话设定窗口复用、长文保存与传入模型、跨桌宠隔离、清空、取消和保存失败保留草稿 |
 | [renderQuality.test.js](./tests/renderQuality.test.js) | [高清渲染](./src/renderer/renderQuality.js) 的分辨率边界、物理像素吸附、图集过滤及跨屏监听清理 |

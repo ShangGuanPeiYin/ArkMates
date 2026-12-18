@@ -7,6 +7,8 @@ function subscribe(channel, cb) {
 }
 
 contextBridge.exposeInMainWorld('arkPet', {
+  onDailyOpen: cb => subscribe('daily:open', cb),
+  daily: (...args) => ipcRenderer.invoke('daily:action', ...args),
   modelFailure: () => ipcRenderer.send('report:pet', 'model-load'),
   contextFailure: () => ipcRenderer.send('report:pet', 'webgl-lost'),
   addPet: patch => ipcRenderer.invoke('pets:add', patch),
