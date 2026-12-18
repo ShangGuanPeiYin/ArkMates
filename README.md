@@ -3,7 +3,7 @@
   <h1>ArkMates</h1>
   <p><strong>AI 等待审批或完成任务时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.9.2 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.9.3 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
 </div>
 
 ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT、Claude Code、MiniMax Code、Kimi Code 和 MiMo Code 的运行状态。收到权限请求时，干员会说「博士，这里有个权限需要你审批。」点击气泡可尝试切回对应工具。Codex、Claude Code 和 MiMo Code 的审批提醒需要先[安装本地 Hook](#03-ai-工具监测)。播放视频或玩游戏时，可在[软件设置](#05-软件设置)开启全屏自动隐藏，释放桌宠渲染资源。
@@ -66,6 +66,8 @@ ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT、Claude
 - **内置下载源** 默认先用 jsDelivr，也可优先选择 GitHub Raw。模型文件连续 12 秒无响应或无新数据、连接失败或校验失败时，自动切换线路。两个首选源都失败时还会尝试 jsDelivr 的 Fastly 和 Gcore 节点。只要数据持续到达，下载超过 25 秒也能继续。
 - **自定义镜像** 请填写以 `http://` 或 `https://` 开头的仓库根地址，根目录中应包含 `models_data.json`。选择自定义镜像后只请求该镜像，地址无效时会显示错误。
 - **排查失败** 在搜索框上方查看错误原因。超时或连接失败时请检查网络和系统代理，出现 EACCES 或 EPERM 时请检查素材目录写入权限。同步收到空索引或无有效模型的索引时会保留原目录。
+
+**v1.9.3 全屏恢复** 退出截图或全屏游戏后，如果桌宠已开始移动，窗口重建时会自动恢复行走动作、朝向和步速，无需点击角色。
 
 **v1.9.2 素材补下载** 如果松果、断崖等模型因文件名大小写不同返回 404，可重新执行批量下载。程序先使用索引原名，遇到 404 再在同一来源尝试小写文件名，保留目录、服装编号和特殊字符。已校验的本地文件会跳过，包括离线包中已有的小写文件。
 
@@ -358,7 +360,7 @@ ArkMates/
 │   │   ├── fullscreenDisplayWorker.js # 在独立线程读取 macOS 当前 Space 与显示器映射
 │   │   ├── updatePreload.js        # 仅向更新弹窗开放更新操作
 │   │   ├── loginStartup.js         # 用户登录时自动启动与系统状态查询
-│   │   ├── petManager.js           # 多桌宠窗口、鼠标、巡逻、队列和事件分发
+│   │   ├── petManager.js           # 多桌宠窗口、鼠标、巡逻状态恢复、队列和事件分发
 │   │   ├── index.js                # 应用入口、窗口与托盘、IPC、计时和素材协议
 │   │   ├── petSurface.js           # 单屏共享窗口、各角色坐标、可见性与鼠标穿透
 │   │   ├── surfaceIpc.js           # 按发送窗口和角色 ID 校验事件，批量接收命中区域
@@ -440,7 +442,7 @@ ArkMates/
 | [assets.test.js](./tests/assets.test.js) | 大小写兼容、离线素材识别、断点补下载、慢速贴图进度、无响应与断流换源、传输中取消、压缩响应、长度校验、截断 PNG 补下、自定义镜像、空索引保护、特殊字符与无后缀骨骼、目录越界、写入失败清理、批量失败统计与错误原因 |
 | [monitors.test.js](./tests/monitors.test.js) | 配置持久化、默认值合并及 Antigravity、Codex 和 DSH 状态识别 |
 | [codeMonitors.test.js](./tests/codeMonitors.test.js) | MiniMax 新旧数据库、Kimi 两代会话、MiMo 工具步骤与审批 Hook、七款工具并发和独立通知音 |
-| [fullscreenPets.test.js](./tests/fullscreenPets.test.js) 与 [petSurface.test.js](./tests/petSurface.test.js) | 全屏开关、焦点抖动、过期结果、逐屏全屏状态、局部读取失败和恢复、单屏与多屏卸载重建和手动隐藏状态 |
+| [fullscreenPets.test.js](./tests/fullscreenPets.test.js) 与 [petSurface.test.js](./tests/petSurface.test.js) | 全屏开关、焦点抖动、过期结果、逐屏全屏状态、局部读取失败和恢复、单屏与多屏卸载重建、窗口加载期间开始行走、再次暂停和手动隐藏状态 |
 | [fullscreenDisplayProbe.test.js](./tests/fullscreenDisplayProbe.test.js) | 全屏探测线程复用、独立超时计时和超时后限制并发、活动空间缓存与挂起请求清理 |
 | [approval.test.js](./tests/approval.test.js) | DSH 请求与决定、Antigravity 步骤与数据库、Codex 和 Claude Code Hook 安装与运行、并行会话、状态标记及朗读 |
 | [sessionMonitor.test.js](./tests/sessionMonitor.test.js) | 长任务恢复、文件时间不更新、多会话并行、启动顺序、分段写入、DSH 压缩日志分次写入、延迟缓存去重、中断和短任务 |

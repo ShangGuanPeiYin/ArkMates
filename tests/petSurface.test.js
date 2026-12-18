@@ -343,6 +343,30 @@ test('already connected screens always use independent native windows', t => {
 });
 
 for (const displays of [1, 2]) {
+  test(`fullscreen restores a walk started before renderer readiness on ${displays} display(s)`, t => {
+    const { manager, a, b } = setup(t, displays);
+    manager.updatePet(a.id, { walk: { enabled: true, snapToGround: false, speedMultiplier: 1.5 } });
+    manager.setSuspended(true);
+    manager.setSuspended(false);
+    const win = a.petWindow;
+    const walkEvents = id => win.sent.filter(e => e[1] === id && e[2] === 'walk:state').map(e => e[3]);
+    const controller = a.walkController;
+    controller.idleRemainingSec = 0;
+    controller.step(0.01);
+    assert.equal(controller.mode, 'walking');
+    assert.deepEqual(walkEvents(a.id), []);
+    win.ready();
+    controller.step(0.01);
+    assert.deepEqual(walkEvents(a.id), [
+      { moving: true, facing: controller.facing, animTimeScale: controller._kinematics().animTimeScale },
+    ]);
+    assert.ok(!walkEvents(b.id).some(state => state.moving));
+    manager.setSuspended(true);
+    manager.setSuspended(false);
+    a.petWindow.ready();
+    assert.ok(!a.petWindow.sent.some(e => e[2] === 'walk:state' && e[3].moving));
+  });
+
   test(`fullscreen unloads renderers and resumes visible pets on ${displays} display(s)`, t => {
     const { manager, a, b, win } = setup(t, displays);
     const second = b.petWindow;

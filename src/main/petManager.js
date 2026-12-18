@@ -12,6 +12,7 @@ class PetInstance {
     const getConfig = () => configStore.getAll(id);
     const isActive = () => configStore.data.activePetId === id;
     const surface = deps.surface || createPetSurface(deps);
+    let latestWalkState;
     let layer, petMouse, walkController, walkGuide, petBody;
     const visible = getConfig().pets.find(p => p.id === id).visible;
     let petBandWorkArea = null;
@@ -130,6 +131,8 @@ class PetInstance {
       petMouse = layer.mouse;
       layer.on('ready', () => {
         sendPetActorPos({ x: petActorScreenX, vx: 0, immediate: true });
+        // Motion can resume before the new page loads. Unchanged states are deduplicated.
+        if (latestWalkState) layer.send('walk:state', latestWalkState);
       });
 
       const resetInput = () => {
@@ -254,6 +257,7 @@ class PetInstance {
         layer.send('pet:landed', info);
       },
       onVisualState: (state) => {
+        latestWalkState = state;
         layer.send('walk:state', state);
       },
       onPositionPersist: (windowX, windowY) => {
