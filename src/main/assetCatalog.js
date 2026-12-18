@@ -1,14 +1,14 @@
 const fs = require('fs');
 const path = require('path');
 
-const { modelFiles, resolveModelDir, validCachedAsset } = require('./assetValidation');
+const { localAssetPath, modelFiles, resolveModelDir, validCachedAsset } = require('./assetValidation');
 
 // A full library contains thousands of skins. Keep one validated directory
 // and the filenames, and join paths only for models actually being read.
 class ModelEntry {
-  get skelPath() { return path.join(this.modelDir, this.skelFile); }
-  get atlasPath() { return path.join(this.modelDir, this.atlasFile); }
-  get pngPath() { return path.join(this.modelDir, this.pngFile); }
+  get skelPath() { return localAssetPath(this.modelDir, this.skelFile); }
+  get atlasPath() { return localAssetPath(this.modelDir, this.atlasFile); }
+  get pngPath() { return localAssetPath(this.modelDir, this.pngFile); }
 }
 
 class AssetCatalog {
@@ -47,7 +47,7 @@ class AssetCatalog {
   }
 
   _checkEntryDownloaded(modelDir, allFiles) {
-    return allFiles.length > 0 && allFiles.every((file) => validCachedAsset(path.join(modelDir, file)));
+    return allFiles.length > 0 && allFiles.every((file) => validCachedAsset(localAssetPath(modelDir, file)));
   }
 
   _listExistingDirs(subDir) {
@@ -416,9 +416,12 @@ function resolveAssetFilePath(assets, requestedFileName) {
   if (!isInsideRoot(directPath)) {
     return { forbidden: true };
   }
-  if (fs.existsSync(directPath)) {
+  const indexed = assets.allFiles || [assets.skelFile, assets.atlasFile, assets.pngFile];
+  const localPath = indexed.includes(requestedFileName)
+    ? localAssetPath(rootDir, requestedFileName) : directPath;
+  if (fs.existsSync(localPath)) {
     return {
-      targetPath: directPath,
+      targetPath: localPath,
       contentType: /\.json$/i.test(requestedFileName) ? 'application/json; charset=utf-8' : null,
     };
   }

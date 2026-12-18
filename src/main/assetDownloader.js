@@ -3,7 +3,7 @@ const path = require('path');
 const { randomUUID } = require('node:crypto');
 const { setTimeout: delay, setImmediate: yieldLoop } = require('node:timers/promises');
 const {
-  assertSafeRelativeFile, resolveModelDir, validateIndex, validateAsset, validCachedAsset,
+  assertSafeRelativeFile, resolveModelDir, localAssetPath, validateIndex, validateAsset, validCachedAsset,
 } = require('./assetValidation');
 
 const MIRROR_PRESETS = {
@@ -46,6 +46,7 @@ async function fetchBuffer(url, { timeoutMs = 25000, signal, fetchImpl = globalT
     if (!res.ok || html) {
       res.body?.cancel?.()?.catch(() => {});
       const error = new Error(res.ok ? '收到 HTML 错误页' : `HTTP ${res.status}`);
+      error.status = res.status;
       error.retryable = !res.ok && (res.status >= 500 || [408, 429].includes(res.status));
       throw error;
     }
@@ -118,7 +119,19 @@ function createSource(options, isModel = false) {
         report?.({ receivedBytes: 0, totalBytes: 0 });
         let buffer;
         try {
-          buffer = await fetchBuffer(url, requestOptions, report);
+          try {
+            buffer = await fetchBuffer(url, requestOptions, report);
+          } catch (error) {
+            // Ark-Models sometimes lowercases only the filename in the repository.
+            if (!isModel || error.status !== 404) throw error;
+            const split = relativePath.lastIndexOf('/') + 1;
+            const name = decodeURIComponent(relativePath.slice(split));
+            if (name === name.toLowerCase()) throw error;
+            signal?.throwIfAborted();
+            const lower = relativePath.slice(0, split) + encodeURIComponent(name.toLowerCase());
+            report?.({ receivedBytes: 0, totalBytes: 0, retry: true });
+            buffer = await fetchBuffer(baseUrl + '/' + lower, requestOptions, report);
+          }
           signal?.throwIfAborted();
           const value = validate(buffer);
           preferred = baseUrl;
@@ -178,7 +191,7 @@ async function downloadOperatorAssets(entry, targetRoot, options = {}, source = 
   let skipped = true;
   for (const [completed, fileName] of files.entries()) {
     options.signal?.throwIfAborted();
-    const destPath = path.join(modelDir, fileName);
+    const destPath = localAssetPath(modelDir, fileName);
     if (!options.force && validCachedAsset(destPath)) continue;
     const relativePath = [...subDir.split('/'), entry.id, fileName].map(encodeURIComponent).join('/');
     const report = options.onProgress && (transfer => options.onProgress({

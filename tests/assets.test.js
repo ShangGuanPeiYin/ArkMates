@@ -519,3 +519,56 @@ test('an HTML page on the primary mirror triggers asset fallback and reuses the 
     resolveBaseUrl('github') + '/models/skin%20%231/a.skel',
   ]);
 });
+
+test('model 404 retries lowercase basename on same mirror, keeps indexed names and skips on resume', async t => {
+  const root = tempAssets(t);
+  const entry = { id: 'Skin#2', allFiles: ['Build_Char#2.atlas', 'Build_Char#2.skel', 'Build_Char#2.png'] };
+  const calls = [];
+  const options = { ...custom, fetchImpl: async url => {
+    calls.push(url);
+    if (url.includes('Build_')) return new Response('', { status: 404 });
+    return new Response(url.endsWith('.png') ? PNG : 'model');
+  } };
+  const result = await downloadOperatorBatch([entry], root, options);
+  assert.equal(result.succeeded, 1);
+  const dir = path.join(root, 'models', entry.id);
+  assert.deepEqual(fs.readdirSync(dir).sort(), [...entry.allFiles].sort());
+  assert.equal((await downloadOperatorBatch([entry], root, options)).skipped, 1);
+  assert.deepEqual(calls, entry.allFiles.flatMap(f => [f, f.toLowerCase()])
+    .map(f => custom.customBaseUrl + '/models/Skin%232/' + encodeURIComponent(f)));
+});
+
+test('case fallback is limited to 404 and validates content before replacing cache', async t => {
+  const root = tempAssets(t);
+  const entry = { id: 'test', allFiles: ['Build.png'] };
+  const calls = [];
+  const request = status => downloadOperatorAssets(entry, root, { ...custom, force: true, fetchImpl: async url => {
+    calls.push(url);
+    return url.endsWith('Build.png') ? new Response(PNG, { status }) : new Response('bad');
+  } });
+  await request(200);
+  await assert.rejects(request(403), /HTTP 403/);
+  await assert.rejects(request(404), /PNG/);
+  assert.deepEqual(calls.map(url => path.basename(url)), ['Build.png','Build.png','Build.png','build.png']);
+  assert.deepEqual(fs.readFileSync(path.join(root, 'models/test/Build.png')), PNG);
+});
+
+test('offline lowercase model files are recognized and resolved, exact spelling wins', async t => {
+  const root = tempAssets(t);
+  const { localAssetPath } = require('../src/main/assetValidation');
+  const dir = path.join(root, 'models', 'test');
+  const lower = path.join(dir, 'build.png');
+  assert.equal(localAssetPath(dir, 'Build.png', file => file === lower), lower);
+  assert.equal(localAssetPath(dir, 'Build.png', () => true), path.join(dir, 'Build.png'));
+  const assetList = { '.atlas': 'Build.atlas', '.png': 'Build.png', '.skel': 'Build.skel' };
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(root, 'models_data.json'), JSON.stringify({ data: { test: { assetList } } }));
+  for (const name of Object.values(assetList)) {
+    fs.writeFileSync(path.join(dir, name.toLowerCase()), name.endsWith('.png') ? PNG : 'model');
+  }
+  const catalog = new AssetCatalog(root);
+  const entry = catalog.getEntry('test');
+  assert.ok(entry.downloaded);
+  for (const name of entry.allFiles) assert.ok(fs.existsSync(resolveAssetFilePath(entry, name).targetPath));
+  assert.ok((await downloadOperatorAssets(entry, root, { fetchImpl: async () => assert.fail() })).skipped);
+});

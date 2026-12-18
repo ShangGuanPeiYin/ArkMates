@@ -3,7 +3,7 @@
   <h1>ArkMates</h1>
   <p><strong>AI 等待审批或完成任务时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.9.1 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.9.2 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
 </div>
 
 ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT、Claude Code、MiniMax Code、Kimi Code 和 MiMo Code 的运行状态。收到权限请求时，干员会说「博士，这里有个权限需要你审批。」点击气泡可尝试切回对应工具。Codex、Claude Code 和 MiMo Code 的审批提醒需要先[安装本地 Hook](#03-ai-工具监测)。播放视频或玩游戏时，可在[软件设置](#05-软件设置)开启全屏自动隐藏，释放桌宠渲染资源。
@@ -66,6 +66,8 @@ ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT、Claude
 - **内置下载源** 默认先用 jsDelivr，也可优先选择 GitHub Raw。模型文件连续 12 秒无响应或无新数据、连接失败或校验失败时，自动切换线路。两个首选源都失败时还会尝试 jsDelivr 的 Fastly 和 Gcore 节点。只要数据持续到达，下载超过 25 秒也能继续。
 - **自定义镜像** 请填写以 `http://` 或 `https://` 开头的仓库根地址，根目录中应包含 `models_data.json`。选择自定义镜像后只请求该镜像，地址无效时会显示错误。
 - **排查失败** 在搜索框上方查看错误原因。超时或连接失败时请检查网络和系统代理，出现 EACCES 或 EPERM 时请检查素材目录写入权限。同步收到空索引或无有效模型的索引时会保留原目录。
+
+**v1.9.2 素材补下载** 如果松果、断崖等模型因文件名大小写不同返回 404，可重新执行批量下载。程序先使用索引原名，遇到 404 再在同一来源尝试小写文件名，保留目录、服装编号和特殊字符。已校验的本地文件会跳过，包括离线包中已有的小写文件。
 
 单个模型会显示当前文件、下载线路和已接收大小。能确定文件大小时，进度条随下载推进。若服务器未提供可用的大小，百分比按已完成的文件数计算，可查看字节数是否增加。批量下载按模型计数，同时显示正在传输的文件。收起管理区后仍可在搜索框上方点击「停止下载」，停止后不会继续重试。遇到旧版卡在 67% 的情况，更新后重新选择该模型即可，程序会跳过正常文件并补下缺失或被截断的 PNG。请在下载结束或停止后再同步或切换目录。
 
@@ -433,7 +435,7 @@ ArkMates/
 | [audioCache.test.js](./tests/audioCache.test.js) | 双源下载去重、中日配回退、独立音量与继承、零音量跳过、工具覆盖、本地文件安全、空闲和系统唤醒、高延迟设备、坏缓存修复、慢下载、播放停滞、备用音顺序与连点取消 |
 | [voiceCatalog.test.js](./tests/voiceCatalog.test.js) | 随机选项门槛与逐次抽取、逐条核对语种路径、单语与联动原声、全局及桌宠偏好、换装、试听、信赖触摸、双源缺失、离线复用与档案更新 |
 | [assetRoot.test.js](./tests/assetRoot.test.js) | 默认位置、已有素材库、取消确认、不可写时重选、新目录下载与复用 |
-| [assets.test.js](./tests/assets.test.js) | 慢速贴图进度、无响应与断流换源、传输中取消、压缩响应、长度校验、截断 PNG 补下、自定义镜像、空索引保护、特殊字符与无后缀骨骼、目录越界、写入失败清理、批量失败统计与错误原因 |
+| [assets.test.js](./tests/assets.test.js) | 大小写兼容、离线素材识别、断点补下载、慢速贴图进度、无响应与断流换源、传输中取消、压缩响应、长度校验、截断 PNG 补下、自定义镜像、空索引保护、特殊字符与无后缀骨骼、目录越界、写入失败清理、批量失败统计与错误原因 |
 | [monitors.test.js](./tests/monitors.test.js) | 配置持久化、默认值合并及 Antigravity、Codex 和 DSH 状态识别 |
 | [codeMonitors.test.js](./tests/codeMonitors.test.js) | MiniMax 新旧数据库、Kimi 两代会话、MiMo 工具步骤与审批 Hook、七款工具并发和独立通知音 |
 | [fullscreenPets.test.js](./tests/fullscreenPets.test.js) 与 [petSurface.test.js](./tests/petSurface.test.js) | 全屏开关、焦点抖动、过期结果、逐屏全屏状态、局部读取失败和恢复、单屏与多屏卸载重建和手动隐藏状态 |

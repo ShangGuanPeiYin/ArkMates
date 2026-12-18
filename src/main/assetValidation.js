@@ -22,6 +22,15 @@ function resolveModelDir(root, subDir, id) {
   return dir;
 }
 
+// Preserve indexed names for new files, but reuse existing lowercase archive files.
+function localAssetPath(dir, name, exists = fs.existsSync) {
+  const exact = path.join(dir, name);
+  const lower = name.toLowerCase();
+  if (name === lower || exists(exact)) return exact;
+  const alternative = path.join(dir, lower);
+  return exists(alternative) ? alternative : exact;
+}
+
 function fileList(value) {
   const files = Array.isArray(value) ? value : [value];
   return files.filter(f => typeof f === 'string' && f.trim()).map(assertSafeRelativeFile);
@@ -92,4 +101,4 @@ function validCachedAsset(file) {
   }
 }
 
-module.exports = { assertSafeRelativeFile, resolveModelDir, modelFiles, validateIndex, validateAsset, validCachedAsset };
+module.exports = { localAssetPath, assertSafeRelativeFile, resolveModelDir, modelFiles, validateIndex, validateAsset, validCachedAsset };
