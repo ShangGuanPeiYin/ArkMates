@@ -53,6 +53,26 @@
   color: #182735;
   background: white;
 }
+#daily [data-if='timed'] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-block: 4px;
+}
+.daily-times {
+  display: contents;
+}
+#daily [data-if='timed'] :is(button, input) {
+  height: 32px;
+  margin: 0;
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+#daily .daily-times button {
+  border-radius: 16px;
+  padding-inline: 12px;
+}
 #daily {
   grid-template-columns: minmax(0, 1fr);
 }

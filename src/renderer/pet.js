@@ -883,12 +883,12 @@ function createPetActor(root, petId, api, acquireModel) {
     lastLine=(lastLine+1+Math.floor(Math.random()*(lines.length-1)))%lines.length;
     const replies={done:'辛苦啦，博士！今日日常已完成。',skip:'今天就好好休息吧，博士。',undo:'好的，已恢复今日提醒。',
       later:evt.next?'好的，博士。'+evt.next+' 再来提醒你。':'已暂缓，本游戏日剩余时间免打扰。'};
-    const test=evt.mode==='test';
+    const preview=evt.preview || evt.mode==='test';
     const reply=replies[evt.mode];
     if (evt.motion) playAnim('interact',false,true);
     if (evt.sound && !reply) player.alert();
-    showBubble(test?'明日方舟 · 测试提醒':'明日方舟 · 日常',reply||evt.message||lines[lastLine],
-      test?'仅预览，不影响打卡':'',null,reply?8000:evt.duration*1000);
+    showBubble('明日方舟 · 日常',reply||evt.message||lines[lastLine],
+      '',null,reply?8000:evt.duration*1000);
     alertBubble.classList.add('daily-active');
     function button(label,fn) {
       const b=document.createElement('button');
@@ -897,8 +897,12 @@ function createPetActor(root, petId, api, acquireModel) {
       actions.append(b);
     }
     async function act(action,value) {
-      if(test) return hideBubble();
-      const result=await window.arkPet.daily(action,value,evt.start,evt.id).catch(()=>null);
+      const source=actions.firstChild;
+      const result=await window.arkPet.daily(action,value,evt.start,evt.id,preview).catch(()=>null);
+      if (source!==actions.firstChild) return;
+      if (preview && result && !result.error) {
+        return showDaily({...evt,preview:true,mode:action,next:result.next});
+      }
       if (!result || result.error) {
         alertDetail.textContent=result?.error||'操作失败，请重试';
         requestAnimationFrame(positionOverlay);

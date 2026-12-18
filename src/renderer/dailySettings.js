@@ -89,7 +89,7 @@
     try {
       const v = await api.daily(action, value, state?.start);
       render(v);
-      if (action !== 'read') find('.daily-info').textContent = v.error || v.info || '';
+      if (action !== 'read') find('.daily-info').textContent = v.error || '';
     } catch {
       find('.daily-info').textContent = '保存失败，请检查配置目录';
     }

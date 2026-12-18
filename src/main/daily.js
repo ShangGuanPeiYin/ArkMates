@@ -146,6 +146,17 @@ class Daily {
               : '今日日常尚未完成',
     };
   }
+  // Reuse the live action rules on an isolated copy, including quiet hours and reset boundaries.
+  preview(action, value, start, now = Date.now()) {
+    const copy = Object.create(Daily.prototype);
+    Object.assign(copy, this, {
+      s: { start, last: 0, count: 0 },
+      save() {},
+      deliver() {},
+    });
+    const result = copy.act(action, value, start, undefined, now);
+    return { ...result, next: copy.view(now).next };
+  }
   act(action, value, start, id, now = Date.now()) {
     const t = this.roll(now);
     if (start !== t.start) return { error: '游戏日已刷新，请重新操作' };
@@ -158,7 +169,7 @@ class Daily {
       if (this.s !== s && s.status) Object.assign(this.s, { status: s.status, marked: s.marked });
     } else if (action === 'test') {
       if (!this.deliver('test')) return { error: '请先显示一只接收提醒的桌宠，并等待审批结束' };
-      return { info: '测试已发送，不影响打卡' };
+      return {};
     } else if (!this.c.enabled) return {};
     else if (action === 'later') {
       const until = valid(value) ? t.at(value) : now + Number(value) * minute;

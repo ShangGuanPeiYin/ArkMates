@@ -82,3 +82,20 @@ test('test reminder is read-only and missed schedules can be ignored', (t) => {
   assert.deepEqual(c.times, ['19:00']);
   assert.equal(clock(c, at('12:00')).time(at('12:00')), '13:00');
 });
+
+test('preview uses real action rules without saving or changing today', (t) => {
+  const { d, calls } = setup(t);
+  const now = at('12:00');
+  d.act('done', null, d.s.start, null, now);
+  const saved = fs.readFileSync(d.file, 'utf8');
+  calls.length = 0;
+  assert.deepEqual(d.act('test', null, d.s.start, null, now), {});
+  for (const action of ['done', 'skip', 'undo']) {
+    assert.ok(!d.preview(action, null, d.s.start, now).error);
+  }
+  assert.equal(d.preview('later', 30, d.s.start, now).next, '12:30');
+  assert.ok(d.preview('later', '10:00', d.s.start, now).error);
+  assert.deepEqual(calls, ['test']);
+  assert.equal(d.s.status, 'done');
+  assert.equal(fs.readFileSync(d.file, 'utf8'), saved);
+});

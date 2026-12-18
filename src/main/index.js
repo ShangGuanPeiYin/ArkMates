@@ -1025,10 +1025,11 @@ app.whenReady().then(async () => {
     settings: () => settingsWindow, changed: publishConfig });
   registerAssetProtocol();
   daily=new Daily(path.join(path.dirname(cfgPath),'daily.json'),deliverDaily);
-  ipcMain.handle('daily:action',(event,action,value,start,id)=>{
+  ipcMain.handle('daily:action',(event,action,value,start,id,preview)=>{
     const settings=event.sender===settingsWindow?.webContents;
     if (!settings && (!id || !manager.getByWebContents(event.sender,id) || !['done','skip','later','undo','open'].includes(action))) return;
     if (action==='open') return openSettingsWindow('daily');
+    if (!settings && preview) return daily.preview(action,value,start);
     const result=action==='read' ? {} : daily.act(action,value,start,id);
     if (!settings) return result;
     return {...daily.view(),...result,pets:configStore.data.pets.map((p,i)=>({
