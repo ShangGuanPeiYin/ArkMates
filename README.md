@@ -299,6 +299,8 @@ Windows 和 macOS 会监听 Codex 与 DSH 会话目录的变化，合并短时�
 
 ## 开发与测试
 
+发布维护流程见 [项目协作约定](./AGENTS.md)。构建、安装包校验和官网准备在后台完成，仅在必要时短暂操作桌面。
+
 源码开发推荐使用 Node.js 22，与发布工作流一致。项目使用 Electron 36.9.5、PixiJS 7 和 pixi-spine 4。
 
 版本记录统一写入 [CHANGELOG.md](./CHANGELOG.md)。运行 `node scripts/releaseNotes.js` 可预览当前版本的 GitHub Release 正文。
