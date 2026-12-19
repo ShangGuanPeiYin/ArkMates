@@ -3,7 +3,7 @@
   <h1>ArkMates</h1>
   <p><strong>AI 等待审批或完成任务时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.9.5 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.9.6 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
 </div>
 
 ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT、Claude Code、MiniMax Code、Kimi Code 和 MiMo Code 的运行状态。收到权限请求时，干员会说「博士，这里有个权限需要你审批。」点击气泡可尝试切回对应工具。Codex、Claude Code 和 MiMo Code 的审批提醒需要先[安装本地 Hook](#03-ai-工具监测)。播放视频或玩游戏时，可在[软件设置](#05-软件设置)开启全屏自动隐藏，释放桌宠渲染资源。
@@ -216,6 +216,8 @@ Windows 和 macOS 会监听 Codex 与 DSH 会话目录的变化，合并短时�
 
 - 默认使用流式输出。点击「停止」保留已生成的内容，点击「重新生成」可替换最近一条回复。上翻历史时，点「回到底部」可继续跟随新消息。
 - 简洁日常、自然丰富（默认）和详尽沉浸的默认输出上限分别为 800、2,000 和 3,200 Token。「高级对话与感知设置」可调整最大回复长度、温度和档案预算，也可关闭流式回复和动态世界书。
+- **本地 AI 超时（v1.9.6）** 展开「干员人设与档案 → 高级对话与感知设置」，可将等待时间设为 10～3600 秒，默认 600 秒，自动保存并从下一次请求生效。大型模型长时间停留在 Processing Prompt 时，可试 900 或 1200 秒。流式回复每收到新正文就重新计时，仍可手动停止。非流式请求、测试连接和记忆整理也使用此设置。
+- 桌宠按接口地址判断是否使用本地超时，支持 localhost、回环地址、局域网私有 IP 和 .local 域名。公网域名（包括经公网域名转发的本地服务）仍使用云端超时。模型服务或代理自身的超时需要单独调整。
 - 时段与对话间隔、番茄钟状态、换装与摸头等互动可分别开关。AI 工具任务完成感知默认关闭，打开后只提供近期任务完成的简要提示。情境模块不采集屏幕、网址、剪贴板、文件路径或代码正文。
 
 </details>
@@ -385,7 +387,7 @@ ArkMates/
 │   │   ├── voiceIndex.json         # 离线可用的模型语种索引
 │   │   ├── daily.js                # 游戏日调度与打卡存储
 │   │   ├── configStore.js          # 默认配置、持久化与旧配置迁移
-│   │   ├── llmClient.js            # OpenAI 兼容 SSE、连接测试与记忆整理
+│   │   ├── llmClient.js            # OpenAI 兼容 SSE、本地等待计时、连接测试与记忆整理
 │   │   ├── loreStore.js            # 完整档案、台词、缓存升级与专属设定
 │   │   ├── worldbook.js            # 动态泰拉词条与话题匹配
 │   │   ├── companionPrompt.js      # 七层角色提示、档案预算与篇幅
@@ -461,7 +463,7 @@ ArkMates/
 | [lore.test.js](./tests/lore.test.js) | 干员映射、完整档案、分类台词、旧版静默升级、超时与离线恢复 |
 | [worldbook.test.js](./tests/worldbook.test.js) | 词条匹配优先级、上限与泛词排除 |
 | [companionPrompt.test.js](./tests/companionPrompt.test.js) | 角色与助手隔离、三档篇幅、历史说话人、桌面情境开关与过期 |
-| [streaming.test.js](./tests/streaming.test.js) | UTF-8 拆包、SSE 事件、接口回退、禁用时阻止请求、停止、重生成与迟到回复隔离 |
+| [streaming.test.js](./tests/streaming.test.js) | 本地超时持久化、慢首字与逐段续时、云端超时隔离、UTF-8 拆包、SSE 事件、接口回退、禁用时阻止请求、停止、重生成与迟到回复隔离 |
 | [memory.test.js](./tests/memory.test.js) | 旧版备份与无损迁移、换装延续、分层记忆、多会话管理和摘要整理 |
 | [loginStartup.test.js](./tests/loginStartup.test.js) | 软件设置页的两个启动开关、Windows 启动器和安装版路径、禁用状态、macOS 登录项、Linux 自启动文件 |
 | [multiPet.test.js](./tests/multiPet.test.js) | 队列迁移、12 只桌宠配置重载及第 13 只拦截、连续添加与复制、窗口路由、注销与重启时的服装和位置恢复、隐藏与锁定、全屏集合逐屏更新、退出时的延迟鼠标消息、标尺和实例隔离 |
@@ -475,7 +477,7 @@ ArkMates/
 | [petWindow.test.js](./tests/petWindow.test.js) | 透明窗口生命周期、macOS 面板与调度中心配置、首次绘制、托盘与重复启动、对话焦点 |
 | [windowHelper.test.js](./tests/windowHelper.test.js) | 前台窗口检测、应用激活、权限与工具缺失及 Wayland 降级 |
 | [petMouse.test.js](./tests/petMouse.test.js) | 跨屏坐标、缩放、静止指针命中、浮层间隙、拖拽锁定与释放、Windows 输入子窗口恢复及隐藏保护 |
-| [llmConnection.test.js](./tests/llmConnection.test.js) | 模拟接口验证模型解析、连接耗时、DeepSeek 禁用思考、缺失密钥、HTTP 错误与超时 |
+| [llmConnection.test.js](./tests/llmConnection.test.js) | 本地与云端连接超时、模拟接口验证模型解析、连接耗时、DeepSeek 禁用思考、缺失密钥、HTTP 错误与超时 |
 | [chatWindow.test.js](./tests/chatWindow.test.js) | 顶部与侧面避让、多屏与窄屏、禁用时阻止打开、尺寸记忆、置顶和巡逻暂停恢复 |
 | [chatShortcut.test.js](./tests/chatShortcut.test.js) | 对话与双击开关持久化、热键注册与注销、快捷键冲突和异常处理 |
 | [chatGuide.test.js](./tests/chatGuide.test.js) | 首次进入、配置持久化、问号重看、收起动画、键盘焦点与减少动态效果 |

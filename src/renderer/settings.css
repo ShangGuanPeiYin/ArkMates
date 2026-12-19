@@ -2014,6 +2014,7 @@ select.field-input option {
 }
 
 #advanced .lore-sheet { overflow: auto; }
+#advanced .form-grid + .form-field { margin-top: 12px; }
 #advanced h3 { font-size: 14px; margin: 20px 0 10px; }
 #advanced .toggle-row { font-size: 13px; }
 #advanced .inline-checks, #fact-tabs { display: flex; gap: 8px; }

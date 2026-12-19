@@ -75,6 +75,7 @@ const DEFAULT_CONFIG = {
     maxReplyTokens: null,
     temperature: 0.7,
     streaming: true,
+    localTimeoutSeconds: 600,
     loreBudget: 'full',
     worldbookEnabled: true,
     context: { time: true, pomodoro: true, interaction: true, toolActivity: false },
@@ -93,6 +94,11 @@ function deepMerge(target, source) {
     }
   }
   return out;
+}
+
+function localTimeoutSeconds(value) {
+  return Number.isFinite(value) ? Math.max(10, Math.min(3600, Math.round(value)))
+    : DEFAULT_CONFIG.ai.localTimeoutSeconds;
 }
 
 function resolveModel(apiBase, model) {
@@ -201,6 +207,7 @@ function normalizeConfig(input) {
   })) if (!values.includes(ai[key])) ai[key] = DEFAULT_CONFIG.ai[key];
   ai.maxReplyTokens = Number.isInteger(ai.maxReplyTokens) ? Math.max(64, Math.min(16384, ai.maxReplyTokens)) : null;
   ai.temperature = Number.isFinite(ai.temperature) ? Math.min(2, Math.max(0, ai.temperature)) : 0.7;
+  ai.localTimeoutSeconds = localTimeoutSeconds(ai.localTimeoutSeconds);
   ai.context = { ...DEFAULT_CONFIG.ai.context, ...ai.context, toolActivity: ai.context?.toolActivity === true };
   ai.model = resolveModel(ai.apiBase, ai.model).model;
   if (ai.persona === 'companion') ai.persona = 'arknights';
@@ -290,4 +297,4 @@ class ConfigStore {
   }
 }
 
-module.exports = { normalizeConfig, ConfigStore, DEFAULT_CONFIG, resolveModel };
+module.exports = { normalizeConfig, ConfigStore, DEFAULT_CONFIG, resolveModel, localTimeoutSeconds };

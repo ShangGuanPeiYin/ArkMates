@@ -911,7 +911,7 @@ function registerIpc() {
     if (event.sender !== settingsWindow?.webContents) return { ok: false, error: '请从设置页测试连接。' };
     try {
       const { apiBase, apiKey, model } = draft;
-      return await testConnection({ apiBase, apiKey, model });
+      return await testConnection({ apiBase, apiKey, model, localTimeoutSeconds: configStore.getAll().ai.localTimeoutSeconds });
     } catch (err) {
       return { ok: false, error: err.message };
     }

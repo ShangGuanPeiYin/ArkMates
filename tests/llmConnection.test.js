@@ -47,6 +47,18 @@ test('probe rejects missing credentials or invalid endpoints before network acce
   await assert.rejects(probe({ model: ' ' }), /模型名称/);
 });
 
+test('local connection test shares the saved prompt timeout instead of the cloud probe deadline', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const local = { ...config, apiBase: 'http://127.0.0.1:1234/v1', localTimeoutSeconds: 90 };
+  const probe = ms => testConnection({ ...local, fetchImpl: async (_, { signal }) => {
+    t.mock.timers.tick(ms);
+    signal.throwIfAborted();
+    return success;
+  } });
+  assert.equal((await probe(89000)).ok, true);
+  await assert.rejects(probe(90001), /本地 AI.*90 秒/);
+});
+
 test('probe reports HTTP failures without echoing provider response or secrets', async () => {
   for (const status of [401, 403, 404, 429, 503]) {
     const fetchImpl = async () => ({ ok: false, status, text: async () => config.apiKey });

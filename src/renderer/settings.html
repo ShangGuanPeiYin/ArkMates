@@ -969,6 +969,12 @@
             <label><input type="checkbox" id="ai-world">动态世界书</label></div>
         </div>
       </div>
+      <div class="form-field">
+        <label for="ai-local-timeout">本地 AI 超时（秒）</label>
+        <input id="ai-local-timeout" class="field-input" type="number" min="10" max="3600" step="1"
+          placeholder="默认 600" aria-describedby="ai-local-timeout-hint">
+        <p id="ai-local-timeout-hint" class="toggle-sub">本机和局域网模型默认等待 600 秒，可设为 10～3600 秒。处理长提示词较慢时可调大。流式回复每收到新正文就重新计时，云端超时不变。</p>
+      </div>
       <h3>桌面陪伴感知</h3>
       <div class="form-grid">
         <label class="toggle-row">时段与对话间隔<span class="switch"><input type="checkbox" id="ctx-time"><span class="slider" aria-hidden="true"></span></span></label>

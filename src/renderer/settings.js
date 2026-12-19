@@ -1484,6 +1484,7 @@
   const preferences = {
     'ai-style': 'replyStyle', 'ai-budget': 'loreBudget', 'ai-limit': 'maxReplyTokens',
     'ai-temp': 'temperature', 'ai-stream': 'streaming', 'ai-world': 'worldbookEnabled',
+    'ai-local-timeout': 'localTimeoutSeconds',
   };
   const sensors = ['time', 'pomodoro', 'interaction', 'toolActivity'];
   document.getElementById('advanced-open').onclick = () => advanced.showModal();
@@ -1540,6 +1541,10 @@
     savePreference(el, key, () => {
       if (el.type === 'checkbox') return el.checked;
       if (el.type !== 'number') return el.value;
+      if (key === 'localTimeoutSeconds') {
+        el.value = el.value === '' ? 600 : Math.min(+el.max, Math.max(+el.min, Math.round(el.valueAsNumber)));
+        return el.valueAsNumber;
+      }
       const value = el.value === '' ? (key === 'temperature' ? 0.7 : null)
         : Math.min(+el.max, Math.max(+el.min, el.valueAsNumber));
       el.value = value ?? '';
