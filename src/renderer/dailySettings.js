@@ -32,6 +32,7 @@
       <label>免打扰时段<input type="checkbox" data-key="quiet"></label>
       <div data-if="quiet"><input type="time" aria-label="免打扰开始" data-key="from"> 至
         <input type="time" aria-label="免打扰结束" data-key="until"></div>
+      <label title="跟随提醒干员的配音语种和全局通知音量，无语音时播放提示音">播放提醒干员的「戳一下」语音<input type="checkbox" data-key="sound"></label>
       <details><summary>更多设置</summary>
         <label>游戏日刷新时间<input type="time" data-key="reset"></label>
         <label>所有时间使用 UTC 偏移（北京 +8）<input type="number" min="-12" max="14" data-key="zone"></label>
@@ -39,7 +40,6 @@
         <label>气泡显示（秒）<input type="number" min="5" max="180" data-key="duration"></label>
         <label>提醒干员<select data-key="speaker"></select></label>
         <label>播放干员动作<input type="checkbox" data-key="motion"></label>
-        <label>播放提示音<input type="checkbox" data-key="sound"></label>
         <label>错过定时后合并补提醒<input type="checkbox" data-key="catchUp"></label>
         <label>自定义台词<input data-key="message" maxlength="100" placeholder="留空使用随机台词"></label>
         <button type="button" data-act="reset">恢复默认提醒设置</button>

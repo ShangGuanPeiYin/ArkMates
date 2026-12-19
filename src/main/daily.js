@@ -19,7 +19,7 @@ const defaults = {
   speaker: '',
   duration: 30,
   motion: true,
-  sound: false,
+  sound: true,
   catchUp: true,
   message: '',
 };

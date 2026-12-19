@@ -4,6 +4,7 @@ function createAudioPlayer(api, getConfig, report = () => {}) {
   const playing = new Map();
   let clickVersion = 0;
   let alertVersion = 0;
+  let dailyVersion;
   let context;
   let chimeGain;
   let clickBuffer;
@@ -272,7 +273,17 @@ function createAudioPlayer(api, getConfig, report = () => {}) {
     return true;
   }
 
-  async function alert(toolId, preview = false, speech = '') {
+  function cancelDaily() {
+    if (dailyVersion === alertVersion) cancelAlert();
+  }
+
+  function dailyReminder({ mode, sound }) {
+    if (!sound || (mode !== 'prompt' && mode !== 'test')) return;
+    // The test bubble uses the same mute rules as a scheduled reminder.
+    return alert(undefined, false, '', 'operator_cn034');
+  }
+
+  async function alert(toolId, preview = false, speech = '', soundOverride) {
     cancelAlert();
     const version = alertVersion;
     const cfg = getConfig();
@@ -283,7 +294,13 @@ function createAudioPlayer(api, getConfig, report = () => {}) {
       } catch { stop('alert'); }
     }
     try {
-      const result = await api.resolveAlertAudio({ operatorId: cfg.operatorId, toolId });
+      const options = { operatorId: cfg.operatorId, toolId };
+      if (soundOverride) {
+        dailyVersion = version;
+        options.soundOverride = soundOverride;
+      }
+      const request = api.resolveAlertAudio(options);
+      const result = await (soundOverride ? bounded(request, 3000) : request);
       if (version !== alertVersion || result.kind === 'none') return;
       if (result.kind === 'url') {
         await playAudioUrl(result.url, 'alert', alertVolume());
@@ -305,7 +322,7 @@ function createAudioPlayer(api, getConfig, report = () => {}) {
     clickBuffer = null;
     context?.close?.().catch(() => {});
   }
-  return { click, alert, cancelClick, cancelAlert, dispose };
+  return { click, alert, dailyReminder, cancelDaily, cancelClick, cancelAlert, dispose };
 }
 
 if (typeof module !== 'undefined') module.exports = { createAudioPlayer };

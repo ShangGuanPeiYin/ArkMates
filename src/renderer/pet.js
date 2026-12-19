@@ -860,6 +860,7 @@ function createPetActor(root, petId, api, acquireModel) {
   actions.addEventListener('click',e=>e.stopPropagation());
   actions.addEventListener('keydown',e=>e.stopPropagation());
   function clearDaily() {
+    player.cancelDaily();
     actions.replaceChildren();
     alertBubble.classList.remove('daily-active');
   }
@@ -886,10 +887,10 @@ function createPetActor(root, petId, api, acquireModel) {
     const preview=evt.preview || evt.mode==='test';
     const reply=replies[evt.mode];
     if (evt.motion) playAnim('interact',false,true);
-    if (evt.sound && !reply) player.alert();
     showBubble('明日方舟 · 日常',reply||evt.message||lines[lastLine],
       '',null,reply?8000:evt.duration*1000);
     alertBubble.classList.add('daily-active');
+    player.dailyReminder(evt);
     function button(label,fn) {
       const b=document.createElement('button');
       b.textContent=label;

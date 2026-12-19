@@ -448,6 +448,56 @@ for (const stall of ['decode', 'resume', 'playback']) {
   });
 }
 
+test('daily prompt and test use the speaker poke recording with notification volume and mute rules', async t => {
+  const config = { ...DEFAULT_CONFIG, operatorId, soundVolume: 0.42, soundEnabled: true };
+  const cache = new AudioCache(fixture(t), async () => mp3());
+  const settings = { ...audio, defaults: { ...audio.defaults, voiceLang: 'jp', clickVoiceEnabled: false },
+    alerts: { ...audio.alerts, defaultSound: 'none' } };
+  const played = [];
+  const original = global.Audio;
+  t.after(() => { if (original === undefined) delete global.Audio; else global.Audio = original; });
+  global.Audio = class {
+    constructor(url) { this.url = url; }
+    play() { played.push([this.url, this.volume]); }
+    pause() {}
+  };
+  const player = createAudioPlayer({ resolveAlertAudio: opts => cache.alert(settings, opts) }, () => config);
+  t.after(() => player.dispose());
+  for (const mode of ['prompt', 'test', 'done', 'skip', 'later', 'undo', 'clear']) {
+    await player.dailyReminder({ mode, sound: true });
+  }
+  await player.dailyReminder({ mode: 'prompt', sound: false });
+  await player.alert('codex');
+  config.soundEnabled = false;
+  await player.dailyReminder({ mode: 'test', sound: true });
+  config.soundEnabled = true;
+  config.soundVolume = 0;
+  await player.dailyReminder({ mode: 'prompt', sound: true });
+  const expected = ['arkpet://audio/cache/voice/char_128_plosis/cn_034.mp3', 0.42];
+  assert.deepEqual(played, [expected, expected]);
+  assert.deepEqual(await cache.alert(settings, { operatorId: '1512_mcmstr', soundOverride: 'operator_cn034' }, 'Enemy'),
+    { kind: 'chime' });
+});
+
+test('closing a daily bubble discards late voice results without cancelling newer AI alerts', async () => {
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const reads = [];
+  const result = label => ({ get kind() { reads.push(label); return 'none'; } });
+  const player = createAudioPlayer({
+    resolveAlertAudio: opts => opts.toolId ? result(opts.toolId) : pending,
+  }, () => DEFAULT_CONFIG);
+  const voice = player.dailyReminder({ mode: 'prompt', sound: true });
+  player.cancelDaily();
+  finish(result('stale'));
+  await voice;
+  const ai = player.alert('codex');
+  player.cancelDaily();
+  await ai;
+  assert.deepEqual(reads, ['codex']);
+  player.dispose();
+});
+
 test('disabled alerts, explicit silence and failed playback respect preview and fallback semantics', async t => {
   const config = { ...DEFAULT_CONFIG, soundEnabled: false };
   let calls = 0;

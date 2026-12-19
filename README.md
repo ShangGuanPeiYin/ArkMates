@@ -3,7 +3,7 @@
   <h1>ArkMates</h1>
   <p><strong>AI 等待审批或完成任务时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.9.4 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.9.5 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
 </div>
 
 ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT、Claude Code、MiniMax Code、Kimi Code 和 MiMo Code 的运行状态。收到权限请求时，干员会说「博士，这里有个权限需要你审批。」点击气泡可尝试切回对应工具。Codex、Claude Code 和 MiMo Code 的审批提醒需要先[安装本地 Hook](#03-ai-工具监测)。播放视频或玩游戏时，可在[软件设置](#05-软件设置)开启全屏自动隐藏，释放桌宠渲染资源。
@@ -173,7 +173,9 @@ Windows 和 macOS 会监听 Codex 与 DSH 会话目录的变化，合并短时�
 
 番茄钟默认专注 25 分钟，可从设置页、右键菜单或对话窗启动和停止。喝水提醒默认关闭，开启后可设置提醒间隔，默认每 45 分钟一次。
 
-**明日方舟日常提醒（v1.9.1）** 在「专注提醒与快捷对话」的喝水提醒下方开启。默认每个游戏日首次启动后延迟 30 秒提醒，另在 19:00、22:00 提醒，23:00 至 08:00 免打扰。默认北京时间 04:00 刷新，可更改固定 UTC 偏移和刷新时间。可选重复、补提醒、指定干员、动作、声音与自定义台词。提醒时间和添加控件在空间足够时同排显示。「测试提醒」展示正式气泡和操作反馈，不会写入打卡记录。
+**明日方舟日常提醒（v1.9.5）** 在「专注提醒与快捷对话」的喝水提醒下方开启。默认每个游戏日首次启动后延迟 30 秒提醒，另在 19:00、22:00 提醒，23:00 至 08:00 免打扰。默认北京时间 04:00 刷新，可更改固定 UTC 偏移和刷新时间。可选重复、补提醒、指定干员、动作、声音与自定义台词。提醒时间和添加控件在空间足够时同排显示。「测试提醒」展示正式气泡和操作反馈，不会写入打卡记录。
+
+**日常语音** 打开「播放提醒干员的『戳一下』语音」后，正式和测试提醒都会播放一次提醒干员的互动语音。配音语种跟随该桌宠，音量和静音跟随全局通知设置，独立于点击音效和 AI 工具的通知音选择。没有配音、获取超过 3 秒或播放失败时使用双音提示。打卡、跳过、延后和撤销不会重复播放。新配置默认开启，升级保留已保存的开关。
 
 点击气泡、右键桌宠的「明日方舟日常」子菜单或设置页即可完成、跳过、延后或撤销。延后到指定时间前暂停普通提醒。完成或跳过后本游戏日不再提醒。所有桌宠共用本地 daily.json，仅一只可见且接收提醒的桌宠发言。状态由用户手动确认，不访问游戏账号。
 
@@ -407,7 +409,7 @@ ArkMates/
 │       ├── report.*                # PRTS 异常说明、报告预览与发送结果
 │       ├── chat.*                  # 对话消息、标题栏工具和多行输入
 │       ├── companionNote.* / noteLength.js  # 对话设定编辑器与字数统计
-│       ├── audioPlayer.js          # 解码缓存、输出预热、顺序播放、超时恢复与取消
+│       ├── audioPlayer.js          # 日常语音、解码缓存、输出预热、顺序播放、超时恢复与取消
 │       ├── click-fallback.wav      # 本地合成的备用点击音，含预热段
 │       ├── petHost.js              # 桌宠挂载、独立事件分发和统一命中采样
 │       ├── petScene.js             # 单只直绘、多只遮罩分组、浮层遮挡判断、合并恢复绘制与显卡兼容回退
@@ -438,7 +440,7 @@ ArkMates/
 | [updateUI.test.js](./tests/updateUI.test.js) | 设置面板和更新弹窗的按钮、进度、错误及状态切换 |
 | [reporter.test.js](./tests/reporter.test.js)、[reportSchema.test.js](./tests/reportSchema.test.js)、[reportWorker.test.js](./tests/reportWorker.test.js) | 授权与取消、发送结果、退出码隔离、窗口回退、正式版同步与备用地址校验、字段过滤、限流、私有仓库校验与合并重试 |
 | [releaseNotes.test.js](./tests/releaseNotes.test.js) | 版本匹配、日志分组、发布正文生成、弹窗摘要、旧版本兼容与手动回看 |
-| [audioCache.test.js](./tests/audioCache.test.js) | 双源下载去重、中日配回退、独立音量与继承、零音量跳过、工具覆盖、本地文件安全、空闲和系统唤醒、高延迟设备、坏缓存修复、慢下载、播放停滞、备用音顺序与连点取消 |
+| [audioCache.test.js](./tests/audioCache.test.js) | 日常语音与通知隔离、双源下载去重、中日配回退、独立音量与继承、零音量跳过、工具覆盖、本地文件安全、空闲和系统唤醒、高延迟设备、坏缓存修复、慢下载、播放停滞、备用音顺序与连点取消 |
 | [voiceCatalog.test.js](./tests/voiceCatalog.test.js) | 随机选项门槛与逐次抽取、逐条核对语种路径、单语与联动原声、全局及桌宠偏好、换装、试听、信赖触摸、双源缺失、离线复用与档案更新 |
 | [assetRoot.test.js](./tests/assetRoot.test.js) | 默认位置、已有素材库、取消确认、不可写时重选、新目录下载与复用 |
 | [assets.test.js](./tests/assets.test.js) | 大小写兼容、离线素材识别、断点补下载、慢速贴图进度、无响应与断流换源、传输中取消、压缩响应、长度校验、截断 PNG 补下、自定义镜像、空索引保护、特殊字符与无后缀骨骼、目录越界、写入失败清理、批量失败统计与错误原因 |
@@ -451,7 +453,7 @@ ArkMates/
 | [claudeCodeMonitor.test.js](./tests/claudeCodeMonitor.test.js) | 无安装环境、自定义目录、历史去重、工具调用、思考、子代理、异常中断、并发项目、四工具共存和独立通知音 |
 | [idleSpecial.test.js](./tests/idleSpecial.test.js) | 专属待机默认时长、分宠保存、自定义计时、延后、重置和取消 |
 | [walk.test.js](./tests/walk.test.js) | 步幅与动画同步、亚像素位置、巡逻边界、拖拽落地、阻尼回升、越界归位与中断 |
-| [daily.test.js](./tests/daily.test.js) | 启动去重、时区与游戏日、免打扰、补提醒、延后与打卡持久化 |
+| [daily.test.js](./tests/daily.test.js) | 语音开关持久化、启动去重、时区与游戏日、免打扰、补提醒、延后与打卡持久化 |
 | [walkGuide.test.js](./tests/walkGuide.test.js) | [巡逻标尺](./src/main/walkGuide.js) 的跨屏坐标、5% 最小区间、四种拖拽、键盘微调、穿透与退出清理 |
 | [companionNote.test.js](./tests/companionNote.test.js) | 对话设定窗口复用、长文保存与传入模型、跨桌宠隔离、清空、取消和保存失败保留草稿 |
 | [renderQuality.test.js](./tests/renderQuality.test.js) | [高清渲染](./src/renderer/renderQuality.js) 的分辨率边界、物理像素吸附、图集过滤及跨屏监听清理 |

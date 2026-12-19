@@ -19,6 +19,13 @@ function setup(t, options = {}) {
   calls.length = 0;
   return { d, calls, restart: (n) => new Daily(file, deliver, n) };
 }
+test('daily voice defaults on but keeps an explicit mute after restart', t => {
+  const { d, restart } = setup(t);
+  assert.equal(d.c.sound, true);
+  d.act('config', { sound: false }, d.s.start, null, at('09:00'));
+  assert.equal(restart(at('09:01')).c.sound, false);
+});
+
 test('daily startup delay, once per game day and every-launch mode', (t) => {
   const { d, calls, restart } = setup(t);
   d.tick(at('09:00') + 29000);

@@ -67,6 +67,8 @@ function resolveAlertSettings(alerts, { toolId, soundOverride, customPathOverrid
     : { sound, customPath: customPathOverride ?? tool?.customPath ?? alerts.defaultCustomPath };
 }
 
+const POKE_LINE = 'cn_034';
+
 class AudioCache {
   constructor(root, fetchAudio = fetch, voices = new VoiceCatalog()) {
     this.root = root;
@@ -164,7 +166,7 @@ class AudioCache {
     const [sfx, voiceUrl] = await Promise.all([
       audible ? this.clickSound(channel === 'sfx' && repairClick === true) : null,
       channel !== 'sfx' && settings.clickVoiceEnabled && clickVoiceVolume > 0
-        ? this.voice(operatorId, type, settings.voiceLang, 'cn_034') : null,
+        ? this.voice(operatorId, type, settings.voiceLang, POKE_LINE) : null,
     ]);
     const sfxUrl = sfx === MISSING ? null : sfx;
     return { sfxUrl, voiceUrl, clickSfxVolume, clickVoiceVolume,
@@ -178,9 +180,9 @@ class AudioCache {
     if (sound === 'custom') {
       const file = customAudioPath(customPath);
       if (file) url = 'arkpet://audio/custom?path=' + encodeURIComponent(file);
-    } else if (sound === 'operator_cn036') {
+    } else if (sound === 'operator_cn034' || sound === 'operator_cn036') {
       const { voiceLang } = resolveClickSettings(audio, options.operatorId, type);
-      url = await this.voice(options.operatorId, type, voiceLang, 'cn_036');
+      url = await this.voice(options.operatorId, type, voiceLang, sound === 'operator_cn034' ? POKE_LINE : 'cn_036');
     } else if (Object.hasOwn(ALERT_SOUND_PRESETS, sound) && ALERT_SOUND_PRESETS[sound]) {
       url = await this.get(ALERT_SOUND_PRESETS[sound]);
     }
