@@ -1,7 +1,19 @@
 const fs = require('fs');
 const path = require('path');
 
-const { localAssetPath, modelFiles, resolveModelDir, validCachedAsset } = require('./assetValidation');
+const { createHash } = require('node:crypto');
+const { localAssetPath, modelFiles, resolveModelDir, validatedSize } = require('./assetValidation');
+
+// Only read whole files for size collisions. Keep roles and page order distinct.
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+
+function fingerprint(item) {
+  try {
+    return item.allFiles.map(file => digest(fs.readFileSync(localAssetPath(item.modelDir, file)))).join(':');
+  } catch {
+    return item; // Never collapse a model that could not be compared.
+  }
+}
 
 // A full library contains thousands of skins. Keep one validated directory
 // and the filenames, and join paths only for models actually being read.
@@ -46,8 +58,77 @@ class AssetCatalog {
     return { operatorId: decodeURIComponent(id), fileName: decodeURIComponent(files.join('/')) };
   }
 
-  _checkEntryDownloaded(modelDir, allFiles) {
-    return allFiles.length > 0 && allFiles.every((file) => validCachedAsset(localAssetPath(modelDir, file)));
+  _checkEntryDownloaded(item) {
+    this.fingerprints.delete(item);
+    this.sizeKeys.delete(item);
+    const sizes = [];
+    for (const file of item.allFiles) {
+      const size = validatedSize(localAssetPath(item.modelDir, file));
+      if (!size) return false;
+      sizes.push(size);
+    }
+    this.sizeKeys.set(item, item.fileRoles + ':' + sizes.join(':'));
+    return sizes.length > 0;
+  }
+
+  _candidates() {
+    const sizes = new Map();
+    for (const [item, key] of this.sizeKeys) {
+      if (!sizes.has(key)) sizes.set(key, []);
+      sizes.get(key).push(item);
+    }
+    return [...sizes.values()].filter(items => items.length > 1);
+  }
+
+  // IPC requests share one scan. Yield between small batches, and discard
+  // stale results if a single download or a root change invalidates the scan.
+  async prepareModels() {
+    while (!this.duplicates) {
+      this.pendingScan ??= this._scanModels();
+      await this.pendingScan;
+    }
+  }
+
+  async _scanModels() {
+    const scan = this.sizeKeys;
+    const revision = this.revision;
+    const pending = this._candidates().flat().filter(item => !this.fingerprints.has(item));
+    for (let i = 0; i < pending.length; i += 4) {
+      const batch = pending.slice(i, i + 4);
+      const hashes = await Promise.all(batch.map(async item => {
+        try {
+          const parts = [];
+          for (const file of item.allFiles) {
+            parts.push(digest(await fs.promises.readFile(localAssetPath(item.modelDir, file))));
+          }
+          return parts.join(':');
+        } catch {
+          return item;
+        }
+      }));
+      if (this.sizeKeys !== scan || this.revision !== revision) return;
+      batch.forEach((item, j) => this.fingerprints.set(item, hashes[j]));
+    }
+    this._duplicates();
+  }
+
+  _duplicates() {
+    if (this.duplicates) return this.duplicates;
+    const duplicates = new Map();
+    for (const candidates of this._candidates()) {
+      const matches = new Map();
+      for (const item of candidates) {
+        if (!this.fingerprints.has(item)) this.fingerprints.set(item, fingerprint(item));
+        const hash = this.fingerprints.get(item);
+        if (!matches.has(hash)) matches.set(hash, []);
+        matches.get(hash).push(item);
+      }
+      for (const same of matches.values()) {
+        if (same.length > 1) for (const item of same) duplicates.set(item, same);
+      }
+    }
+    this.duplicates = duplicates;
+    return duplicates;
   }
 
   _listExistingDirs(subDir) {
@@ -60,6 +141,11 @@ class AssetCatalog {
   }
 
   load() {
+    this.pendingScan = null;
+    this.revision = 0;
+    this.sizeKeys = new Map();
+    this.fingerprints = new Map();
+    this.duplicates = null;
     this.defaultPma = false;
     this.items = [];
     this.byId.clear();
@@ -153,8 +239,9 @@ class AssetCatalog {
       const allFiles = Array.from(new Set([...atlasFiles, ...skelFiles, ...pngFiles]));
       Object.assign(item, {
         modelDir, skelFile, atlasFile, pngFile, allFiles,
-        downloaded: getDirSet(subDir).has(id) && this._checkEntryDownloaded(modelDir, allFiles),
+        fileRoles: [atlasFiles.length, skelFiles.length, pngFiles.length, skelFiles.indexOf(skelFile)].join(':'),
       });
+      item.downloaded = getDirSet(subDir).has(id) && this._checkEntryDownloaded(item);
       this.items.push(item);
       this.byId.set(id, item);
     }
@@ -193,11 +280,11 @@ class AssetCatalog {
     }
   }
 
-  _groupView(group, matchedSkinId) {
-    const { skins, ...info } = group;
+  _groupView(group, matchedSkinId, skins = group.skins) {
+    const { id, name, type, appellation, sortTags } = group;
     const downloadedCount = skins.filter(s => s.downloaded).length;
     return {
-      ...info, downloadedCount, downloaded: downloadedCount > 0, matchedSkinId,
+      id, name, type, appellation, sortTags, downloadedCount, downloaded: downloadedCount > 0, matchedSkinId,
       skins: skins.map(({ id, skinLabel, skinGroupName, isDefault, downloaded, unavailable }) =>
         ({ id, skinLabel, skinGroupName, isDefault, downloaded, unavailable })),
     };
@@ -205,10 +292,24 @@ class AssetCatalog {
 
   getOperatorGroup(id) {
     const group = this.groupById.get(id);
-    return group ? this._groupView(group) : null;
+    if (!group) return null;
+    if (group.skins.length === 1) return this._groupView(group);
+    const chosen = this._chooseModels(group.skins, id);
+    return this._groupView(group, undefined, group.skins.filter(s => chosen.has(s)));
   }
 
-  searchGroups(query = '', limit = Infinity, tagFilter = 'ALL') {
+  // Filter first so alternate names, IDs and tags remain searchable.
+  _chooseModels(items, preferredId) {
+    const duplicates = this._duplicates();
+    const chosen = new Map();
+    for (const item of items) {
+      const key = duplicates.get(item) || item;
+      if (!chosen.has(key) || item.id === preferredId) chosen.set(key, item);
+    }
+    return new Set(chosen.values());
+  }
+
+  searchGroups(query = '', limit = Infinity, tagFilter = 'ALL', currentId) {
     const q = String(query || '').trim().toLowerCase();
     const matches = value => value.toLowerCase().includes(q);
     const results = [];
@@ -230,16 +331,31 @@ class AssetCatalog {
         if (!hit) continue;
         matchedSkinId = hit.id;
       }
-      results.push(this._groupView(group, matchedSkinId));
+      results.push({ group, matchedSkinId });
     }
-    if (!q) results.sort((a, b) => Number(b.downloaded) - Number(a.downloaded));
-    return results.slice(0, limit);
+    const preferred = results.find(r => r.matchedSkinId?.toLowerCase() === q)?.matchedSkinId
+      || results.find(r => r.matchedSkinId)?.matchedSkinId || currentId;
+    const chosen = this._chooseModels(results.flatMap(r => r.group.skins), preferred);
+    const views = [];
+    for (const { group, matchedSkinId } of results) {
+      const skins = group.skins.filter(s => chosen.has(s));
+      if (!skins.length) continue;
+      const view = this._groupView(group, matchedSkinId, skins);
+      const aliases = skins.flatMap(s => (this.duplicates.get(s) || []).filter(a => a !== s));
+      if (aliases.length) view.aliases = aliases.map(a => ({ name: a.name, id: a.id }));
+      views.push(view);
+    }
+    if (!q) views.sort((a, b) => Number(b.downloaded) - Number(a.downloaded));
+    return views.slice(0, limit);
   }
 
   refreshEntryStatus(id) {
     const item = this.byId.get(id);
     if (!item) return false;
-    item.downloaded = this._checkEntryDownloaded(item.modelDir, item.allFiles);
+    this.revision++;
+    this.pendingScan = null;
+    this.duplicates = null;
+    item.downloaded = this._checkEntryDownloaded(item);
     return item.downloaded;
   }
 
@@ -290,7 +406,7 @@ class AssetCatalog {
       matched.sort((a, b) => Number(b.downloaded) - Number(a.downloaded));
     }
 
-    return matched.slice(0, limit).map((item) => ({
+    return [...this._chooseModels(matched)].slice(0, limit).map((item) => ({
       id: item.id,
       type: item.type,
       name: item.name,

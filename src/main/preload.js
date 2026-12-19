@@ -35,7 +35,7 @@ contextBridge.exposeInMainWorld('arkPet', {
     return () => ipcRenderer.removeListener('config:changed', handler);
   },
 
-  searchGroups: (query, tagFilter) => ipcRenderer.invoke('catalog:search-groups', query, tagFilter),
+  searchGroups: (query, tagFilter, currentId) => ipcRenderer.invoke('catalog:search-groups', query, tagFilter, currentId),
   getOperatorGroup: id => ipcRenderer.invoke('catalog:get-group', id),
   searchOperators: (query, tagFilter) => ipcRenderer.invoke('catalog:search', query, tagFilter),
   getOperatorAssets: (id) => ipcRenderer.invoke('catalog:get', id),

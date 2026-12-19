@@ -625,7 +625,7 @@
 
   async function renderOperators(query = '', preserve = false) {
     const version = ++searchVersion;
-    const items = await window.arkPet.searchGroups(query, activeTag);
+    const items = await window.arkPet.searchGroups(query, activeTag, currentCfg?.operatorId);
     if (version !== searchVersion) return;
     const selectedIndex = items.findIndex(group => group.skins.some(s => s.id === currentCfg?.operatorId && s.downloaded));
     if (selectedIndex > 0) items.unshift(items.splice(selectedIndex, 1)[0]);
@@ -659,6 +659,9 @@
         card.style.setProperty('--rarity-color', rarity.color);
         card.disabled = skin.unavailable;
         card.title = group.name + ' · ' + (group.type === 'Enemy' ? group.id : skin.skinLabel);
+        if (group.aliases) {
+          card.title += '\n相同模型：' + group.aliases.map(a => a.name + '（' + a.id + '）').join('、');
+        }
         const row = document.createElement('div');
         row.className = 'op-name-row';
         const name = document.createElement('span');
@@ -675,7 +678,7 @@
         sub.className = 'op-sub';
         const description = document.createElement('span');
         description.className = 'op-skin';
-        description.textContent = skinSummary(group);
+        description.textContent = skinSummary(group) + (group.aliases ? ' · 已合并 ' + group.aliases.length + ' 项' : '');
         const stars = document.createElement('span');
         stars.className = 'op-stars';
         stars.style.color = rarity.color;

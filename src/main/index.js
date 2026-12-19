@@ -779,13 +779,20 @@ function registerIpc() {
     return { ok: false };
   });
 
-  ipcMain.handle('catalog:search-groups', (_e, query, tagFilter) => catalog.searchGroups(query, Infinity, tagFilter));
-  ipcMain.handle('catalog:get-group', (_e, id) => {
+  ipcMain.handle('catalog:search-groups', async (_e, query, tagFilter, currentId) => {
+    await catalog.prepareModels();
+    return catalog.searchGroups(query, Infinity, tagFilter, currentId);
+  });
+  ipcMain.handle('catalog:get-group', async (_e, id) => {
+    await catalog.prepareModels();
     const group = catalog.getOperatorGroup(id);
     return group && { ...group, baseId: resolveOperatorBaseId(id, group.type),
       voiceLangs: Object.keys(voices.tracks(id, group.type)) };
   });
-  ipcMain.handle('catalog:search', (_e, query, tagFilter) => catalog.search(query, 180, tagFilter));
+  ipcMain.handle('catalog:search', async (_e, query, tagFilter) => {
+    await catalog.prepareModels();
+    return catalog.search(query, 180, tagFilter);
+  });
   ipcMain.handle('catalog:get', (_e, id) => {
     const item = catalog.getOperatorAssets(id);
     if (!item) return null;

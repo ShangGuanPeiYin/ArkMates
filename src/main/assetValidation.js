@@ -78,7 +78,7 @@ function validateAsset(name, buffer, tail = buffer.subarray(-PNG_END.length)) {
 }
 
 // Check large textures for truncation without loading them into memory.
-function validCachedAsset(file) {
+function validatedSize(file) {
   try {
     const stat = fs.lstatSync(file);
     if (!stat.isFile() || !stat.size) return false;
@@ -92,7 +92,7 @@ function validCachedAsset(file) {
         if (fs.readSync(fd, tail, 0, tail.length, stat.size - tail.length) !== tail.length) return false;
       }
       validateAsset(file, buffer.subarray(0, size), tail);
-      return true;
+      return stat.size;
     } finally {
       fs.closeSync(fd);
     }
@@ -101,4 +101,8 @@ function validCachedAsset(file) {
   }
 }
 
-module.exports = { localAssetPath, assertSafeRelativeFile, resolveModelDir, modelFiles, validateIndex, validateAsset, validCachedAsset };
+function validCachedAsset(file) {
+  return Boolean(validatedSize(file));
+}
+
+module.exports = { validatedSize, localAssetPath, assertSafeRelativeFile, resolveModelDir, modelFiles, validateIndex, validateAsset, validCachedAsset };

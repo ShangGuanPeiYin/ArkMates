@@ -3,7 +3,7 @@
   <h1>ArkMates</h1>
   <p><strong>AI 等待审批或完成任务时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.9.3 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.9.4 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
 </div>
 
 ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT、Claude Code、MiniMax Code、Kimi Code 和 MiMo Code 的运行状态。收到权限请求时，干员会说「博士，这里有个权限需要你审批。」点击气泡可尝试切回对应工具。Codex、Claude Code 和 MiMo Code 的审批提醒需要先[安装本地 Hook](#03-ai-工具监测)。播放视频或玩游戏时，可在[软件设置](#05-软件设置)开启全屏自动隐藏，释放桌宠渲染资源。
@@ -66,6 +66,8 @@ ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT、Claude
 - **内置下载源** 默认先用 jsDelivr，也可优先选择 GitHub Raw。模型文件连续 12 秒无响应或无新数据、连接失败或校验失败时，自动切换线路。两个首选源都失败时还会尝试 jsDelivr 的 Fastly 和 Gcore 节点。只要数据持续到达，下载超过 25 秒也能继续。
 - **自定义镜像** 请填写以 `http://` 或 `https://` 开头的仓库根地址，根目录中应包含 `models_data.json`。选择自定义镜像后只请求该镜像，地址无效时会显示错误。
 - **排查失败** 在搜索框上方查看错误原因。超时或连接失败时请检查网络和系统代理，出现 EACCES 或 EPERM 时请检查素材目录写入权限。同步收到空索引或无有效模型的索引时会保留原目录。
+
+**v1.9.4 模型去重** 在「干员与素材」中，已下载且图集、骨骼和全部贴图内容完全一致的模型只显示一次。卡片标注合并数量，悬停可查看其他名称和编号，也可直接搜索原名称或编号。已部署的角色、素材文件和下载统计保持不变。云端或缺失素材的条目在下载完成后才参与比对。
 
 **v1.9.3 全屏恢复** 退出截图或全屏游戏后，如果桌宠已开始移动，窗口重建时会自动恢复行走动作、朝向和步速，无需点击角色。
 
@@ -373,7 +375,7 @@ ArkMates/
 │   │   ├── companionNoteWindow.js / companionNotePreload.js  # 按桌宠打开设定窗口、保存与关闭确认
 │   │   ├── chatShortcut.js         # 对话总开关与热键联动、注册和注销
 │   │   ├── assetRoot.js            # 下载路径确认、旧库识别与新目录初始化
-│   │   ├── assetCatalog.js         # 本地与云端索引、骨骼格式识别、贴图路径与 PMA 标记处理
+│   │   ├── assetCatalog.js         # 本地与云端索引、模型内容去重、骨骼格式识别、贴图路径与 PMA 标记处理
 │   │   ├── assetDownloader.js      # 流式进度、断流换源、取消、原子写入与批量统计
 │   │   ├── assetValidation.js      # 索引条目、目录边界、PNG 首尾与本地缓存校验
 │   │   ├── audioCache.js           # 音频按需缓存、语种回退、通知音解析和路径校验
@@ -453,7 +455,7 @@ ArkMates/
 | [walkGuide.test.js](./tests/walkGuide.test.js) | [巡逻标尺](./src/main/walkGuide.js) 的跨屏坐标、5% 最小区间、四种拖拽、键盘微调、穿透与退出清理 |
 | [companionNote.test.js](./tests/companionNote.test.js) | 对话设定窗口复用、长文保存与传入模型、跨桌宠隔离、清空、取消和保存失败保留草稿 |
 | [renderQuality.test.js](./tests/renderQuality.test.js) | [高清渲染](./src/renderer/renderQuality.js) 的分辨率边界、物理像素吸附、图集过滤及跨屏监听清理 |
-| [operatorGroups.test.js](./tests/operatorGroups.test.js) | 干员聚合、异格与敌方区分、同名服装消歧、检索及[服装切换](./src/renderer/skinSelection.js)与下载失败保护 |
+| [operatorGroups.test.js](./tests/operatorGroups.test.js) | 模型去重与旧编号检索、干员聚合、异格与敌方区分、同名服装消歧、检索及[服装切换](./src/renderer/skinSelection.js)与下载失败保护 |
 | [lore.test.js](./tests/lore.test.js) | 干员映射、完整档案、分类台词、旧版静默升级、超时与离线恢复 |
 | [worldbook.test.js](./tests/worldbook.test.js) | 词条匹配优先级、上限与泛词排除 |
 | [companionPrompt.test.js](./tests/companionPrompt.test.js) | 角色与助手隔离、三档篇幅、历史说话人、桌面情境开关与过期 |

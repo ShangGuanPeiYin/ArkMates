@@ -24,11 +24,11 @@ function fixture(t) {
   };
   fs.writeFileSync(path.join(root, 'models_data.json'), JSON.stringify({ data }));
   const catalog = new AssetCatalog(root);
-  function download(id) {
+  function download(id, content = id) {
     const dir = catalog.getEntry(id).modelDir;
     fs.mkdirSync(dir, { recursive: true });
     for (const file of Object.values(assetList)) {
-      fs.writeFileSync(path.join(dir, file), file.endsWith('.png') ? fs.readFileSync(path.join(__dirname, '../assets/icon.png')) : 'fixture');
+      fs.writeFileSync(path.join(dir, file), file.endsWith('.png') ? fs.readFileSync(path.join(__dirname, '../assets/icon.png')) : content);
     }
     catalog.refreshEntryStatus(id);
   }
@@ -71,6 +71,43 @@ test('groups match labels, IDs and appellations, with live local status and filt
   catalog.setRoot('');
   assert.deepEqual(catalog.searchGroups(), []);
   assert.equal(catalog.getOperatorGroup('winter#1'), null);
+});
+
+test('identical assets share one card, preserving aliases, current deployment and original files', async t => {
+  const { catalog, download } = fixture(t);
+  download('unitA', 'same');
+  assert.deepEqual(catalog.searchGroups('士兵').map(g => g.id), ['unitA', 'unitB', 'empty']);
+  download('unitB', 'same');
+  await Promise.all([catalog.prepareModels(), catalog.prepareModels()]);
+  const [card] = catalog.searchGroups('士兵');
+  assert.deepEqual(card.aliases, [{ id: 'unitB', name: '士兵' }]);
+  assert.deepEqual(catalog.searchGroups('', 2, 'Enemy').map(g => g.id), ['unitA', 'empty']);
+  assert.equal(catalog.search('', 20, 'Downloaded').length, 1);
+  assert.equal(catalog.searchGroups('unitB')[0].id, 'unitB');
+  assert.equal(catalog.searchGroups('', 20, 'Downloaded', 'unitB')[0].id, 'unitB');
+  assert.equal(catalog.getOperatorAssets('unitB').id, 'unitB');
+  assert.equal(catalog.getCatalogMeta().downloadedCount, 2);
+  const second = catalog.getEntry('unitB');
+  fs.writeFileSync(second.skelPath, 'diff');
+  catalog.refreshEntryStatus('unitB');
+  assert.deepEqual(catalog.searchGroups('士兵').map(g => g.id), ['unitA', 'unitB', 'empty']);
+  fs.unlinkSync(second.skelPath);
+  assert.equal(catalog.refreshEntryStatus('unitB'), false);
+  assert.deepEqual(catalog.searchGroups('士兵').map(g => g.id), ['unitA', 'unitB', 'empty']);
+});
+
+test('deduplicated outfits retain an exact query or the active outfit and reset on root change', async t => {
+  const { catalog, download } = fixture(t);
+  download('winter#1', 'same');
+  download('002_amiya', 'same');
+  assert.deepEqual(catalog.searchGroups('阿米娅')[0].skins.map(s => s.id), ['002_amiya', '1037_amiya3']);
+  assert.equal(catalog.getOperatorGroup('winter#1').skins.some(s => s.id === 'winter#1'), true);
+  assert.equal(selection.choose(catalog.searchGroups('冬日')[0]).id, 'winter#1');
+  catalog.load();
+  const scan = catalog.prepareModels();
+  catalog.setRoot('');
+  await scan;
+  assert.deepEqual(catalog.searchGroups(), []);
 });
 
 test('card choice prioritizes skin hits, current outfit, local default, other local skin and cloud default', t => {
