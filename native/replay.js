@@ -9,8 +9,9 @@ async function replay() {
   let pending;
   const realRAF=window.requestAnimationFrame;
   function schedule(fn) { pending=fn; return 1; }
-  async function actor(index,x) {
+  async function actor(index,x,y=0) {
     const root=document.createElement('div');
+    root.style.top=y+'px';
     document.body.appendChild(root);
     const layer=scene.add({root,stageWrap:root,separate:()=>false,animating:()=>false});
     layer.x=x;
@@ -73,7 +74,7 @@ async function replay() {
     }
   } else {
     const actors=[];
-    for(let i=0;i<cfg.count;i++) actors.push(await actor(i%cfg.urls.length,i*360));
+    for(let i=0;i<cfg.count;i++) actors.push(await actor(i%cfg.urls.length,(i%6)*360,Math.floor(i/6)*420));
     draw(actors,0);
     info.first=Date.now();
     const gl=context();
@@ -84,7 +85,7 @@ async function replay() {
     info.scheduler="Win32 waitable timer via main process worker";
 
     for(let i=0;i<cfg.frames+cfg.warmup;i++) {
-
+      if(i===cfg.warmup) bench.sample('start');
       await bench.next();
       const start=performance.now();
       const q=timer && gl.createQuery();
@@ -95,9 +96,30 @@ async function replay() {
       const submit=performance.now()-start;
       if(q) queries.push(q);
       info.frames.push({start,submit,gpu:null});
-
     }
     info.end=Date.now();
+    bench.sample('end');
+    // The last draw is still current in this task. Read each actor cell
+    // outside the timed interval so a clipped wide scene cannot pass.
+    const width=gl.drawingBufferWidth,height=gl.drawingBufferHeight;
+    info.output=[width,height];
+    const cols=Math.min(6,cfg.count);
+    const top=parseFloat(gl.canvas.style.top)||0;
+    if(cfg.count>1 && width!==Math.round(cols*360*cfg.dpr))
+      throw Error('Clipped or non-composite scene: '+width+' for '+cfg.count+' actors');
+    const pixels=new Uint8Array(width*height*4);
+    gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+    info.covered=actors.map((_,i)=>{
+      let count=0;
+      const col=i%cols, row=Math.floor(i/cols);
+      const y0=cfg.count===1?0:Math.max(0,height-Math.round(((row+1)*420-top)*cfg.dpr));
+      const y1=cfg.count===1?height:Math.min(height,height-Math.round((row*420-top)*cfg.dpr));
+      for(let y=y0;y<y1;y++)
+        for(let x=col*width/cols;x<(col+1)*width/cols;x++)
+          if(pixels[4*(y*width+x)+3]) count++;
+      if (!count) throw Error('Missing output for actor '+i);
+      return count;
+    });
     info.extents=actors.map(a=>a.layer.extent);
     if(timer) {
       await new Promise(resolve=>setTimeout(resolve,150));

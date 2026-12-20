@@ -47,7 +47,7 @@ app.whenReady().then(async()=>{
   });
   setTimeout(()=>fail('Baseline timed out'),120000+cfg.frames*2000/cfg.fps).unref();
   const win=new BrowserWindow({show:false,focusable:false,transparent:true,frame:false,
-    width:cfg.count*360,height:420,webPreferences:{backgroundThrottling:false,
+    width:Math.min(cfg.count,6)*360,height:Math.ceil(cfg.count/6)*420,enableLargerThanScreen:true,webPreferences:{backgroundThrottling:false,
     sandbox:true,contextIsolation:true,preload:path.join(__dirname,'preload.cjs')}});
   win.webContents.on('render-process-gone',(_,details)=>fail(JSON.stringify(details)));
   win.webContents.on('console-message',e=>{ if(e.level==='error') console.error(e.message); });
@@ -67,7 +67,8 @@ app.whenReady().then(async()=>{
     ipcMain.once('finish',()=>ticker.postMessage('stop'));
   }
   const metrics=[];
-  function sample() {metrics.push({time:Date.now(),processes:app.getAppMetrics()});}
+  function sample(phase='periodic') {metrics.push({time:Date.now(),phase,processes:app.getAppMetrics()});}
+  ipcMain.on('sample',(_,phase)=>sample(phase));
   ipcMain.on('first',()=>{sample();setInterval(sample,500).unref();});
   ipcMain.on('finish',(_,result)=>{
     if (result.error) return fail(result.error);

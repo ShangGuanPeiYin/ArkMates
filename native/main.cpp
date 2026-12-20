@@ -4,7 +4,7 @@
 struct Options {
     vector<fs::path> models;
     fs::path capture, bench;
-    int frames=0,warmup=120;
+    int frames=0,warmup=120,threads=0;
     double dpr=1, seconds=0, scale=.75, opacity=1;
     int action=0, fps=0;
     bool test=false, show=false, profile=false, checkPoses=false;
@@ -29,6 +29,7 @@ struct Options {
                 }
             }
             else if (key==L"--bench") bench=value;
+            else if (key==L"--threads") threads=stoi(value);
             else if (key==L"--frames") frames=stoi(value);
             else if (key==L"--warmup") warmup=stoi(value);
             else if (key==L"--capture") capture=value;
@@ -43,18 +44,23 @@ struct Options {
         if (!bench.empty() && (fps<=0 || frames<1 || frames>1000000 || warmup<0 || warmup>10000))
             throw runtime_error("Invalid frame count or rate");
         if (int(checkPoses)+int(test)+int(show)+int(!capture.empty())+int(!bench.empty())!=1 || fps<0 || fps>240) throw runtime_error("Select exactly one mode and valid fps");
-        if (models.empty() || (!checkPoses && models.size()>12) || !(dpr>=1 && dpr<=4 && seconds>=0 && seconds<=3600 &&
+        if (threads<0 || threads>6 || models.empty() || (!checkPoses && models.size()>12) || !(dpr>=1 && dpr<=4 && seconds>=0 && seconds<=3600 &&
             abs(scale)>=0.1 && abs(scale)<=3 && opacity>=.25 && opacity<=1 && action>=0 && action<=2))
             throw runtime_error("Expected 1..12 --atlas paths and valid render options");
     }
 };
 
+#include "animation.h"
 #include "host.h"
 #include "bench.h"
 #include "check.h"
 
 void capture(const Options& opt, GPU& gpu, Spine& spine) {
     fs::create_directories(opt.capture);
+    Animations animation(opt,spine);
+    for(int i=0;i<int(opt.models.size());++i)
+        animation[i].input={true,opt.seconds,opt.scale,opt.opacity,opt.action ? opt.action : -1,false};
+    animation.step();
     Surface surface(gpu,opt.dpr);
     auto physical=gpu.texture(surface.physicalW,surface.physicalH,D3D11_BIND_RENDER_TARGET);
     Target target;
@@ -63,9 +69,8 @@ void capture(const Options& opt, GPU& gpu, Spine& spine) {
     HR(gpu.adapter->GetDesc(&desc));
     cout << narrow(desc.Description) << " MSAA=4 " << surface.width << "x" << surface.height << endl;
     for (int id=0; id<int(opt.models.size()); ++id) {
-        auto pages=gpu.load(spine,id,opt.models[id]);
-        if (opt.action) spine.call(L"action",number(id),number(opt.action));
-        auto pose=surface.draw(gpu,spine.frame(id,opt.seconds,opt.scale,opt.opacity),pages);
+        auto pages=animation.loadPages(gpu,id);
+        auto pose=surface.draw(gpu,animation.frame(id),pages);
         surface.compose(gpu,target.Get());
         auto write=[&](const string& suffix, ID3D11Texture2D* tex) {
             auto data=tex==surface.resolved.Get() ? surface.fullRead(gpu) : gpu.read(tex);

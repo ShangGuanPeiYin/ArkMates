@@ -175,13 +175,6 @@ struct GPU {
         ctx->GenerateMips(srv.Get());
         return cache[path]=srv;
     }
-    vector<View> load(Spine& spine, int id, const fs::path& atlas) {
-        int count = spine.load(atlas);
-        vector<View> pages;
-        for (int i=0; i<count; ++i)
-            pages.push_back(loadPage(atlas.parent_path(), jsText(spine.call(L"page", number(id), number(i)))));
-        return pages;
-    }
     vector<float> verticesCPU;
     void upload() {
         UINT bytes=UINT(verticesCPU.size())*4;

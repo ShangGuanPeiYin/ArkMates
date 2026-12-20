@@ -11,5 +11,5 @@ esbuild.buildSync({
   ` },
 });
 for (const file of ['pixi-spine/SPINE-LICENSE', 'pixi.js/LICENSE']) {
-  fs.copyFileSync('node_modules/' + file, 'out/native/' + file.split('/')[1]);
+  fs.copyFileSync('node_modules/' + file, 'out/'+(process.env.ARK_TRIAL||'native')+'/' + file.split('/')[1]);
 }

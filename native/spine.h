@@ -53,7 +53,7 @@ struct Spine {
         js(JsCreateContext(runtime, &ctx));
         js(JsSetCurrentContext(ctx));
         Resource code(100);
-        auto source = wide(string((char*)code.data, code.size)) + L"\npose;";
+        static const auto source = wide(string((char*)code.data, code.size)) + L"\npose;";
         js(JsRunScript(source.c_str(), 1, L"pose.js", &api));
         js(JsAddRef(api, nullptr));
     }
@@ -71,6 +71,15 @@ struct Spine {
     }
     fs::path metadata;
     int defaultPma=0;
+    static fs::path skeletonPath(fs::path atlas) {
+        atlas.replace_extension();
+        for (auto ext : {L".skel", L".json", L""}) {
+            auto path=atlas;
+            path+=ext;
+            if (fs::is_regular_file(path)) return path;
+        }
+        throw runtime_error("Missing skeleton for "+narrow(atlas));
+    }
     int load(fs::path atlas) {
         auto index=fs::absolute(atlas).parent_path().parent_path().parent_path()/L"models_data.json";
         if (metadata!=index) {
@@ -79,15 +88,7 @@ struct Spine {
             if (fs::is_regular_file(index))
                 js(JsNumberToInt(call(L"libraryPma",str(readFile(index))),&defaultPma));
         }
-        auto stem = atlas;
-        stem.replace_extension();
-        auto path = stem;
-        for (auto ext : {L".skel", L".json", L""}) {
-            path = stem;
-            path += ext;
-            if (fs::is_regular_file(path)) break;
-        }
-        auto data = readFile(path);
+        auto data = readFile(skeletonPath(atlas));
         if (data.starts_with("\xef\xbb\xbf")) data.erase(0, 3);
         Value v;
         if (data.find_first_not_of(" \t\r\n") == data.find('{') && data.find('{') != string::npos)

@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const { deflateSync, crc32 } = require('node:zlib');
 
+const binary=path.join('out',process.env.ARK_TRIAL||'native','ArkMatesNative.exe');
 function fixtures(root) {
   return ['002_amiya', '003_kalts_boc#6', '1019_siege2_epoque#50', '1028_texas2_epoque#36',
     '10003_trwlpl', '1258_durman'].map((key,i) => {
@@ -14,7 +15,7 @@ function fixtures(root) {
 function native(args) {
   const value=flag=>Number(args[args.indexOf(flag)+1]);
   const timeout=120000+(args.includes('--bench') ? Math.ceil(2000*value('--frames')/value('--fps')) : 0);
-  const result = spawnSync('out/native/ArkMatesNative.exe',args,{windowsHide:true,encoding:'utf8',timeout});
+  const result = spawnSync(binary,args,{windowsHide:true,encoding:'utf8',timeout});
   if (result.error) throw result.error;
   assert.equal(result.status,0,result.stdout + result.stderr);
   return result.stdout;
@@ -73,4 +74,4 @@ function smoke(root) {
   }
 }
 if (require.main===module) smoke(process.argv[2]);
-module.exports={fixtures,native,png};
+module.exports={fixtures,native,png,binary};

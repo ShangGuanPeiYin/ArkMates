@@ -170,13 +170,17 @@ function slots(model, scale, opacity) {
 }
 let mark;
 export function instrument(callback) { mark = callback; }
-export function frame(id, dt, scale, opacity) {
+export function advance(id, dt) {
   const model = actors[id].model;
   model.state.update(dt);
   model.state.apply(model.skeleton);
   if (mark) mark();
   model.skeleton.updateWorldTransform();
   if (mark) mark();
+  return model;
+}
+export function frame(id, dt, scale, opacity) {
+  const model = advance(id,dt);
   cursor = 1;
   slots(model,scale,opacity);
   buffer[0] = cursor;

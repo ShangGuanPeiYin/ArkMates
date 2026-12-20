@@ -55,10 +55,17 @@ $root = 'E:\Software_my\ArkMates\ark-models'
 node native/ab.cjs $root 1 .375 0
 node native/ab.cjs $root 1 0 0 1000 1 165 AB
 node native/ab.cjs $root 1 0 2 500 4 165 BA
+node native/ab.cjs $root 1 0 2 500 12 165 AB distinct
 ```
 
-依次传入素材根目录、DPR（1/1.25/1.5/2）、静帧秒数、动作（0 待机，1 互动，2 移动）、采样帧数、角色数、目标 Hz、执行次序。固定 scale 0.75、opacity 1，性能模式秒数填 0。A 通过 git show 取 5e1894c 的 petScene、petStage、modelCache、renderQuality 及 resolveAnimations，使用锁定 Electron 及隐藏沙盒窗口，不加载正式版主程序。B 使用本次构建的 EXE。结果位于 out/ab/时间戳 目录。config.json 记录参数、版本、二进制与素材散列、设备和轮次。测试仅在本机读取素材，不连接外部服务。
+依次传入素材根目录、DPR（1/1.25/1.5/2）、静帧秒数、动作（0 待机，1 互动，2 移动）、采样帧数、角色数、目标 Hz、执行次序。还可追加 repeat（默认循环六例）或 distinct（额外加入 009_12fce、010_chen、017_huang、101_sora、1011_lava2、1012_skadi2），最后可指定线程总数。固定 scale 0.75、opacity 1，性能模式秒数填 0。A 通过 git show 取 5e1894c 的 petScene、petStage、modelCache、renderQuality 及 resolveAnimations，使用锁定 Electron 及隐藏沙盒窗口，不加载正式版主程序。B 使用本次构建的 EXE。结果位于 out/ab/时间戳 目录。config.json 记录参数、版本、二进制与素材散列、设备和轮次。测试仅在本机读取素材，不连接外部服务。
 
 - 采样帧数为 0 时，逐个对照六例。用 WebGL readPixels 还原原版裁区，与原生超采样缓冲匹配，输出原始 BGRA、透明 PNG、深浅背景图及放大 8 倍的最大通道绝对差图。pixels.json 的统计分母为两端 alpha 非零像素并集，含 0～255 各通道差直方图。这里不含桌面合成和屏幕缩小。
 - 性能模式用同一固定动画步长和 Win32 高精度定时器。隐藏窗口的 rAF 会被抑制，基线通过独立计时线程唤醒渲染进程，IPC 开销包含在帧间隔和进程 CPU 中。每端预热 120 帧，逐帧记录开始时间、提交耗时和 GPU 时间（WebGL2 disjoint timer / D3D11 timestamp，失效记 null）。原版多角色走 petScene 合成，新引擎逐角色合成到独立物理缓冲。没有 Present、屏幕捕获、窗口移动、HUD 或完整产品服务。结果是渲染微基准，不可当成显示帧率或完整产品验收。
-- baseline.json 和 native.json 保留逐帧数据、约 500 ms 采一次的进程资源样本。summary.json 记录预热后实际提交 FPS、帧间隔、提交及 GPU 的 p50/p95/p99、超过目标周期 1.5 倍的次数。资源统计含预热及计时线程，CPU 按一个逻辑核心 100% 计，Electron 聚合全部进程，工作集可能重复统计共享页。原生 DXGI 本地和非本地内存按进程采样，基线缺同口径数据。首帧为启动子进程至首次提交，含测试初始化，非真实冷启动。可在原生 --bench 参数中加 --profile 做分段诊断，额外调用会影响时序，勿混入常规结果。
+- baseline.json 和 native.json 保留逐帧数据、约 500 ms 采一次的进程资源样本。summary.json 记录预热后实际提交 FPS、帧间隔、提交及 GPU 的 p50/p95/p99、超过目标周期 1.5 倍的次数。第二轮资源统计排除预热，包含计时线程，按目标采样帧数计算每帧 CPU 毫秒，CPU 按一个逻辑核心 100% 计，Electron 聚合全部进程，工作集可能重复统计共享页。原生 DXGI 本地和非本地内存按进程采样，基线缺同口径数据。首帧为启动子进程至首次提交，含测试初始化，非真实冷启动。可在原生 --bench 参数中加 --profile 做单线程分段诊断，额外调用会影响时序，勿混入常规结果。
+
+## 并行渲染与测试范围
+
+默认按角色数和硬件并发数选取 1～4 个动画线程（含主线程），--threads 可显式选 1～6 路做诊断。每个线程独占 JSRT，分配时按骨骼文件大小的平方根估计负载，主线程负责纹理和 D3D11。相同 atlas 路径的角色只有从加载起每次动作、是否可见、步长、缩放、透明度和行走输入一致时才共用几何包。各自保留动画时间线和约束更新，分叉后不再共享。隐藏测试包含重复模型共享和点击分离。
+
+12 角色基线采用六列两行，按物理像素对齐。测试在计时结束后读取每个格子的 alpha 覆盖量，并读回原生每个独立目标，写入 coverage.json。空格子、截断画布或缺少目标都会使测试失败。旧单行 12 角色记录受 2560 像素宽度限制，不能用作性能比较。常规构建无需设置环境变量。只在并存测试时设置 ARK_TRIAL=trial，构建和测试可使用 out/trial。

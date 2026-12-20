@@ -12,15 +12,18 @@ function stats(dir,cfg) {
     const frames=raw.frames.slice(cfg.warmup);
     if (frames.length!==cfg.frames) throw Error('Missing frames');
     const intervals=frames.slice(1).map((f,i)=>f.start-frames[i].start);
-    const samples=raw.metrics;
+    const start=raw.metrics.findIndex(s=>s.phase==='start');
+    const end=raw.metrics.findIndex(s=>s.phase==='end');
+    const samples=start>=0 && end>start ? raw.metrics.slice(start,end+1) : raw.metrics;
     const sum=(s,fn)=>s.processes.reduce((n,p)=>n+fn(p),0);
     const cpu=s=>sum(s,p=>p.cpu.cumulativeCPUUsage);
     const seconds=(samples.at(-1).time-samples[0].time)/1000;
     const actualFPS=1000*(frames.length-1)/(frames.at(-1).start-frames[0].start);
-    result[name]={actualFPS,relativeToTarget:actualFPS/cfg.fps,startToFirstSubmitMS:raw.first-cfg[mode].start,
+    const cpuMS=(cpu(samples.at(-1))-cpu(samples[0]))*1000;
+    result[name]={cpuMSPerFrame:cpuMS/frames.length,actualFPS,relativeToTarget:actualFPS/cfg.fps,startToFirstSubmitMS:raw.first-cfg[mode].start,
       submitMS:describe(frames.map(f=>f.submit)),gpuMS:describe(frames.map(f=>f.gpu)),
       intervalMS:describe(intervals),over1_5Periods:intervals.filter(t=>t>1500/cfg.fps).length,
-      cpuCorePercent:100*(cpu(samples.at(-1))-cpu(samples[0]))/seconds,
+      cpuCorePercent:seconds>0?cpuMS/(10*seconds):null,
       privateMiB:describe(samples.map(s=>sum(s,p=>p.memory.privateBytes)/1024)),
       workingSetMiB:describe(samples.map(s=>sum(s,p=>p.memory.workingSetSize)/1024)),
       localMiB:describe(samples.map(s=>s.localBytes/1048576)),

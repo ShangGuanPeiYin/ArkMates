@@ -2,11 +2,17 @@ const fs=require('node:fs');
 const path=require('node:path');
 const os=require('node:os');
 const {execFileSync,spawnSync}=require('node:child_process');
-const {fixtures,native,png}=require('./smoke.cjs');
-const [root,dpr='1',seconds='.375',action='0',frames='0',count='1',fps='165',order='AB']=process.argv.slice(2);
+const {fixtures,native,png,binary}=require('./smoke.cjs');
+const [root,dpr='1',seconds='.375',action='0',frames='0',count='1',fps='165',order='AB',set='repeat',threads='0']=process.argv.slice(2);
 const cfg={root:path.resolve(root),models:fixtures(root),dpr:+dpr,seconds:+seconds,action:+action,
-  frames:+frames,count:+count,fps:+fps,order,warmup:120,scale:.75,opacity:1};
-if(!['AB','BA'].includes(order) || ![1,1.25,1.5,2].includes(cfg.dpr) ||
+  frames:+frames,count:+count,fps:+fps,order,set,threads:+threads,warmup:120,scale:.75,opacity:1};
+if(set==='distinct') {
+  for(const key of ['009_12fce','010_chen','017_huang','101_sora','1011_lava2','1012_skadi2']) {
+    const folder=path.join(cfg.root,'models',key);
+    cfg.models.push(path.join(folder,fs.readdirSync(folder).find(f=>f.endsWith('.atlas'))));
+  }
+}
+if(!['distinct','repeat'].includes(set) || !['AB','BA'].includes(order) || ![1,1.25,1.5,2].includes(cfg.dpr) ||
     ![0,1,2].includes(cfg.action) || !(cfg.seconds>=0 && cfg.seconds<=3600) ||
     !Number.isInteger(cfg.count) || cfg.count<1 || cfg.count>12 ||
     !Number.isInteger(cfg.frames) || cfg.frames<0 || cfg.frames===1 ||
@@ -23,7 +29,8 @@ cfg.os=os.release();
 cfg.cpu=os.cpus()[0].model;
 cfg.dirty=git('status','--porcelain','--','native');
 const sha=file=>require('node:crypto').createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-cfg.binarySHA256=sha('out/native/ArkMatesNative.exe');
+cfg.binarySHA256=sha(binary);
+cfg.binary=binary;
 cfg.inputs=Object.fromEntries(cfg.models.flatMap(f=>fs.readdirSync(path.dirname(f)).map(name=>{
   const file=path.join(path.dirname(f),name);
   return [file,fs.statSync(file).isFile()?sha(file):null];
@@ -46,6 +53,7 @@ fs.writeFileSync(path.join(dir,'baseline.html'),'<meta charset="utf-8">'+
   '<script src="../../../node_modules/pixi-spine/dist/pixi-spine.js"></script><body>'+
   scripts.map(s=>'<script>'+s+'</script>').join('\n'));
 const args=['--dpr',dpr,'--seconds',seconds,'--action',action,'--fps',fps];
+if(+threads) args.push('--threads',threads);
 if(cfg.frames) args.push('--bench',dir,'--frames',frames,'--warmup',String(cfg.warmup));
 else args.push('--capture',dir);
 for(let i=0;i<(cfg.frames?cfg.count:cfg.models.length);i++) args.push('--atlas',cfg.models[i%cfg.models.length]);
@@ -68,7 +76,16 @@ for (const mode of order) {
 const baseline=JSON.parse(fs.readFileSync(path.join(dir,'baseline.json')));
 const nativeDevice=fs.readFileSync(path.join(dir,'native.log'),'utf8').split(' MSAA=')[0];
 if(!baseline.gpu.includes(nativeDevice) || baseline.msaa!==4) throw Error('GPU or MSAA mismatch');
-if(cfg.frames) require('./stats.cjs')(dir,cfg);
+if(cfg.frames) {
+  const coverage=[...fs.readFileSync(path.join(dir,'native.log'),'utf8').matchAll(/target=(\d+) pixels=(\d+)/g)];
+  if(coverage.length!==cfg.count || baseline.covered?.length!==cfg.count) throw Error('Missing coverage data');
+  save('coverage',coverage.map(([_,id,n],i)=>{
+    const a=baseline.covered[i];
+    if(+id!==i || !a || !Number(n)) throw Error('Empty actor '+i);
+    return {id:i,baseline:a,native:Number(n),difference:Number(n)-a};
+  }));
+  require('./stats.cjs')(dir,cfg);
+}
 else {
   const metrics=cfg.models.map((model,i)=>{
     const a=fs.readFileSync(path.join(dir,i+'.baseline.bgra')), b=fs.readFileSync(path.join(dir,i+'.bgra'));

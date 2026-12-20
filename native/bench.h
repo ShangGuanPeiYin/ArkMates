@@ -43,13 +43,13 @@ struct Frame { double start,submit,gpu; };
 long long epochMS() {
     return chrono::duration_cast<chrono::milliseconds>(chrono::system_clock::now().time_since_epoch()).count();
 }
-void sample(ostream& file,IDXGIAdapter3* adapter) {
+void sample(ostream& file,IDXGIAdapter3* adapter,const char* phase="periodic") {
     PROCESS_MEMORY_COUNTERS_EX mem{};
     FILETIME creation,exit,kernel,user;
     require(GetProcessTimes(GetCurrentProcess(),&creation,&exit,&kernel,&user)!=0,"Process CPU");
     require(GetProcessMemoryInfo(GetCurrentProcess(),(PROCESS_MEMORY_COUNTERS*)&mem,sizeof(mem))!=0,"Process memory");
     auto seconds=[](FILETIME t) {return ((UINT64(t.dwHighDateTime)<<32)+t.dwLowDateTime)/1.e7;};
-    file << "{\"time\":" << epochMS() << ",\"processes\":[{\"pid\":" << GetCurrentProcessId()
+    file << "{\"phase\":\"" << phase << "\",\"time\":" << epochMS() << ",\"processes\":[{\"pid\":" << GetCurrentProcessId()
          << ",\"cpu\":{\"cumulativeCPUUsage\":" << seconds(kernel)+seconds(user)
          << "},\"memory\":{\"workingSetSize\":" << mem.WorkingSetSize/1024
          << ",\"privateBytes\":" << mem.PrivateUsage/1024 << "}}]";
@@ -64,12 +64,13 @@ void sample(ostream& file,IDXGIAdapter3* adapter) {
 // Matched fixed animation steps, separate time series for host submission,
 // timestamp interval on the GPU and wall-clock start-to-start. No Present.
 void benchmark(const Options& opt,GPU& gpu,Spine& spine) {
+    Animations animation(opt,spine);
     Surface surface(gpu,opt.dpr);
     vector<vector<View>> pages;
     vector<Target> outputs;
     for (int i=0;i<int(opt.models.size());++i) {
-        pages.push_back(gpu.load(spine,i,opt.models[i]));
-        if (opt.action) spine.call(L"action",number(i),number(opt.action));
+        pages.push_back(animation.loadPages(gpu,i));
+        animation[i].input={true,0,opt.scale,opt.opacity,opt.action ? opt.action : -1,false};
         auto tex=gpu.texture(surface.physicalW,surface.physicalH,D3D11_BIND_RENDER_TARGET);
         Target target;
         HR(gpu.device->CreateRenderTargetView(tex.Get(),nullptr,&target));
@@ -77,16 +78,18 @@ void benchmark(const Options& opt,GPU& gpu,Spine& spine) {
     }
     Profile profile;
     if(opt.profile) {
+        animation.instrument(profile);
         Value callback;
         js(JsCreateFunction(Profile::mark,&profile,&callback));
         spine.call(L"instrument",callback);
     }
     auto draw=[&](double dt){
+        for (int i=0;i<int(pages.size());++i) animation[i].input.dt=dt;
+        animation.step();
         for (int i=0;i<int(pages.size());++i) {
-            if(opt.profile) profile.begin();
-            auto frame=spine.frame(i,dt,opt.scale,opt.opacity);
-            if(opt.profile) profile.step();
-            surface.draw(gpu,frame,pages[i]);
+            animation[i].input.action=-1;
+            if(opt.profile) { profile.begin(); profile.index=3; }
+            surface.draw(gpu,animation.frame(i),pages[i]);
             if(opt.profile) profile.step();
             surface.compose(gpu,outputs[i].Get());
             if(opt.profile) profile.step();
@@ -110,10 +113,15 @@ void benchmark(const Options& opt,GPU& gpu,Spine& spine) {
     gpu.ctx->Flush();
     out << "{\"first\":" << epochMS() << ",\"metrics\":[";
     sample(out,adapter.Get());
+    cout << "threads=" << animation.concurrency() << " targets=" << outputs.size() << endl;
     auto origin=Clock::now();
     double period=1000./opt.fps,deadline=0,nextSample=500;
     for(int i=0;i<int(frames.size());++i) {
-        if (opt.profile && i==opt.warmup) profile=Profile{};
+        if (i==opt.warmup) {
+            if (opt.profile) profile=Profile{};
+            out << ",";
+            sample(out,adapter.Get(),"start");
+        }
         Timer& t=timers[i%size(timers)];
         if(t.index>=0) frames[t.index].gpu=t.read(gpu);
         deadline+=period;
@@ -139,10 +147,22 @@ void benchmark(const Options& opt,GPU& gpu,Spine& spine) {
         }
     }
     out << ",";
-    sample(out,adapter.Get());
+    sample(out,adapter.Get(),"end");
     out << "],\"end\":" << epochMS() << ",\"frames\":[";
     for(auto& t:timers) if(t.index>=0) frames[t.index].gpu=t.read(gpu);
     CloseHandle(timer);
+    // Outside the measured loop: reject a missing or blank output per actor.
+    for (int i=0;i<int(outputs.size());++i) {
+        ComPtr<ID3D11Resource> resource;
+        outputs[i]->GetResource(&resource);
+        Texture image;
+        HR(resource.As(&image));
+        auto pixels=gpu.read(image.Get());
+        size_t covered=0;
+        for(size_t j=3;j<pixels.size();j+=4) if(pixels[j]) ++covered;
+        if(!covered) throw runtime_error("Blank output "+to_string(i));
+        cout << "target=" << i << " pixels=" << covered << " shared=" << animation[i].source << endl;
+    }
     if(opt.profile) {
         cout << "mean ms/frame: update transform emit draw compose";
         for(double v:profile.phases) cout << " " << v/opt.frames;

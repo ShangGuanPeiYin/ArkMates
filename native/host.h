@@ -32,12 +32,12 @@ HMONITOR fullscreenMonitor() {
 
 struct Desktop {
     GPU& gpu;
-    Spine& spine;
+    Animations animation;
     bool hiddenTest;
     ComPtr<IDXGIFactory2> factory;
     ComPtr<IDCompositionDevice> compositor;
     map<UINT,weak_ptr<Surface>> surfaces;
-    Desktop(GPU& g,Spine& s,bool testing):gpu(g),spine(s),hiddenTest(testing) {
+    Desktop(GPU& g,Spine& s,const Options& opt):gpu(g),animation(opt,s),hiddenTest(opt.test) {
         HR(g.adapter->GetParent(IID_PPV_ARGS(&factory)));
         ComPtr<IDXGIDevice> dx;
         HR(g.device.As(&dx));
@@ -146,7 +146,7 @@ struct Pet {
         return DefWindowProc(win,message,w,l);
     }
     Pet(Desktop& d,int index,const Options& opt):desk(d),id(index),
-        pages(d.gpu.load(d.spine,id,opt.models[id])),scale(opt.scale),opacity(opt.opacity) {
+        pages(d.animation.loadPages(d.gpu,id)),scale(opt.scale),opacity(opt.opacity) {
         walking=opt.action==2;
         requested=opt.action;
         RECT area{};
@@ -233,22 +233,26 @@ struct Pet {
     Clock::time_point deadline=Clock::now();
     chrono::nanoseconds period{};
     int track() {
-        int result;
-        js(JsNumberToInt(desk.spine.call(L"track",number(id)),&result));
-        return result;
+        return desk.animation[id].track;
     }
-    void draw(double elapsed=-1) {
-        if (hidden) return;
+    void prepare(Clock::time_point now,double elapsed=-1) {
         if (pendingDpi) { UINT next=pendingDpi; pendingDpi=0; resize(next); }
-        auto now=Clock::now();
         double dt=elapsed>=0 ? elapsed : chrono::duration<double>(now-last).count();
         last=now;
-        if (requested>=0) {
-            desk.spine.call(L"action",number(id),number(requested),number(walking ? 1 : 0));
-            requested=-1;
-        }
-        auto pose=surface->draw(desk.gpu,desk.spine.frame(id,dt,scale,opacity),pages);
-        if (walking && !pressed && track()==2) walk(dt);
+        desk.animation[id].input={true,dt,scale,opacity,requested,walking};
+        requested=-1;
+    }
+    void draw(double elapsed=-1) {
+        if(hidden) return;
+        prepare(Clock::now(),elapsed);
+        desk.animation.step();
+        present();
+    }
+    void present() {
+        auto& input=desk.animation[id].input;
+        input.active=false;
+        auto pose=surface->draw(desk.gpu,desk.animation.frame(id),pages);
+        if (walking && !pressed && track()==2) walk(input.dt);
         surface->compose(desk.gpu,back.Get());
         HR(chain->Present(0,0));
         updateRegion(pose);
@@ -338,7 +342,7 @@ struct Pet {
 };
 
 void desktop(const Options& opt,GPU& gpu,Spine& spine) {
-    Desktop desk(gpu,spine,opt.test);
+    Desktop desk(gpu,spine,opt);
     WNDCLASS cls{};
     cls.hInstance=GetModuleHandle(nullptr);
     cls.lpfnWndProc=Pet::procedure;
@@ -347,7 +351,26 @@ void desktop(const Options& opt,GPU& gpu,Spine& spine) {
     require(RegisterClass(&cls)!=0,"RegisterClass");
     vector<unique_ptr<Pet>> pets;
     for (int i=0;i<int(opt.models.size());++i) pets.emplace_back(make_unique<Pet>(desk,i,opt));
+    auto initial=Clock::now();
+    for(auto& pet:pets) pet->last=pet->deadline=initial;
     if (opt.test) {
+        for (auto& pet:pets) pet->prepare(initial,.1);
+        desk.animation.step();
+        for (auto& pet:pets) pet->present();
+        for (auto& pet:pets) {
+            auto& actor=desk.animation[pet->id];
+            if(actor.source<0) continue;
+            int source=actor.source;
+            require(desk.animation.frame(pet->id)==desk.animation.frame(source),"Pose sharing");
+            pet->requested=1;
+            for(auto& p:pets) p->prepare(initial,.02);
+            desk.animation.step();
+            require(actor.source<0 && actor.track==1 && desk.animation[source].track!=1,
+                "Interaction must detach shared animation");
+            for(auto& p:pets) p->present();
+            cout << "shared actor " << pet->id << " diverged from " << source << endl;
+            break;
+        }
         for (auto& pet:pets) pet->verifyHidden();
         return;
     }
@@ -373,13 +396,19 @@ void desktop(const Options& opt,GPU& gpu,Spine& spine) {
             probe=now+chrono::milliseconds(800);
         }
         auto next=probe;
+        bool ready=false;
         for (auto& pet:pets) {
             if (pet->hidden) continue;
             if (now>=pet->deadline) {
-                pet->draw();
+                pet->prepare(now);
+                ready=true;
                 pet->deadline+=pet->period*((now-pet->deadline)/pet->period+1);
             }
             next=min(next,pet->deadline);
+        }
+        if(ready) {
+            desk.animation.step();
+            for(auto& pet:pets) if(desk.animation[pet->id].input.active) pet->present();
         }
         LARGE_INTEGER due;
         due.QuadPart=-max(1LL,chrono::duration_cast<chrono::nanoseconds>(min(next,probe)-Clock::now()).count()/100);
