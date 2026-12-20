@@ -1,0 +1,37 @@
+ArkMates 原生引擎实验版 | Windows x64
+
+这是独立的渲染测试程序，不能替代正式版。请完整解压后运行。
+不包含游戏素材。仅选择你有权使用、来源可信的本地模型。
+
+启动
+  双击 ArkMatesNative.exe。若找到本地阿米娅，可以直接启动她，
+  或选择其他模型。未找到时会打开文件选择框。
+  选择干员目录下的 .atlas 文件。旁边需要同名 .skel、.json 或
+  无扩展名骨骼，以及图集引用的 PNG。本程序不会自动下载素材。
+
+退出
+  双击 Windows 通知区域中的 ArkMates 原生实验版图标。
+  隐藏图标可在任务栏的向上箭头中找到。右键该图标也可确认退出。
+  还可以右键角色选择“退出实验引擎”。持续透明时会报错并退出。
+  仅影响当前实验进程，不会关闭正式版或写入正式版设置。
+
+操作
+  左键点击互动，按住拖动，滚轮缩放。右键可以行走、翻转或退出。
+  需要多个角色时可在 PowerShell 明确传入多个图集路径，例如
+  .\ArkMatesNative.exe --desktop --atlas "D:\甲\甲.atlas" --atlas "D:\乙\乙.atlas"
+  最多 12 个角色。命中区是外接矩形加边距，轮廓内透明孔洞仍可能响应。
+
+环境与限制
+  需要 Windows 10/11 x64 系统组件 Chakra、WIC、DirectComposition，
+  支持 D3D11 功能级别 11 和 4 倍 MSAA 的硬件及驱动。
+  未接入正式版设置、HUD、任务提醒、语音、聊天、更新或完整行走规则。
+  多角色 CPU 和帧时尚未通过验收，真实桌面交互及长期稳定性尚待验证。
+  退出后直接使用原版启动方式即可回退，无需迁移配置。
+
+校验与授权
+  用 Get-FileHash .\ArkMatesNative.exe -Algorithm SHA256 对照 SHA256SUMS.txt。
+  ZIP 的外部校验值另附在同名 .sha256 中，未进行数字签名。
+  项目许可证为 LICENSE，第三方声明见 THIRD-PARTY.txt、SPINE-LICENSE。
+  仅供本地验证，Spine 运行时有独立许可条件，未进行对外分发授权审查。
+  构建源码在 source 目录。使用锁定依赖和 Windows SDK，构建步骤见
+  source\native\README.md。完整 A/B 对照须在有原版历史的工作树运行。

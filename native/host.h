@@ -55,6 +55,9 @@ struct Pet {
     int id;
     vector<View> pages;
     HWND hwnd=nullptr;
+    unique_ptr<ExitTray> tray;
+    double invisibleTime=0, nextProbe=0;
+    bool seen=false;
     ComPtr<IDCompositionTarget> target;
     ComPtr<IDCompositionVisual> visual;
     ComPtr<IDXGISwapChain1> chain;
@@ -77,7 +80,18 @@ struct Pet {
         }
         auto p=reinterpret_cast<Pet*>(GetWindowLongPtr(win,GWLP_USERDATA));
         if (!p) return DefWindowProc(win,message,w,l);
+        if (p->tray && message==p->tray->created && message!=0) {
+            if(!p->tray->restore()) PostQuitMessage(0);
+            return 0;
+        }
         switch (message) {
+        case trayEvent:
+            if (l==WM_LBUTTONDBLCLK) PostQuitMessage(0);
+            if (l==WM_RBUTTONUP && p->tray) {
+                if(MessageBox(nullptr,L"退出本次原生引擎实验？",appTitle,MB_YESNO|MB_ICONQUESTION)==IDYES)
+                    PostQuitMessage(0);
+            }
+            return 0;
         case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
         case WM_ERASEBKGND: return 1;
         case WM_CLOSE: PostQuitMessage(0); return 0;
@@ -165,6 +179,7 @@ struct Pet {
         SetWindowPos(hwnd,nullptr,x,y,0,0,moveFlags);
     }
     ~Pet() {
+        tray.reset();
         if (hwnd) DestroyWindow(hwnd);
     }
     void resize(UINT value) {
@@ -254,6 +269,20 @@ struct Pet {
         auto pose=surface->draw(desk.gpu,desk.animation.frame(id),pages);
         if (walking && !pressed && track()==2) walk(input.dt);
         surface->compose(desk.gpu,back.Get());
+        // Verify actual composited alpha only during startup. Never depend
+        // on the pet's clickable area as the sole way to stop the process.
+        if(!seen) {
+            invisibleTime+=min(.25,input.dt);
+            if(invisibleTime>=nextProbe) {
+                Texture tex;
+                HR(chain->GetBuffer(0,IID_PPV_ARGS(&tex)));
+                auto bytes=desk.gpu.read(tex.Get());
+                for(size_t i=3;i<bytes.size();i+=4) if(bytes[i]) {seen=true;break;}
+                nextProbe=invisibleTime+.25;
+                if(!seen && invisibleTime>=3.) throw runtime_error("Invisible model "+to_string(id+1));
+            }
+            if(!seen) {updateRegion(Pose{}); return;}
+        }
         HR(chain->Present(0,0));
         updateRegion(pose);
         if (!shown && !desk.hiddenTest) {
@@ -353,6 +382,17 @@ void desktop(const Options& opt,GPU& gpu,Spine& spine) {
     for (int i=0;i<int(opt.models.size());++i) pets.emplace_back(make_unique<Pet>(desk,i,opt));
     auto initial=Clock::now();
     for(auto& pet:pets) pet->last=pet->deadline=initial;
+    if(opt.startupTest) {
+        for(auto& p:pets) {
+            for(int i=0;i<14 && !p->seen;i++) p->draw(i==0 ? 0. : .25);
+            require(p->seen && !IsWindowVisible(p->hwnd),"Invisible startup test");
+        }
+        SendMessage(pets[0]->hwnd,trayEvent,0,WM_LBUTTONDBLCLK);
+        MSG quit{};
+        require(PeekMessage(&quit,nullptr,WM_QUIT,WM_QUIT,PM_REMOVE)!=0,"Tray exit");
+        cout << "Startup and exit checks passed" << endl;
+        return;
+    }
     if (opt.test) {
         for (auto& pet:pets) pet->prepare(initial,.1);
         desk.animation.step();
@@ -374,6 +414,8 @@ void desktop(const Options& opt,GPU& gpu,Spine& spine) {
         for (auto& pet:pets) pet->verifyHidden();
         return;
     }
+    pets.front()->tray=make_unique<ExitTray>();
+    pets.front()->tray->install(pets.front()->hwnd);
     HANDLE timer=CreateWaitableTimerEx(nullptr,nullptr,CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,TIMER_ALL_ACCESS);
     if (!timer) timer=CreateWaitableTimer(nullptr,FALSE,nullptr);
     require(timer!=nullptr,"Frame timer");

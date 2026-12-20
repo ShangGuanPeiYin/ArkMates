@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const esbuild = require('esbuild');
-esbuild.buildSync({
+const build=esbuild.buildSync({
+  metafile:true,
   entryPoints: ['native/pose.mjs'], outfile: 'out/pose.js', bundle: true,
   format: 'iife', globalName: 'pose', target: 'es2016', charset: 'ascii',
   banner: { js: `
@@ -10,6 +11,7 @@ esbuild.buildSync({
     var document = { createElement() { return { getContext() { return null; } }; } };
   ` },
 });
+fs.writeFileSync('out/native-inputs.json', JSON.stringify(Object.values(build.metafile.outputs)[0]));
 for (const file of ['pixi-spine/SPINE-LICENSE', 'pixi.js/LICENSE']) {
   fs.copyFileSync('node_modules/' + file, 'out/'+(process.env.ARK_TRIAL||'native')+'/' + file.split('/')[1]);
 }

@@ -1,5 +1,5 @@
 #include "gpu.h"
-#include <shellapi.h>
+#include "launcher.h"
 
 struct Options {
     vector<fs::path> models;
@@ -8,12 +8,15 @@ struct Options {
     double dpr=1, seconds=0, scale=.75, opacity=1;
     int action=0, fps=0;
     bool test=false, show=false, profile=false, checkPoses=false;
+    bool startupTest=false;
+    Options()=default;
     Options(int argc, wchar_t** argv) {
         for (int i=1; i<argc; ++i) {
             wstring key=argv[i];
             if (key==L"--check-poses") { checkPoses=true; continue; }
             if (key==L"--profile") { profile=true; continue; }
             if (key==L"--desktop") { show=true; continue; }
+            if (key==L"--check-startup") { test=true; startupTest=true; continue; }
             if (key==L"--check-host") { test=true; continue; }
             if (++i>=argc) throw runtime_error("Expected a value for "+narrow(key));
             wstring value=argv[i];
@@ -87,11 +90,31 @@ void capture(const Options& opt, GPU& gpu, Spine& spine) {
 }
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+    bool interactive=false;
     try {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         int argc;
         auto argv=CommandLineToArgvW(GetCommandLine(),&argc);
-        Options opt(argc,argv);
+        if(!argv) throw runtime_error("Command line");
+        interactive=argc==1 || (argc>1 && wstring_view(argv[1])==L"--desktop");
+        if(argc==2 && wstring_view(argv[1])==L"--locate") {
+            auto file=defaultAtlas();
+            cout << narrow(file) << endl;
+            LocalFree(argv);
+            return file.empty()?2:0;
+        }
+        Options opt;
+        if(argc==1) {
+            HR(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED));
+            auto file=chooseAtlas();
+            CoUninitialize();
+            if(file.empty()) return 0;
+            opt.show=true;
+            opt.models.push_back(file);
+        } else {
+            opt=Options(argc,argv);
+            interactive=opt.show;
+        }
         LocalFree(argv);
         if (opt.checkPoses) return verifyPoses(opt);
         HR(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED));
@@ -105,7 +128,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         CoUninitialize();
         return 0;
     } catch (const exception& e) {
-        cerr << e.what() << endl;
+        auto message=readableError(e.what());
+        cerr << narrow(message) << endl;
+        if(interactive) MessageBox(nullptr,message.c_str(),appTitle,MB_OK|MB_ICONERROR);
         return 1;
     }
 }

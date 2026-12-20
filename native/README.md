@@ -30,7 +30,7 @@ node native/host-test.cjs E:\Software_my\ArkMates\ark-models
 
 隐藏测试使用 --check-host，创建六个不显示的 Win32 窗口与 DirectComposition 交换链，直接向本进程模拟鼠标和 DPI 消息，注入全屏状态，检查位置和 Spine 轨道。它不控制真实鼠标，也没有验证可见桌面焦点、穿透、物理显示器切换、任务栏或真实全屏程序。
 
-仅用户主动选择桌面模式时运行下列命令。所有参数仅对本次进程生效，不读取原版配置。省略 --desktop 时不会自动进入桌面。
+双击实验版 EXE 可选择相邻素材库的阿米娅或通过系统对话框选择本地 .atlas。也可显式传 --desktop。所有参数仅对本次进程生效，不读取原版配置。双击实验版托盘图标退出，或右键图标确认退出。启动时持续约三秒未检测到可见像素会报错退出，临时无内容的动画可能触发该保护。托盘初始化失败时不继续驻留。
 
 ```powershell
 out\native\ArkMatesNative.exe --desktop --atlas E:\Software_my\ArkMates\ark-models\models\002_amiya\build_char_002_amiya.atlas
@@ -69,3 +69,17 @@ node native/ab.cjs $root 1 0 2 500 12 165 AB distinct
 默认按角色数和硬件并发数选取 1～4 个动画线程（含主线程），--threads 可显式选 1～6 路做诊断。每个线程独占 JSRT，分配时按骨骼文件大小的平方根估计负载，主线程负责纹理和 D3D11。相同 atlas 路径的角色只有从加载起每次动作、是否可见、步长、缩放、透明度和行走输入一致时才共用几何包。各自保留动画时间线和约束更新，分叉后不再共享。隐藏测试包含重复模型共享和点击分离。
 
 12 角色基线采用六列两行，按物理像素对齐。测试在计时结束后读取每个格子的 alpha 覆盖量，并读回原生每个独立目标，写入 coverage.json。空格子、截断画布或缺少目标都会使测试失败。旧单行 12 角色记录受 2560 像素宽度限制，不能用作性能比较。常规构建无需设置环境变量。只在并存测试时设置 ARK_TRIAL=trial，构建和测试可使用 out/trial。
+
+## 本地便携包
+
+在根工作树执行以下命令。需要已安装根目录与 native 的锁定依赖，不设置 ARK_TRIAL。打包工具从 Git 跟踪的 native 目录和指定构建输入组装源码，生成 ZIP 时不访问原版的配置或素材。
+
+```powershell
+native\build.cmd
+node native/portable-test.cjs E:\Software_my\ArkMates\ark-models
+node native/portable.cjs
+```
+
+输出目录为 dist/native-experiment，包含本地实验 ZIP 和 .sha256。使用 Get-FileHash 对照，包内另有 SHA256SUMS.txt。打包时自动解压并按文件名及散列逐项核对。可把解压后的 EXE 路径作为 portable-test.cjs 的第二个参数复测。--locate 仅打印可用的默认图集，--check-startup 在隐藏窗口验证图形输出与模拟退出。后台测试不会打开实际选择器、通知区域图标和错误弹窗。尚未实测系统托盘、可见桌面输入或物理设备失效。
+
+包不含素材或 Electron，不能替代完整产品。见 PORTABLE.txt 和 RESULTS.md。出于本地测试隔离，out/round1 保留第一轮构建，out/ab 保留原始采样，各轮次与复现参数在 RESULTS.md 中。
