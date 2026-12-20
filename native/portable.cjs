@@ -21,23 +21,7 @@ copy('node_modules/pixi-spine/SPINE-LICENSE','SPINE-LICENSE');
 copy('native/PORTABLE.txt','README.txt');
 const source=execFileSync('git',['ls-files','native'],{encoding:'utf8',windowsHide:true}).trim().split(/\r?\n/);
 for (const src of [...source,'src/renderer/resolveAnimations.js','package.json','package-lock.json','assets/icon.ico']) copy(src,'source/'+src);
-const output=JSON.parse(fs.readFileSync('out/native-inputs.json'));
-const names=new Set(Object.keys(output.inputs).map(f=>f.match(/^node_modules\/((?:@[^/]+\/)?[^/]+)/)?.[1]).filter(Boolean));
-const mit=fs.readFileSync('node_modules/@pixi/core/LICENSE','utf8').split('Permission is hereby granted')[1];
-const notices=[];
-for(const name of [...names].sort()){
-  const dir='node_modules/'+name;
-  const pkg=JSON.parse(fs.readFileSync(dir+'/package.json','utf8'));
-  const file=fs.readdirSync(dir).find(f=>/^license(?:$|[-.])/i.test(f));
-  let notice;
-  if(file) notice=fs.readFileSync(dir+'/'+file,'utf8');
-  else if(name.startsWith('@pixi-spine/runtime-')) notice='See SPINE-LICENSE (Esoteric Software LLC).';
-  else if(name.startsWith('@pixi-spine/')) notice='MIT\nCopyright 2025, Ivan Igorevich Popelyshev <ivan.popelyshev@gmail.com>, All Rights Reserved\nPermission is hereby granted'+mit;
-  else if(name==='@pixi/colord' && pkg.license==='MIT') notice='MIT\nCopyright (c) '+pkg.author+'\nPermission is hereby granted'+mit;
-  else throw Error('No license text for '+name);
-  notices.push(name+' '+pkg.version+'\n'+notice.trim());
-}
-put('THIRD-PARTY.txt',notices.join('\n\n----------------------------------------\n\n')+'\n');
+put('THIRD-PARTY.txt',require('./notices.cjs').text);
 put('SHA256SUMS.txt',sum.join('\n')+'\n');
 const dest=path.resolve('dist/native-experiment');
 fs.mkdirSync(dest,{recursive:true});
@@ -56,4 +40,4 @@ assert.deepEqual(files(verified),files(stage));
 for(const name of files(stage)) assert.equal(sha(path.join(verified,name)),sha(path.join(stage,name)),name);
 fs.writeFileSync(archive+'.sha256',sha(archive)+'  '+path.basename(archive)+'\n');
 console.log(JSON.stringify({archive,bytes:fs.statSync(archive).size,sha256:sha(archive),verified,
-  files:files(stage).length,packages:names.size},null,2));
+  files:files(stage).length,packages:require('./notices.cjs').count},null,2));

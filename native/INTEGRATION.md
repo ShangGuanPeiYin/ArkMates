@@ -1,12 +1,32 @@
 # Windows 业务接入实验
 
-本分支的完整应用通过参数明确选择引擎。使用 Electron 的业务控制器、托盘和 DOM 界面，原生进程运行 D3D11、DirectComposition 和 Spine。Electron 仍常驻。默认启动方式保持原版入口，两个模式的数据目录、会话及实例锁独立。独立实验包只有渲染器，不能当成完整应用安装包。
+本分支的完整应用通过参数明确选择引擎。使用 Electron 的业务控制器、托盘和 DOM 界面，原生进程运行 D3D11、DirectComposition 和 Spine。Electron 仍常驻。默认启动方式保持原版入口，两个模式的数据目录、会话及实例锁独立。原有独立渲染器包与新的完整应用 ZIP 分开存放。
 
 ## 本机启动
 
-先按 [实验说明](README.md) 安装依赖及构建。主动使用时，在根目录运行 `npm.cmd start -- --native-engine`。未指定 ARK_TRIAL 时使用 out/native/ArkMatesNative.exe，指定 trial 时使用 out/trial 下的同名文件。原生模式使用 %APPDATA% 下的 ArkMates-Native-Experimental 目录，不导入正式版配置。初次使用可在设置中选择本地素材目录。退出后用 `npm.cmd start` 启动原版。未生成完整应用安装包。
+先按 [实验说明](README.md) 安装依赖及构建。主动使用时，在根目录运行 `npm.cmd start -- --native-engine`。未指定 ARK_TRIAL 时使用 out/native/ArkMatesNative.exe，指定 trial 时使用 out/trial 下的同名文件。原生模式使用 %APPDATA% 下的 ArkMates-Native-Experimental 目录，不导入正式版配置。初次使用可在设置中选择本地素材目录。退出后用 `npm.cmd start` 启动原版。完整应用实验包只提供本地 ZIP。
 
 PetManager 保留逻辑位置、部署和巡逻。原生模式不加载角色页面的 Pixi 与 Spine 脚本，也不创建 Pixi 画布。DOM 层管理拖动、命中、提示和菜单，绘制进程在对应窗口下方放置独立的原生窗口。主进程从当前部署和素材目录确定路径，校验发送窗口、角色及加载令牌。私有管道传递位置、显示状态、动作、速度和视觉参数，返回边界、轨道和帧数。连接失败会在模型加载提示或错误气泡中说明，不切换到旧绘制。支持在线更换原生角色。候选槽在同一个绘制进程中解析模型、解码图片并准备首次动作，成功接管前保留原角色，过期令牌不能覆盖新请求。重启引擎时仍可加载全部部署。
+
+## Windows 完整实验包
+
+在 x64 Windows 的本工作树内安装项目依赖并构建 out/native 后，用以下命令离线打包和验证。目录名由脚本随机生成。手工启动限主动使用，从解压目录打开 ArkMates Native Experimental.exe。无需手工加启动参数。开机启动使用独立的 ArkMates-Native-Experimental 项，实验版不创建正式版更新管理器，手工操作、后台检查和退出安装均不可用。普通构建入口和 package.json 不变，未创建安装程序、快捷方式或发布任务。包为本地未签名实验构建，EXE 保留 Electron 文件图标与元数据。
+
+```powershell
+Remove-Item Env:ARK_TRIAL -ErrorAction SilentlyContinue
+native\build.cmd
+node native/pack-app.cjs
+$root='E:\Software_my\ArkMates\ark-models'
+$env:ARK_TEST_PACKAGE=(Get-Content out/experiment-AHEK5u/manifest.json -Raw | ConvertFrom-Json).exe
+node native/integration.cjs $root native 1 features
+node native/integration.cjs $root native 1 chat
+node native/full-ab.cjs $root
+Remove-Item Env:ARK_TEST_PACKAGE
+```
+
+将示例中的 AHEK5u 换成当次打包输出。打包复用本地 Electron 和应用清单，保留原版设置依赖、授权文本与界面。脚本解压后逐文件比对 SHA256。测试只接受本工作树已校验的 verified 目录及实验包入口。应用设置完隔离路径后申请实例锁。只有在隐藏集成测试、有临时配置标记、显式指定测试可执行文件和静音的前提下，才允许使用 --integration-reference 请求同包旧渲染路径。测试不会回退到其他程序。
+
+首个 AHEK5u ZIP 为 113,413,532 字节，解压后 269,258,014 字节、107 个文件。SHA256 为 `67aba76743e1ba15ea68c38d7c722278ac79db7dc206140dfd84f40d3799eba9`，原生进程为 A16AA9F4，版本保留 1.9.7。未达到 20 MB。应用不捆绑游戏素材。解压目录隐藏运行 out/integration-eHh82t 通过本机 SSE 发送和重新生成、聊天记录与反应、设置标题、更新禁用状态和审批气泡。out/integration-gs9jyF 通过互动、行走、增删换装、透明角色、坏图、配置持久化和挂起重建。两次均检查应用名、可执行路径、临时目录、实例锁和没有可见窗口。
 
 ## 隐藏回归
 
@@ -35,7 +55,8 @@ npm.cmd test
 | 问题素材和故障隔离 | 同轮 invisible sibling 的第 612 帧，坏 PNG 被单独拒绝且正常角色继续，tests/nativeEngine.test.js 覆盖 EBUSY、管道缺失与令牌校验 | 物理设备失效及长时间运行 |
 | 设置、菜单、聊天、AI 和记忆 | 原版 integration-a06n8O 与原生 integration-sqeOT1 均加载隐藏聊天页和设置页，构建真实菜单，发起与重新生成本机 SSE 对话并检查两条历史。原版回调已避免返回不可克隆的轨道对象 | 可见焦点、真实服务、整理记忆、资料同步、编辑窗口 |
 | 任务监测、审批和提醒 | 上述两轮审批预览，cbna2P 的番茄钟、提醒 DOM | 真实工具进程、Hook、日常提醒操作、前台免打扰 |
-| 托盘、快捷键、登录、音频、下载和更新 | 仍走原版模块，测试中关闭外部副作用 | 原生模式端到端未验，不能由模块单测推断通过 |
+| 托盘、快捷键、登录、音频和下载 | 测试中关闭外部副作用，登录项独立 | 真实系统操作未验，不能由模块单测推断通过 |
+| 更新 | 实验版停用正式版更新 | 已核对菜单和设置状态，实验版没有独立更新源 |
 | 性能、画质、资源 | [第三轮报告](CPU.md) 仅覆盖渲染切片 | 完整应用和全部进程仍需单独验收 |
 
 ## 完整进程对照与多宠提交

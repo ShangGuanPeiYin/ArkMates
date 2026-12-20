@@ -1,0 +1,9 @@
+ArkMates 原生实验版 · Windows x64 · 仅供本地验证
+完整解压后双击 ArkMates Native Experimental.exe。使用实验版托盘菜单退出。
+首次启动从设置中选择素材目录或下载。包内不附带游戏资源、个人配置或聊天记录。
+本程序使用 Electron 业务和设置界面，角色由独立的 Win32 / D3D11 进程绘制。
+实验配置保存在 %APPDATA%\ArkMates-Native-Experimental。开机启动使用独立条目。
+已断开正式版更新通道。请勿覆盖正式安装目录，亦勿将此包当作正式更新。
+性能、最终桌面合成画质和全功能验收仍在进行，不能认定已可替代正式版。
+返回原版请先退出本实验版，再使用原有入口。两个版本的配置互不迁移。
+授权文件见 resources\licenses 和目录中的 Electron 许可文件。

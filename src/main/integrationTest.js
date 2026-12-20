@@ -14,6 +14,16 @@ module.exports=async function run({app,manager,nativeEngine:engine,configStore,B
     fs.writeFileSync(path.join(dir,'progress.json'),JSON.stringify(log,null,2));
     console.log(step,JSON.stringify(value).slice(0,300));
   };
+  if (app.isPackaged) {
+    const paths=Object.fromEntries(['userData','sessionData','crashDumps'].map(key=>[key,app.getPath(key)]));
+    for(const value of Object.values(paths)) assert.equal(value,dir);
+    assert.equal(app.getName(),'ArkMates Native Experimental');
+    assert.equal(app.hasSingleInstanceLock(),true);
+    assert.equal(!!engine,!process.argv.includes('--integration-reference'));
+    assert.equal(path.resolve(process.execPath),path.resolve(process.env.ARK_TEST_PACKAGE));
+    save('package',{exe:process.execPath,name:app.getName(),version:app.getVersion(),
+      resources:process.resourcesPath,paths,lock:true,native:!!engine});
+  }
   const id=manager.active.id;
   const row=(key=id)=>engine?.rows.get(key);
   const page=(expression,key=id)=>manager.instances.get(key).petWindow.webContents.executeJavaScript(expression);
@@ -88,6 +98,15 @@ module.exports=async function run({app,manager,nativeEngine:engine,configStore,B
       const items=menu().items.map(item=>item.label).filter(Boolean);
       assert(items.length>3);
       save('settings and menu',{items});
+      if(engine) {
+        assert.match(find('settings').getTitle(),/原生实验版/);
+        const status=await settings('window.arkPet.getUpdateState()');
+        assert.equal(status.phase,'disabled');
+        assert.equal(status.experimental,true);
+        assert(items.some(label=>label.includes('原生实验版')));
+        assert.equal(fs.existsSync(path.join(dir,'update-state.json')),false);
+        save('isolated updates',{title:find('settings').getTitle(),status});
+      }
       await settings('window.arkPet.testAlert("codex",true)');
       await wait('approval bubble',async()=> (await read()).title.includes('审批'));
       save('approval',await read());
@@ -270,7 +289,9 @@ module.exports.installClock=(ipcMain,screen)=>{
   ipcMain.handle('integration:next-frame',({sender})=>{
     let worker=clocks.get(sender);
     if(!worker) {
-      worker=new Worker(path.resolve(__dirname,'../../native/ticker.cjs'),{
+      const {app}=require('electron');
+      const base=app.isPackaged ? app.getAppPath()+'.unpacked' : app.getAppPath();
+      worker=new Worker(path.join(base,'native','ticker.cjs'),{
         workerData:screen.getPrimaryDisplay().displayFrequency||165,
       });
       clocks.set(sender,worker);

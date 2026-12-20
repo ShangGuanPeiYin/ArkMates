@@ -232,7 +232,7 @@ function openSettingsWindow(target = false) {
     height: 740,
     minWidth: 840,
     minHeight: 600,
-    title: 'ArkMates — PRTS 终端',
+    title: useNative ? 'ArkMates 原生实验版 — PRTS 终端' : 'ArkMates — PRTS 终端',
     backgroundColor: '#edf0f4',
     autoHideMenuBar: true,
     icon: createAppIcon(),
@@ -243,6 +243,7 @@ function openSettingsWindow(target = false) {
     },
   });
 
+  if (useNative) settingsWindow.on('page-title-updated',event=>event.preventDefault());
   settingsWindow.webContents.on('did-finish-load', () => manager.active?.walkGuide.publish());
   settingsWindow.webContents.on('did-start-loading', () => manager.active?.walkGuide.stop());
   settingsWindow.webContents.on('render-process-gone', () => manager.active?.walkGuide.stop());
@@ -328,7 +329,7 @@ function buildContextMenu(id) {
 
 function createTray() {
   tray = new Tray(createTrayIcon());
-  tray.setToolTip('ArkMates');
+  tray.setToolTip(useNative ? 'ArkMates 原生实验版' : 'ArkMates');
   tray.setContextMenu(buildContextMenu());
   tray.on('double-click', () => openSettingsWindow());
   tray.on('click', () => manager.showAll());
@@ -584,7 +585,7 @@ function registerIpc() {
     menu: pet => buildContextMenu(pet.id).popup({ window: pet.petWindow }),
     settings: id => { manager.setActivePet(id); openSettingsWindow(); },
   });
-  const startup = integratedTest ? null : createLoginStartup(app);
+  const startup = integratedTest ? null : createLoginStartup(app,process.platform,process.env,process.execPath,useNative);
   ipcMain.handle('startup:get', () => startup ? startup.enabled() : null);
   ipcMain.handle('startup:set', (event, enabled) => {
     if (!startup || event.sender !== settingsWindow?.webContents || typeof enabled !== 'boolean') {
@@ -966,11 +967,11 @@ if (integratedTest || useNative) {
   fs.mkdirSync(profile,{recursive:true});
   for (const key of ['userData','sessionData','crashDumps']) app.setPath(key,profile);
 }
-if (!isSmokeTest) {
+if (!isSmokeTest || (integratedTest && app.isPackaged)) {
   const gotLock = app.requestSingleInstanceLock();
   if (!gotLock) {
     app.quit();
-  } else {
+  } else if (!integratedTest) {
     app.on('second-instance', () => {
       manager?.showAll();
       openSettingsWindow();
@@ -997,6 +998,7 @@ app.whenReady().then(async () => {
   // Auto-hide and update reminders share the worker's active Space result.
   const foregroundFullscreen = () => isFullscreen({ activeSpace: fullscreenDisplayProbe?.activeSpace() });
   updates = createUpdateHost({
+    experimental: useNative || integratedTest,
     isQuiet: foregroundFullscreen,
     settings: () => settingsWindow, icon: createAppIcon,
     refreshTray: () => tray?.setContextMenu(buildContextMenu()),

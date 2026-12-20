@@ -2,7 +2,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 // Query the OS instead of keeping a second, possibly stale, enabled flag in config.json.
-function createLoginStartup(app, platform = process.platform, env = process.env, executable = process.execPath) {
+function createLoginStartup(app, platform = process.platform, env = process.env, executable = process.execPath, experimental = false) {
+  if (experimental && platform !== 'win32') return null;
   if (platform === 'linux') {
     const dir = path.join(env.XDG_CONFIG_HOME || app.getPath('appData'), 'autostart');
     const file = path.join(dir, 'ArkMates.desktop');
@@ -34,10 +35,11 @@ function createLoginStartup(app, platform = process.platform, env = process.env,
   if (platform === 'win32') {
     // The source launcher sets the working directory before starting Electron.
     const launcher = path.join(app.getAppPath(), 'ArkMates.exe');
-    const useLauncher = !app.isPackaged && fs.existsSync(launcher);
-    options.name = 'ArkMates';
+    const useLauncher = !experimental && !app.isPackaged && fs.existsSync(launcher);
+    options.name = experimental ? 'ArkMates-Native-Experimental' : 'ArkMates';
     options.path = useLauncher ? launcher : executable;
     options.args = app.isPackaged || useLauncher ? [] : ['"' + app.getAppPath() + '"'];
+    if (experimental) options.args.push('--native-engine');
   } else if (platform !== 'darwin' || !app.isPackaged) {
     return null;
   }

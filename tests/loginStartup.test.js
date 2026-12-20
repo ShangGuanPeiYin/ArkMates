@@ -27,6 +27,26 @@ function directory(t) {
   return dir;
 }
 
+test('native startup keeps a separate Windows key and bypasses the original launcher', t => {
+  const dir = directory(t);
+  fs.writeFileSync(path.join(dir,'ArkMates.exe'),'');
+  for (const isPackaged of [false,true]) {
+    const executable=path.join(dir,isPackaged?'ArkMates Native Experimental.exe':'electron.exe');
+    const writes=[];
+    const app={isPackaged,getAppPath:()=>dir,
+      getLoginItemSettings:()=>({launchItems:[{name:'ArkMates',scope:'user',enabled:true,path:executable,args:[]}]}),
+      setLoginItemSettings:opts=>writes.push(opts)};
+    const startup=createLoginStartup(app,'win32',{},executable,true);
+    assert.equal(startup.enabled(),false);
+    startup.set(true);
+    startup.set(false);
+    assert.deepEqual(writes,[true,false].map(enabled=>({
+      name:'ArkMates-Native-Experimental',path:executable,
+      args:isPackaged?['--native-engine']:['"'+dir+'"','--native-engine'],openAtLogin:enabled,enabled,
+    })));
+  }
+});
+
 test('Windows uses the source launcher and reads its actual per-user enablement', t => {
   const dir = directory(t);
   const launcher = path.join(dir, 'ArkMates.exe');

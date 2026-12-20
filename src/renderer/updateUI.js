@@ -72,17 +72,22 @@ function bindUpdateUI(root, api = window.arkPet) {
     const checked = lastCheckedAt ? '上次检查  ' + new Date(lastCheckedAt).toLocaleString() : '尚未检查';
     const remind = snoozedUntil === -1 ? '下次启动时提醒'
       : snoozedUntil > Date.now() ? new Date(snoozedUntil).toLocaleString() + ' 再提醒' : '';
-    byId('checked').textContent = [checked, remind].filter(Boolean).join(' · ');
+    byId('checked').textContent = state.experimental ? '' : [checked, remind].filter(Boolean).join(' · ');
     visible(byId('ignored'), ignoredVersion);
     byId('ignored-label').textContent = ignoredVersion ? '已忽略 v' + ignoredVersion : '';
     visible(action('show'), downloading || ready || phase === 'available' ||
       (phase === 'error' && release?.version && release.version !== state.current));
     action('show').textContent = downloading ? '下载进度' : ready ? '安装选项' : '查看更新';
     action('show').disabled = !!state.installing;
-    action('check').disabled = phase === 'checking' || downloading || ready;
+    action('check').disabled = !!state.experimental || phase === 'checking' || downloading || ready;
     action('check').textContent = phase === 'checking' ? '检查中…' : phase === 'error' ? '重新检查' : '检查更新';
     visible(byId('auto'), installed);
     for (const field of fields) {
+      if (state.experimental) {
+        field.disabled=true;
+        if (field.type==='checkbox') field.checked=false;
+        continue;
+      }
       const key = field.dataset.preference;
       if (key === 'intervalHours') {
         field.value = String(state.preferences[key]);

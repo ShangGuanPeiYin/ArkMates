@@ -5,8 +5,23 @@ const { isWindowsInstall, summarizeChanges } = require('./updates');
 const { createUpdateManager } = require('./updateManager');
 const { updateFile } = require('./updateState');
 
-function createUpdateHost({ settings, refreshTray, risks, icon, upgrading, legacyIgnored, isQuiet }) {
+function createUpdateHost({ settings, refreshTray, risks, icon, upgrading, legacyIgnored, isQuiet, experimental=false }) {
   const current = app.getVersion();
+  if (experimental) {
+    // No release feed, updater instance, persistent state or install path.
+    const state={experimental:true,current,installed:false,phase:'disabled',
+      error:'原生实验版已停用正式版更新，请使用独立实验包。',
+      preferences:{startup:false,periodic:false,intervalHours:24,autoDownload:false}};
+    function disabled(event) {
+      if (event.sender!==settings()?.webContents || event.senderFrame!==event.sender.mainFrame)
+        throw Error('无法访问更新操作');
+      return state;
+    }
+    ipcMain.handle('updates:get',disabled);
+    ipcMain.handle('updates:action',disabled);
+    return {start(){},stop(){},guardQuit:()=>false,installOnQuit:()=>false,install(){},
+      menuItem:()=>({label:'原生实验版 · 正式版更新已停用',enabled:false})};
+  }
   const installed = isWindowsInstall(app.isPackaged, process.platform, process.execPath);
   let popup, quitting = false, locked = false, suspended = false;
   let label = '检查更新', cachedNotes;
