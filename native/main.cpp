@@ -9,7 +9,8 @@ struct Options {
     int action=0, fps=0;
     bool test=false, show=false, profile=false, checkPoses=false;
     DWORD bridgeParent=0;
-    bool bridgeHidden=false;
+    int bridgePma=-1;
+    bool bridgeHidden=false,sheetCapture=false;
     bool startupTest=false, verify=false, stress=false;
     Options()=default;
     Options(int argc, wchar_t** argv) {
@@ -20,6 +21,7 @@ struct Options {
                 stress=key==L"--stress-poses";
                 continue;
             }
+            if (key==L"--sheet") {sheetCapture=true; continue;}
             if (key==L"--check-poses") { checkPoses=true; continue; }
             if (key==L"--profile") { profile=true; continue; }
             if (key==L"--desktop") { show=true; continue; }
@@ -30,6 +32,10 @@ struct Options {
             if (key==L"--bridge" || key==L"--bridge-hidden") {
                 bridgeParent=stoul(value);
                 bridgeHidden=key==L"--bridge-hidden";
+            }
+            else if (key==L"--bridge-pma") {
+                if(!bridgeParent || (value!=L"0" && value!=L"1")) throw runtime_error("Invalid PMA");
+                bridgePma=stoi(value);
             }
             else if (key==L"--atlas") models.emplace_back(value);
             else if (key==L"--list") {
@@ -56,6 +62,7 @@ struct Options {
             else if (key==L"--action") action=stoi(value);
             else throw runtime_error("Invalid option "+narrow(key));
         }
+        if(sheetCapture && capture.empty()) throw runtime_error("--sheet needs --capture");
         if (steps<1 || steps>10000 || (steps!=1 && capture.empty())) throw runtime_error("Invalid capture step count");
         if (!bench.empty() && (fps<=0 || frames<1 || frames>1000000 || warmup<0 || warmup>10000))
             throw runtime_error("Invalid frame count or rate");
@@ -137,7 +144,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         {
             Spine spine;
             GPU gpu;
-            if (opt.bridgeParent) bridge(opt,gpu,spine);
+            if (opt.sheetCapture) captureSheet(opt,gpu,spine);
+            else if (opt.bridgeParent) bridge(opt,gpu,spine);
             else if (!opt.bench.empty()) benchmark(opt,gpu,spine);
             else if (opt.capture.empty()) desktop(opt,gpu,spine);
             else capture(opt,gpu,spine);

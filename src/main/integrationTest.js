@@ -36,6 +36,7 @@ module.exports=async function run({app,manager,nativeEngine:engine,configStore,B
     throw Error(label+' timeout '+JSON.stringify({dom:await read(),pose:row()?.last,state:row()?.state}));
   };
   const loaded=async key=>{
+    if (manager.instances.get(key).petWindow.webContents.isLoadingMainFrame()) return false;
     const d=await read(key);
     if(d.error) throw Error(d.error);
     return d.op && (!engine || (row(key)?.last?.seen && d.frame>=3 && d.canvases===0));

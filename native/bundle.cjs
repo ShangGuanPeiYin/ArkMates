@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const esbuild = require('esbuild');
 const build=esbuild.buildSync({
-  metafile:true,
+  metafile:true, minifyWhitespace:true, minifyIdentifiers:true,
   entryPoints: ['native/pose.mjs'], outfile: 'out/pose.js', bundle: true,
   format: 'iife', globalName: 'pose', target: 'es2016', charset: 'ascii',
   banner: { js: `

@@ -37,4 +37,25 @@ npm.cmd test
 | 托盘、快捷键、登录、音频、下载和更新 | 仍走原版模块，测试中关闭外部副作用 | 原生模式端到端未验，不能由模块单测推断通过 |
 | 性能、画质、资源 | [第三轮报告](CPU.md) 仅覆盖渲染切片 | 完整应用和全部进程仍需单独验收 |
 
+## 完整进程对照与多宠提交
+
+```powershell
+node native/full-ab.cjs $root
+node native/full-ab.cjs $root 12-move-BA 12-move-AB
+node native/check-sheet.cjs $root
+node native/verify.cjs $root out/round2-models.txt
+```
+
+A 为本分支同一业务代码加载原版 petScene，B 为同一入口显式使用原生进程。两端使用相同角色、配置和 Windows 高精度测试时钟。A 的绘制计数在每只角色的 Pixi stage.render 执行后登记，B 在该角色所在的组完成 Present 后登记。统计完整角色集合的帧数及各自的绘制数，另存两侧计时器 IPC 回调数。idle 为待机，move 仅切换行走动画，travel 则每 32 ms 对 PetManager 施加位移并记录实际坐标，验证两个方向均发生移动。travel 的定时器存在调度抖动，分别报告更新次数。默认矩阵每个场景正反运行各一组，未锁定温度及后台负载。
+
+每次在 out/full-ab-随机后缀 记录构建散列、测试顺序、配置和结果，out/integration-随机后缀 下的 frames.json 包含每 500 ms 的应用全进程累计 CPU、私有内存、工作集样本，以及逐帧提交时长和实际绘制位图。第 4 列起，A 记录渲染模式，B 记录动画更新、合成、Present、命中区域、位置、管道、提交次数及逐宠绘制调用耗时，时间单位为毫秒。管道计时含当轮读取、格式化和刷出，位置计时只含 SetWindowPos。各阶段是 CPU 墙钟，不能代替 GPU 计时。帧率基于开始时间间隔，不能直接推断屏幕显示帧率。保留原版控制器的音频和业务逻辑，但关闭了对外服务和桌面副作用。这组结果不能替代固定 5e1894c、真实可见窗口或长稳测试。
+
+- 初测 out/full-ab-UTjeCX 的 12 宠 B 仅 41.61 和 36.41 FPS。补逐宠绘制计数后，out/full-ab-bkdhPc 的 A 画齐 997 帧，B 画齐 282 帧。B 的窗口区域更新中位 13.36 ms，逐宠 Present 合计中位 3.99 ms。
+- 托管绘制窗采用 WS_EX_LAYERED 和 WS_EX_TRANSPARENT，输入交由业务窗口，取消逐帧 SetWindowRgn。独立实验窗口保留原有命中区域。out/integration-S1ykwI 对 12 宠提交 993 个完整帧，164.67 FPS，仍有每帧 12 次提交。
+- 相同 DPI、刷新率的角色共用一次顶点上传和一次 Present，仍分别按原超采样倍率和 4× MSAA 绘制。各自的 DirectComposition 视觉对象仅展示本格区域。37eb7de2 版本的 out/integration-2BKqdW 为 996 个完整帧，165.00 FPS，Present 中位 0.512 ms，全进程 CPU 10.19 ms/帧，私有 756 MiB，工作集合计 893 MiB。早先 A 的 out/integration-iOfaOt 为 6.70 ms/帧，私有 1080 MiB，工作集 747 MiB。两者未成对，仍需重测，CPU 与工作集没有通过。4Z79fP、jbvpXB、Ig2UpW 有并发负载，排除。
+- 以 out/integration-S1ykwI/control.exe 为第二个可选参数，out/sheet-check-IAGZv4/diff.json 比较逐宠 D3D 物理缓冲和共享提交前逐格读回。12 个真实模型乘以 DPR 1、1.25、1.5、2，共 48 对 96 张。动作包含待机、镜像互动和移动，0.375 秒，15 步。并集 1,653,428 像素，无单侧非透明像素，495 个通道相差 1/255，其他通道相同。仅证明这组物理缓冲对照，未验证可见桌面合成、原版画质和所有模型。
+- out/integration-f4nRK6 对共享提交的互动、透明模型、坏图和恢复检查完成。宿主级订阅在最后一只移除后清理，12 宠共用一个页面的加载不再触发额外监听器警告，见 tests/nativeEngine.test.js 和 out/integration-2BKqdW/app.log。
+
+- out/verify-poses-Fl5NRx 基于同一个新版动作选择器，对比快速计算与参考计算。3,114 个模型、28,026 个姿势、93,466,060 个浮点数，0 个差异，0 个错误，20 个模型至少出现一个空姿势。与旧规则下的 Fd4ubu 相比，1351_yhhshp 的空姿势位图为 391 → 447，1531_bbrain 和 1560_cnvlap 均为 8 → 0。该检查只覆盖几何包和轨道一致性。
+
 目前没有通过完整替换门槛。不要将实验版用于覆盖正式版。

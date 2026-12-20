@@ -50,6 +50,12 @@ struct Desktop {
     }
 };
 
+struct SceneCost {
+    double start=0,submit=0;
+    unsigned mask=0;
+    double animation=0,draw[12]{},compose=0,present=0,region=0,position=0,pipe=0;
+    int presents=0;
+};
 struct Pet {
     Desktop& desk;
     int id;
@@ -59,7 +65,7 @@ struct Pet {
     double invisibleTime=0, nextProbe=0;
     bool seen=false, attached=false;
     ComPtr<IDCompositionTarget> target;
-    ComPtr<IDCompositionVisual> visual;
+    ComPtr<IDCompositionVisual> visual, tile, image;
     ComPtr<IDXGISwapChain1> chain;
     Target back;
     shared_ptr<Surface> surface;
@@ -171,13 +177,26 @@ struct Pet {
         requested=opt.action;
         RECT area{};
         require(SystemParametersInfo(SPI_GETWORKAREA,0,&area,0)!=0,"No work area");
-        hwnd=CreateWindowEx((attached?WS_EX_TRANSPARENT:0)|WS_EX_NOREDIRECTIONBITMAP|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE|WS_EX_TOPMOST,
+        hwnd=CreateWindowEx((attached?WS_EX_LAYERED|WS_EX_TRANSPARENT:0)|WS_EX_NOREDIRECTIONBITMAP|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE|WS_EX_TOPMOST,
             className,L"ArkMates Native",WS_POPUP,area.left,area.top,360,420,
             nullptr,nullptr,GetModuleHandle(nullptr),this);
         require(hwnd!=nullptr,"CreateWindowEx");
+        if(attached) {
+            // Input belongs to the existing petMouse layer. Layered +
+            // transparent also passes through to windows on other threads.
+            require(SetLayeredWindowAttributes(hwnd,0,255,LWA_ALPHA)!=0,"Layered native window");
+            auto style=GetWindowLong(hwnd,GWL_EXSTYLE);
+            require((style&WS_EX_LAYERED) && (style&WS_EX_TRANSPARENT),"Native input transparency");
+        }
         HR(d.compositor->CreateTargetForHwnd(hwnd,TRUE,&target));
         HR(d.compositor->CreateVisual(&visual));
         HR(target->SetRoot(visual.Get()));
+        if(attached) {
+            HR(d.compositor->CreateVisual(&tile));
+            HR(d.compositor->CreateVisual(&image));
+            HR(visual->AddVisual(tile.Get(),TRUE,nullptr));
+            HR(tile->AddVisual(image.Get(),TRUE,nullptr));
+        }
         resize(GetDpiForWindow(hwnd));
         int spacing=(area.right-area.left)/int(opt.models.size());
         int x=area.left+spacing*id+spacing/2-int(surface->physicalW)/2;
@@ -192,6 +211,7 @@ struct Pet {
         dpi=value;
         surface=desk.acquire(dpi);
         UINT w=surface->physicalW,h=surface->physicalH;
+        if (attached) return; // Sheet owns the composition chain in managed mode.
         if (chain) {
             back.Reset();
             HR(chain->ResizeBuffers(0,w,h,DXGI_FORMAT_UNKNOWN,0));
@@ -270,20 +290,13 @@ struct Pet {
         present();
     }
     Pose present() {
+        require(!attached,"Managed pets share one sheet");
         auto& input=desk.animation[id].input;
         input.active=false;
         auto pose=surface->draw(desk.gpu,desk.animation.frame(id),pages);
         if (walking && !pressed && track()==2) walk(input.dt);
         surface->compose(desk.gpu,back.Get());
-        // Verify actual composited alpha only during startup. Never depend
-        // on the pet's clickable area as the sole way to stop the process.
-        // Managed actors have an independent exit path. Empty geometry is
-        // valid for some animations and cannot invalidate their siblings.
-        if(attached && (pose.right<=pose.left || pose.bottom<=pose.top)) {
-            HR(chain->Present(0,0));
-            return pose;
-        }
-        if(!seen && (!attached || invisibleTime<3.)) {
+        if(!seen) {
             invisibleTime+=min(.25,input.dt);
             if(invisibleTime>=nextProbe) {
                 Texture tex;
@@ -291,12 +304,12 @@ struct Pet {
                 auto bytes=desk.gpu.read(tex.Get());
                 for(size_t i=3;i<bytes.size();i+=4) if(bytes[i]) {seen=true;break;}
                 nextProbe=invisibleTime+.25;
-                if(!attached && !seen && invisibleTime>=3.) throw runtime_error("Invisible model "+to_string(id+1));
+                if(!seen && invisibleTime>=3.) throw runtime_error("Invisible model "+to_string(id+1));
             }
-            if(!seen && !attached) {updateRegion(Pose{}); return Pose{};}
+            if(!seen) {updateRegion(Pose{}); return Pose{};}
         }
         HR(chain->Present(0,0));
-        if(!attached) updateRegion(pose);
+        updateRegion(pose);
         if (!shown && !desk.hiddenTest) {
             ShowWindow(hwnd,SW_SHOWNOACTIVATE);
             shown=true;
@@ -309,6 +322,7 @@ struct Pet {
         auto edge=[&](float v,int limit){return LONG(round(clamp(v,0.f,float(limit))*dpi/96.));};
         RECT next{edge(pose.left-10,360),edge(pose.top-10,420),edge(pose.right+10,360),edge(pose.bottom+10,420)};
         if (pose.right<=pose.left || pose.bottom<=pose.top || IsRectEmpty(&next)) SetRectEmpty(&next);
+        if (attached) { hit=next; hitSet=true; return; }
         if (!hitSet || !EqualRect(&hit,&next)) {
             HRGN region=CreateRectRgnIndirect(&next);
             if (!region || !SetWindowRgn(hwnd,region,TRUE)) {

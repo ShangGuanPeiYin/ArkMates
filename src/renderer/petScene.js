@@ -167,6 +167,7 @@ function createPetScene(width, height) {
   const full = new PIXI.Rectangle(0, 0, width, height);
   const events = new AbortController();
   let visible = [], atlases = [], plan, stripe, mode, scale, dpr, limit, samples;
+  let submitted = 0;
   let frame = null, releaseTimer, lost = false, dirty = true, fallback = false;
 
   function limits() {
@@ -443,11 +444,12 @@ function createPetScene(width, height) {
       frame = null;
       const diagnostic = window.__arkFrameTimes;
       const start = diagnostic && performance.now();
+      if (diagnostic) submitted = 0;
       for (const actor of members) {
         if (actor.active && !actor.root.hidden) actor.beforeRender?.(now);
       }
       draw();
-      if (diagnostic && diagnostic.length<100000) diagnostic.push([start,performance.now()-start]);
+      if (diagnostic && diagnostic.length<100000) diagnostic.push([start,performance.now()-start,submitted,mode]);
       for (const actor of members) {
         if (actor.active && !actor.root.hidden && (actor.stage.children.length || actor.animating())) {
           schedule();
@@ -523,6 +525,7 @@ function createPetScene(width, height) {
         target.framebuffer.setViewport(-(actor.extent.left || 0) * scale, 0, width * scale, height * scale);
       }
       PIXI.Container.prototype.render.call(this, target);
+      if (window.__arkFrameTimes && stage.children.length) submitted |= 1 << visible.indexOf(actor);
     };
     members.add(actor);
     return actor;

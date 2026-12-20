@@ -11,6 +11,27 @@ function nativeExecutable(app) {
 // and native handles always come from the main process, never from the page.
 function createNativeEngine({ app, ipcMain, manager, catalog, hidden = false, launchProcess = spawn }) {
   const rows = new Map();
+  const hosts = new Map();
+  function subscribe(row) {
+    const { win, wc } = row;
+    let host = hosts.get(wc);
+    if (!host) {
+      const members = new Set();
+      const unload = () => { for (const r of [...members]) remove(r); };
+      const reposition = () => { for (const r of members) publish(r); };
+      const listeners = [[wc,'destroyed',unload],[wc,'did-start-loading',unload],
+        [wc,'render-process-gone',unload],[win,'move',reposition],[win,'show',reposition]];
+      for (const [target,event,fn] of listeners) target.on(event,fn);
+      hosts.set(wc,host={members,listeners});
+    }
+    host.members.add(row);
+  }
+  function unsubscribe(row) {
+    const host=hosts.get(row.wc);
+    if (!host || !host.members.delete(row) || host.members.size) return;
+    for (const [target,event,fn] of host.listeners) target.removeListener(event,fn);
+    hosts.delete(row.wc);
+  }
   let current, pending, timer, serial = 0, stopping = false;
   const executable = nativeExecutable(app);
   const record = { launches: 0, failures: [], metrics: [] };
@@ -107,17 +128,15 @@ function createNativeEngine({ app, ipcMain, manager, catalog, hidden = false, la
     if (rows.get(row.id) !== row) return;
     rows.delete(row.id);
     row.reject?.(new Error('角色已卸载'));
-    row.wc.removeListener('destroyed', row.unload);
-    row.wc.removeListener('did-start-loading', row.unload);
-    row.wc.removeListener('render-process-gone', row.unload);
-    row.win.removeListener('move', row.reposition);
-    row.win.removeListener('show', row.reposition);
+    unsubscribe(row);
     if (row.state) { row.state.active = false; publish(row); }
     schedule();
   }
   function launch() {
     const list = [...rows.values()];
-    const args = [hidden ? '--bridge-hidden' : '--bridge', String(process.pid)];
+    const args = [hidden ? '--bridge-hidden' : '--bridge', String(process.pid),
+      '--bridge-pma',catalog.defaultPma?'1':'0'];
+    if (hidden && /^[1-4]$/.test(process.env.ARK_TEST_LANES)) args.push('--threads',process.env.ARK_TEST_LANES);
     for (const row of list) args.push('--atlas', row.atlas);
     let child;
     record.launches++;
@@ -186,14 +205,8 @@ function createNativeEngine({ app, ipcMain, manager, catalog, hidden = false, la
     return new Promise((resolve,reject) => {
       const row = { id, token: ++serial, atlas: asset.atlasPath, operator, wc:event.sender,
         win:instance.petWindow, resolve,reject };
-      row.unload = () => remove(row);
-      row.reposition = () => publish(row);
       rows.set(id,row);
-      row.wc.once('destroyed',row.unload);
-      row.wc.once('did-start-loading',row.unload);
-      row.wc.once('render-process-gone',row.unload);
-      row.win.on('move',row.reposition);
-      row.win.on('show',row.reposition);
+      subscribe(row);
       schedule();
     });
   });

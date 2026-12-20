@@ -16,7 +16,7 @@ function fixture(launchProcess) {
   };
   const engine=createNativeEngine({launchProcess,ipcMain,manager,hidden:true,
     app:{getAppPath:()=>__dirname},catalog:{getOperatorAssets:id=>({id,atlasPath:__filename})}});
-  return {engine,load:id=>open({sender},id,id),sender,ipcMain};
+  return {engine,load:id=>open({sender},id,id),sender,ipcMain,win};
 }
 function ready() {
   const child=Object.assign(new EventEmitter(),{pid:123,stdin:new PassThrough(),stdout:new PassThrough(),stderr:new PassThrough()});
@@ -47,6 +47,26 @@ test('native renderer handles asynchronous spawn failure without pipes',async t=
   await assert.rejects(load('one'),/进程管道/);
   assert.equal(engine.rows.size,0);
   await new Promise(resolve=>setImmediate(resolve));
+});
+test('twelve actors share one host subscription, detached on unload and close',async t=>{
+  const {engine,load,ipcMain,sender,win}=fixture(()=>{throw Error('unexpected launch');});
+  t.after(()=>engine.close());
+  const listeners=()=>[sender.listenerCount('destroyed'),sender.listenerCount('did-start-loading'),
+    sender.listenerCount('render-process-gone'),win.listenerCount('move'),win.listenerCount('show')];
+  for (const event of ['did-start-loading','render-process-gone','destroyed','close']) {
+    const pending=Array.from({length:12},(_,i)=>assert.rejects(load(String(i)),/卸载/));
+    assert.deepEqual(listeners(),[1,1,1,1,1]);
+    for(let i=0;i<11;i++) {
+      const row=engine.rows.get(String(i));
+      ipcMain.emit('native:drop',{sender},row.id,row.token);
+    }
+    assert.deepEqual(listeners(),[1,1,1,1,1]);
+    if(event==='close') engine.close();
+    else sender.emit(event);
+    assert.equal(engine.rows.size,0);
+    assert.deepEqual(listeners(),[0,0,0,0,0]);
+    await Promise.all(pending);
+  }
 });
 test('native placement requires both the owning renderer and current token',async t=>{
   const {engine,load,ipcMain,sender}=fixture(ready);

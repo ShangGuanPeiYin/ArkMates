@@ -95,9 +95,10 @@ struct Spine {
         }
         throw runtime_error("Missing skeleton for "+narrow(atlas));
     }
-    int load(fs::path atlas) {
+    int load(fs::path atlas,int catalogPma=-1) {
         auto index=fs::absolute(atlas).parent_path().parent_path().parent_path()/L"models_data.json";
-        if (metadata!=index) {
+        if (catalogPma>=0) defaultPma=catalogPma;
+        else if (metadata!=index) {
             metadata=index;
             defaultPma=0;
             if (fs::is_regular_file(index))

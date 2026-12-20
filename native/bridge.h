@@ -1,5 +1,6 @@
 #pragma once
 #include <sstream>
+#include "sheet.h"
 
 // A private, inherited pipe for one complete deployment. Only the parent
 // chooses atlas paths (argv) and HWNDs. No server socket or window messages
@@ -21,6 +22,8 @@ struct Link {
     POINT position{};
     Clock::time_point sample{};
     float sx=1,sy=1;
+    RECT sent{};
+    Clock::time_point heartbeat{};
     void apply(Pet& pet,Placement next) {
         if(next.sequence!=layout.sequence) {
             pet.requested=next.kind;
@@ -30,13 +33,14 @@ struct Link {
             ShowWindow(pet.hwnd,SW_HIDE);
             pet.shown=false;
         }
-        if(next.active && !layout.active) pet.deadline=Clock::now();
+        if(next.active && !layout.active) pet.deadline={};
+        if(next.host!=layout.host) placed=false;
         pet.scale=next.scale;
         pet.opacity=next.alpha;
         dirty=true;
         layout=next;
     }
-    bool prepare(Pet& pet,Clock::time_point now,bool test) {
+    bool prepare(Pet& pet,Clock::time_point now,bool test,SceneCost* cost) {
         auto& p=layout;
         if(!p.active || !p.host) return false;
         if(!IsWindow(p.host) || (!test && !IsWindowVisible(p.host))) {
@@ -44,11 +48,14 @@ struct Link {
             pet.shown=false;
             return false;
         }
+        // One timeline per refresh rate. All actors on the same display
+        // advance together, including those that joined a running scene.
         if(now<pet.deadline) return false;
         if(p.dpi!=pet.dpi) { pet.resize(p.dpi); placed=false; }
         if(dirty || !placed) {
             float nextX=float(p.w/360.),nextY=float(p.h/420.);
-            if(nextX!=sx || nextY!=sy) {
+            const bool resized=nextX!=sx || nextY!=sy;
+            if(resized) {
                 sx=nextX; sy=nextY;
                 D2D_MATRIX_3X2_F transform{sx,0,0,sy,0,0};
                 HR(pet.visual->SetTransform(transform));
@@ -56,25 +63,29 @@ struct Link {
             }
             POINT pt{LONG(round(p.x*p.dpi/96.)),LONG(round(p.y*p.dpi/96.))};
             if(!ClientToScreen(p.host,&pt)) return false;
-            if(!placed || pt.x!=position.x || pt.y!=position.y || dirty) {
+            if(!placed || pt.x!=position.x || pt.y!=position.y || resized) {
+                auto at=cost ? Clock::now() : Clock::time_point{};
                 require(SetWindowPos(pet.hwnd,p.host,pt.x,pt.y,int(ceil(pet.surface->physicalW*sx)),
                     int(ceil(pet.surface->physicalH*sy)),SWP_NOACTIVATE|SWP_NOOWNERZORDER)!=0,"Native placement");
+                if(cost) cost->position+=ms(at);
                 position=pt;
             }
             placed=true; dirty=false;
         }
         const double dt=chrono::duration<double>(now-pet.last).count()*p.speed;
         pet.prepare(now,dt);
-        pet.deadline+=pet.period*((now-pet.deadline)/pet.period+1);
+        pet.deadline=Clock::time_point{}+pet.period*(now.time_since_epoch()/pet.period+1);
         return true;
     }
-    void present(Pet& pet,Clock::time_point now,bool test) {
-        auto pose=pet.present();
+    void complete(Pet& pet,Clock::time_point now,bool test,SceneCost* cost,const Pose& pose) {
+        if(cost) cost->mask|=1u<<pet.id;
         ++frames;
         Pose transformed=pose;
         transformed.left*=sx; transformed.right*=sx;
         transformed.top*=sy; transformed.bottom*=sy;
+        auto at=cost ? Clock::now() : Clock::time_point{};
         pet.updateRegion(transformed);
+        if(cost) cost->region+=ms(at);
         if(!test && !pet.shown && (pet.seen || pet.invisibleTime>=3.) && IsWindowVisible(layout.host)) {
             require(SetWindowPos(pet.hwnd,layout.host,0,0,0,0,SWP_NOSIZE|SWP_NOMOVE|SWP_NOACTIVATE|
                 SWP_NOOWNERZORDER|SWP_SHOWWINDOW)!=0,"Native show");
@@ -82,19 +93,24 @@ struct Link {
         }
         if(test) require(!IsWindowVisible(pet.hwnd),"Unexpected visible native window");
         int track=pet.track();
-        if(track!=lastTrack || layout.sequence!=lastSequence || now>=sample) {
+        const bool changed=!EqualRect(&sent,&pet.hit);
+        if(track!=lastTrack || layout.sequence!=lastSequence || (now>=sample && changed) || now>=heartbeat) {
+            if(cost) at=Clock::now();
+            sent=pet.hit;
+            heartbeat=now+chrono::milliseconds(250);
             cout << "pose " << pet.id << " " << layout.sequence << " " << track << " " << frames
                  << " " << pose.left << " " << pose.top << " " << pose.right << " " << pose.bottom
                  << " " << pet.dpi << " " << position.x << " " << position.y << " " << pet.seen << "\n";
             sample=now+chrono::milliseconds(32);
             lastSequence=layout.sequence; lastTrack=track;
+            if(cost) cost->pipe+=ms(at);
         }
     }
 };
 struct BridgeMeasurement {
     bool enabled=false;
     Clock::time_point start;
-    vector<Frame> frames;
+    vector<SceneCost> frames;
     void sampleNow(GPU& gpu) {
         ComPtr<IDXGIAdapter3> adapter;
         gpu.adapter.As(&adapter);
@@ -108,7 +124,11 @@ struct BridgeMeasurement {
         cout<<"timing [";
         for(size_t i=0;i<frames.size();++i) {
             if(i) cout<<',';
-            cout<<"["<<frames[i].start<<","<<frames[i].submit<<"]";
+            auto& r=frames[i];
+            cout<<"["<<r.start<<","<<r.submit<<","<<r.mask<<","<<r.animation<<","<<r.compose
+                <<","<<r.present<<","<<r.region<<","<<r.position<<","<<r.pipe<<","<<r.presents;
+            for(double t:r.draw) cout<<","<<t;
+            cout<<"]";
         }
         cout<<"]"<<endl;
         frames.clear();
@@ -158,15 +178,39 @@ bool readCommands(HANDLE pipe,string& buffer,const Options& opt,vector<Link>& li
     require(buffer.size()<4096,"Oversized native command");
     return true;
 }
-void bridge(const Options& opt,GPU& gpu,Spine& spine) {
-    HANDLE pipe=GetStdHandle(STD_INPUT_HANDLE);
-    require(GetFileType(pipe)==FILE_TYPE_PIPE,"Parent pipe required");
-    Desktop desk(gpu,spine,opt);
+void registerPetClass() {
     WNDCLASS cls{};
     cls.hInstance=GetModuleHandle(nullptr);
     cls.lpfnWndProc=Pet::procedure;
     cls.lpszClassName=Pet::className;
     require(RegisterClass(&cls)!=0,"Register native class");
+}
+void captureSheet(Options opt,GPU& gpu,Spine& spine) {
+    fs::create_directories(opt.capture);
+    opt.bridgeParent=GetCurrentProcessId();
+    opt.bridgeHidden=true;
+    Desktop desk(gpu,spine,opt);
+    registerPetClass();
+    vector<unique_ptr<Pet>> pets;
+    for(int i=0;i<int(opt.models.size());i++) {
+        auto& pet=pets.emplace_back(make_unique<Pet>(desk,i,opt));
+        pet->resize(UINT(round(opt.dpr*96)));
+        require(!IsWindowVisible(pet->hwnd),"Unexpected visible capture");
+    }
+    for(int step=0;step<opt.steps;++step) {
+        for(auto& pet:pets)
+            desk.animation[pet->id].input={true,opt.seconds/opt.steps,opt.scale,opt.opacity,!step && opt.action ? opt.action : -1,false};
+        desk.animation.step();
+    }
+    Sheets sheets;
+    sheets.draw(desk,pets,nullptr,&opt.capture);
+    for(auto& pet:pets) require(!IsWindowVisible(pet->hwnd),"Unexpected visible capture");
+}
+void bridge(const Options& opt,GPU& gpu,Spine& spine) {
+    HANDLE pipe=GetStdHandle(STD_INPUT_HANDLE);
+    require(GetFileType(pipe)==FILE_TYPE_PIPE,"Parent pipe required");
+    Desktop desk(gpu,spine,opt);
+    registerPetClass();
     vector<unique_ptr<Pet>> pets;
     vector<Link> links(opt.models.size());
     for(int i=0;i<int(links.size());++i) {
@@ -178,8 +222,10 @@ void bridge(const Options& opt,GPU& gpu,Spine& spine) {
         }
     }
     desk.animation.step();
+    Sheets sheets;
+    sheets.draw(desk,pets,nullptr);
     for(auto& pet:pets) {
-        auto pose=pet->present();
+        auto& pose=sheets.poses[pet->id];
         cout << "ready " << pet->id << " " << pose.left << " " << pose.top << " " << pose.right << " "
              << pose.bottom << " " << desk.animation[pet->id].description << "\n";
     }
@@ -191,7 +237,12 @@ void bridge(const Options& opt,GPU& gpu,Spine& spine) {
     string buffer;
     BridgeMeasurement metric;
     cout.precision(12);
-    while(readCommands(pipe,buffer,opt,links,metric,gpu,pets)) {
+    for(;;) {
+        auto incoming=metric.enabled ? Clock::now() : Clock::time_point{};
+        if(!readCommands(pipe,buffer,opt,links,metric,gpu,pets)) break;
+        SceneCost measurement;
+        SceneCost* cost=metric.enabled ? &measurement : nullptr;
+        if(cost && incoming!=Clock::time_point{}) cost->pipe=ms(incoming);
         MSG msg;
         while(PeekMessage(&msg,nullptr,0,0,PM_REMOVE)) {
             if(msg.message==WM_QUIT) { CloseHandle(timer); return; }
@@ -210,16 +261,26 @@ void bridge(const Options& opt,GPU& gpu,Spine& spine) {
         auto next=now+chrono::milliseconds(24);
         for(auto& pet:pets) {
             auto& link=links[pet->id];
-            if(link.prepare(*pet,now,opt.bridgeHidden)) ready=true;
+            if(link.prepare(*pet,now,opt.bridgeHidden,cost)) ready=true;
             if(link.layout.active && pet->deadline>now) next=min(next,pet->deadline);
         }
         if(ready) {
+            auto at=cost ? Clock::now() : Clock::time_point{};
             desk.animation.step();
-            for(auto& pet:pets) if(desk.animation[pet->id].input.active)
-                links[pet->id].present(*pet,now,opt.bridgeHidden);
+            if(cost) cost->animation=ms(at);
+            unsigned submitted=0;
+            for(auto& pet:pets) if(desk.animation[pet->id].input.active) submitted|=1u<<pet->id;
+            sheets.draw(desk,pets,cost);
+            for(auto& pet:pets) if(submitted&(1u<<pet->id))
+                links[pet->id].complete(*pet,now,opt.bridgeHidden,cost,sheets.poses[pet->id]);
+            if(cost) at=Clock::now();
             cout.flush();
-            if(metric.enabled && metric.frames.size()<100000)
-                metric.frames.push_back({chrono::duration<double,milli>(now-metric.start).count(),ms(now),-1});
+            if(cost && metric.frames.size()<100000) {
+                cost->pipe+=ms(at);
+                cost->start=chrono::duration<double,milli>(now-metric.start).count();
+                cost->submit=ms(now);
+                metric.frames.push_back(*cost);
+            }
         }
         LARGE_INTEGER due;
         due.QuadPart=-max(1LL,chrono::duration_cast<chrono::nanoseconds>(next-Clock::now()).count()/100);

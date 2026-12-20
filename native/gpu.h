@@ -17,10 +17,10 @@ struct Pose {
     bool clipped = false;
     float left = 360, right = 0, top = 420, bottom = 0;
     // Validate stream boundaries before using the data as indices or offsets.
-    void parse(pair<float*, unsigned> frame, size_t pages, vector<float>& vertices) {
+    void parse(pair<float*, unsigned> frame, size_t pages, vector<float>& vertices, bool append=false) {
         auto [p,length]=frame;
         if (!length || !(p[0]>=1 && p[0]<=length)) throw runtime_error("Bad pose size");
-        vertices.clear();
+        if(!append) vertices.clear();
         for (UINT i=1,end=UINT(p[0]); i<end;) {
             const float* h=p+i;
             UINT remain=end-i;
@@ -253,6 +253,10 @@ struct Surface {
         pose.parse(frame,pages.size(),g.verticesCPU);
         ensure(g,pose);
         g.upload();
+        paint(g,pose,pages);
+        return pose;
+    }
+    void paint(GPU& g,const Pose& pose,const vector<View>& pages) {
         if (pose.clipped && !stencil) {
             auto mask=g.texture(right-left,bottom-top,D3D11_BIND_DEPTH_STENCIL,4,DXGI_FORMAT_D24_UNORM_S8_UINT);
             HR(g.device->CreateDepthStencilView(mask.Get(),nullptr,&stencil));
@@ -285,7 +289,6 @@ struct Surface {
         }
         c->OMSetRenderTargets(0,nullptr,nullptr);
         c->ResolveSubresource(resolved.Get(),0,color.Get(),0,formatBGRA);
-        return pose;
     }
     vector<BYTE> fullRead(GPU& g) {
         auto raw=g.read(resolved.Get());
@@ -295,11 +298,16 @@ struct Surface {
             memcpy(image.data()+(width*y+left)*4, raw.data()+(y-top)*(right-left)*4,(right-left)*4);
         return image;
     }
-    void compose(GPU& g, ID3D11RenderTargetView* dest) {
+    void compose(GPU& g, ID3D11RenderTargetView* dest, bool sheet=false, int x=0, int y=0) {
         auto c=g.ctx.Get();
         const float factor=float(ratio/res);
         D3D11_VIEWPORT viewport{left*factor,top*factor,(right-left)*factor,(bottom-top)*factor,0,1};
-        if (right-left==width && bottom-top==height) g.viewport(physicalW,physicalH);
+        if(sheet) {
+            if(right-left==width && bottom-top==height)
+                viewport={0,0,float(physicalW),float(physicalH),0,1};
+            viewport.TopLeftX+=x; viewport.TopLeftY+=y;
+            c->RSSetViewports(1,&viewport);
+        } else if (right-left==width && bottom-top==height) g.viewport(physicalW,physicalH);
         else {
             const float clear[4]{};
             c->ClearRenderTargetView(dest,clear);

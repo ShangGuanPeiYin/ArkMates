@@ -46,7 +46,7 @@ class Animations {
             auto& actor=actors[id];
             actor.local=local++;
             int n;
-            try { n=runtime.load(opt.models[id]); }
+            try { n=runtime.load(opt.models[id],opt.bridgePma); }
             catch(const exception& e) {
                 if(!opt.bridgeParent) throw;
                 throw runtime_error("Actor["+to_string(id)+"] "+e.what());
@@ -55,6 +55,8 @@ class Animations {
             for(int j=0;j<n;j++)
                 actor.images.push_back(jsText(runtime.call(L"page",number(actor.local),number(j))));
         }
+        // Reclaim parse scratch once, before the first frame on each lane.
+        if(opt.bridgeParent) js(JsCollectGarbage(runtime.runtime));
     }
     void evaluate(Spine& runtime,Lane& lane) {
         for(int id:lane.ids) {

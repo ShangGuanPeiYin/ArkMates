@@ -3,11 +3,11 @@ const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:
 const {fixtures}=require('./smoke.cjs');
 const [root,mode='native',count='1',scenario='features']=process.argv.slice(2);
 if(!['native','original'].includes(mode) || !['1','4','12'].includes(count) ||
-   !['features','chat','idle','move'].includes(scenario)) throw Error('Invalid integration case');
+   !['features','chat','idle','move','travel'].includes(scenario)) throw Error('Invalid integration case');
 const dir=fs.mkdtempSync(path.resolve('out/integration-'));
 const models=fixtures(root,'distinct').slice(0,+count);
 const pets=models.map((file,i)=>({id:'test_'+i,operatorId:path.basename(path.dirname(file)),
-  visible:true,scale:.75,windowX:(i%6)*355,windowY:100+Math.floor(i/6)*450,
+  visible:true,scale:.75,windowX:25+(i%6)*255,windowY:80+Math.floor(i/6)*440,
   walk:{enabled:false,snapToGround:false}}));
 let assets=path.resolve(root);
 if(scenario==='features' || scenario==='chat') {

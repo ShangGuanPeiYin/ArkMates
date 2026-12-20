@@ -23,6 +23,13 @@
       return id;
     };
     window.cancelAnimationFrame=id=>callbacks.delete(id);
+    // Same renderer wakeup and timer IPC on both sides even when native
+    // animation itself requires no DOM updates.
+    window.__arkTestTicks=0;
+    requestAnimationFrame(function keepClock() {
+      ++window.__arkTestTicks;
+      requestAnimationFrame(keepClock);
+    });
   }
   if (!window.nativePet) {
     // Keep parser-blocking order for the legacy scene before petHost boots.
