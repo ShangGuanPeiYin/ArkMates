@@ -1,0 +1,5 @@
+1 ICON "assets/icon.ico"
+100 RCDATA "out/pose.js"
+101 RCDATA "out/poseVS.bin"
+102 RCDATA "out/outputVS.bin"
+103 RCDATA "out/samplePS.bin"

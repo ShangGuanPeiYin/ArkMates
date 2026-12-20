@@ -1,0 +1,88 @@
+#pragma once
+#include "common.h"
+using Value = JsValueRef;
+string jsText(Value v) {
+    const wchar_t* p;
+    size_t n;
+    if (JsConvertValueToString(v, &v) || JsStringToPointer(v, &p, &n)) return "JS error";
+    return narrow(wstring(p, n));
+}
+void js(JsErrorCode error) {
+    if (!error) return;
+    Value e, stack;
+    JsPropertyIdRef id;
+    if (JsGetAndClearException(&e)) throw runtime_error("JSRT " + to_string(error));
+    if (JsGetPropertyIdFromName(L"stack", &id) || JsGetProperty(e, id, &stack))
+        throw runtime_error(jsText(e));
+    throw runtime_error(jsText(e) + "\n" + jsText(stack));
+}
+Value number(double n) {
+    Value v;
+    js(JsDoubleToNumber(n, &v));
+    return v;
+}
+Value str(const string& s) {
+    Value v;
+    auto w = wide(s);
+    js(JsPointerToString(w.data(), w.size(), &v));
+    return v;
+}
+struct Spine {
+    JsRuntimeHandle runtime;
+    Value api;
+    Spine() {
+        JsContextRef ctx;
+        js(JsCreateRuntime(JsRuntimeAttributeNone, nullptr, &runtime));
+        js(JsCreateContext(runtime, &ctx));
+        js(JsSetCurrentContext(ctx));
+        Resource code(100);
+        auto source = wide(string((char*)code.data, code.size)) + L"\npose;";
+        js(JsRunScript(source.c_str(), 1, L"pose.js", &api));
+        js(JsAddRef(api, nullptr));
+    }
+    ~Spine() {
+        JsSetCurrentContext(nullptr);
+        JsDisposeRuntime(runtime);
+    }
+    template<typename... Args> Value call(const wchar_t* name, Args... args) {
+        JsPropertyIdRef id;
+        Value fn, result, argv[] = {api, args...};
+        js(JsGetPropertyIdFromName(name, &id));
+        js(JsGetProperty(api, id, &fn));
+        js(JsCallFunction(fn, argv, static_cast<unsigned short>(size(argv)), &result));
+        return result;
+    }
+    int load(fs::path atlas) {
+        auto stem = atlas;
+        stem.replace_extension();
+        auto path = stem;
+        for (auto ext : {L".skel", L".json", L""}) {
+            path = stem;
+            path += ext;
+            if (fs::is_regular_file(path)) break;
+        }
+        auto data = readFile(path);
+        if (data.starts_with("\xef\xbb\xbf")) data.erase(0, 3);
+        Value v;
+        if (data.find_first_not_of(" \t\r\n") == data.find('{') && data.find('{') != string::npos)
+            v = str(data);
+        else {
+            BYTE* p;
+            unsigned len;
+            js(JsCreateArrayBuffer(unsigned(data.size()), &v));
+            js(JsGetArrayBufferStorage(v, &p, &len));
+            memcpy(p, data.data(), len);
+        }
+        int count;
+        js(JsNumberToInt(call(L"load", str(readFile(atlas)), v), &count));
+        return count;
+    }
+    // Buffer is rooted by the module, valid until the next frame call.
+    pair<float*, unsigned> frame(int id, double dt, double scale, double opacity) {
+        auto v = call(L"frame", number(id), number(dt), number(scale), number(opacity));
+        BYTE* p;
+        unsigned len;
+        js(JsGetTypedArrayStorage(v, &p, &len, nullptr, nullptr));
+        return {(float*)p, len/4};
+    }
+};
