@@ -8,8 +8,8 @@ const dir=fs.mkdtempSync(path.resolve('out/full-ab-'));
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8',windowsHide:true}).trim();
 const sha=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const suite=cases.length?cases:['1-idle-AB','4-move-BA','12-move-AB','1-travel-BA','1-travel-AB','12-move-BA','4-move-AB','1-idle-BA'];
-const files=git('ls-files','src','native').split(/\r?\n/).filter(f=>/\.(js|cjs|mjs|cpp|h|html)$/.test(f));
-const config={suite,lanes:process.env.ARK_TEST_LANES||'auto',base:git('rev-parse','HEAD'),changes:git('status','--porcelain'),exe:sha(binary),
+const files=git('ls-files','--cached','--others','--exclude-standard','src','native').split(/\r?\n/).filter(f=>/\.(js|cjs|mjs|cpp|h|html)$/.test(f));
+const config={suite,audio:process.env.ARK_TEST_AUDIO==='1',lanes:process.env.ARK_TEST_LANES||'auto',base:git('rev-parse','HEAD'),changes:git('status','--porcelain'),exe:sha(binary),
   files:Object.fromEntries(files.map(f=>[f,sha(f)])),electron:require('electron/package.json').version};
 const results=[];
 function write(name,data){fs.writeFileSync(path.join(dir,name+'.json'),JSON.stringify(data,null,2));}

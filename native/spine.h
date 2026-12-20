@@ -57,6 +57,7 @@ struct Profile {
 struct Spine {
     JsRuntimeHandle runtime;
     Value api;
+    vector<BYTE> compiled;
     Spine() {
         JsContextRef ctx;
         js(JsCreateRuntime(JsRuntimeAttributeNone, nullptr, &runtime));
@@ -64,13 +65,23 @@ struct Spine {
         js(JsSetCurrentContext(ctx));
         Resource code(100);
         static const auto source = wide(string((char*)code.data, code.size)) + L"\npose;";
-        js(JsRunScript(source.c_str(), 1, L"pose.js", &api));
+        static const auto bytecode=[] {
+            unsigned long bytes=0;
+            js(JsSerializeScript(source.c_str(),nullptr,&bytes));
+            vector<BYTE> data(bytes);
+            js(JsSerializeScript(source.c_str(),data.data(),&bytes));
+            return data;
+        }();
+        compiled=bytecode;
+        js(JsRunSerializedScript(source.c_str(),compiled.data(),1,L"pose.js",&api));
         js(JsAddRef(api, nullptr));
         Value evaluate;
         js(JsCreateFunction(tracks::apply,nullptr,&evaluate));
         call(L"bindTracks",evaluate);
         js(JsCreateFunction(skin::apply,nullptr,&evaluate));
         call(L"bindSkin",evaluate);
+        js(JsCreateFunction(skin::applyBatch,nullptr,&evaluate));
+        call(L"bindBatch",evaluate);
     }
     ~Spine() {
         JsSetCurrentContext(nullptr);

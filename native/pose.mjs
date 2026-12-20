@@ -35,14 +35,23 @@ export function load(text, data, defaultPma) {
   const loader = new SpineLoader();
   const json = typeof data === 'string';
   const parser = json ? loader.createJsonParser() : loader.createBinaryParser();
-  const model = new Spine(parser.readSkeletonData(atlas, json ? JSON.parse(data) : new Uint8Array(data)));
-  model.autoUpdate = false;
-  model.position.set(180, 396);
+  // The drawing path visits slots directly. Avoid retaining a duplicate
+  // Pixi Container/SimpleMesh/Graphics tree for every actor.
+  const spineData=parser.readSkeletonData(atlas, json ? JSON.parse(data) : new Uint8Array(data));
+  const model=Object.create(Spine.prototype);
+  model.spineData=spineData;
+  model.createSkeleton(spineData);
   const animation=resolveAnimations({skeleton:{data:model.spineData}});
   const idle=animation.idle, move=animation.move || idle;
   const interact=animation.interact || idle, special=animation.special;
+  // Resolve against every clip before releasing animation data that cannot
+  // be addressed by this host's four commands. Asset files stay untouched.
+  const playable=new Set([idle,interact,move,special]);
+  spineData.animations=spineData.animations.filter(clip=>playable.has(clip.name));
   if (idle) model.state.setAnimation(0, idle, true);
-  model.update(0);
+  model.state.update(0);
+  model.state.apply(model.skeleton);
+  model.skeleton.updateWorldTransform();
   actors.push({model, atlas, idle, interact, move, special});
   return atlas.pages.length;
 }
@@ -216,6 +225,79 @@ function slots(model, scale, opacity, reference) {
   }
   if (clip) packet(0,5,null,null,null,0,0,matrix);
 }
+// Reuse the UV and triangle stream while draw order and attachments match.
+// Rebuild through the ordinary exporter on changes, unsupported layouts,
+// clipping, alpha crossings or invalid influence/deform streams.
+let batchSkin;
+export function bindBatch(callback) { batchSkin=callback; }
+function compileSlots(model) {
+  const order=model.skeleton.drawOrder;
+  if (!batchSkin || order.length<16 || !model.spineData.version || !model.spineData.version.startsWith('3.8.')) return null;
+  let h=1, influences=0, w=0, d=0, weighted=0;
+  const entries=[];
+  for (let i=0;i<order.length;i++) {
+    const slot=order[i],att=slot.getAttachment();
+    if(att && (att.sequence || att.type===6)) return null;
+    const visible=!!(att && (att.type===0 || att.type===2) && att.region && slot.color.a*att.color.a>0);
+    const item={slot,att,visible,h,region:att&&att.region,part:null,d,deforms:0};
+    entries.push(item);
+    if(!visible) continue;
+    const part=geometries.get(att);
+    if(!part || buffer[h+2]!==part.xy.length || buffer[h+3]!==part.indices.length) return null;
+    item.part=part;
+    h+=12+part.xy.length*2+part.indices.length;
+    if(!part.bones) continue;
+    ++weighted;
+    influences+=5+part.bones.length;
+    w+=att.vertices.length;
+    item.deforms=slot.deform.length;
+    d+=item.deforms;
+    if(w>8388608 || d>8388608 || influences>8388608) return null;
+  }
+  if(h!==cursor || weighted<8) return null;
+  const layout=new Uint32Array(influences),weights=new Float32Array(w),deform=new Float64Array(d);
+  let k=0,j=0;
+  for(const {part,att,h,deforms} of entries) {
+    if(!part || !part.bones) continue;
+    layout[k++]=h+12; layout[k++]=part.xy.length;
+    layout[k++]=part.bones.length; layout[k++]=att.vertices.length; layout[k++]=deforms;
+    layout.set(part.bones,k); k+=part.bones.length;
+    weights.set(att.vertices,j); j+=att.vertices.length;
+  }
+  return {layout,weights,deform,entries,out:buffer.slice(0,cursor)};
+}
+function refreshSlots(model,plan,scale,opacity) {
+  const {layout,weights,deform,entries,out}=plan;
+  const order=model.skeleton.drawOrder,sx=scale*.62,sy=Math.abs(sx);
+  if(order.length!==entries.length) return false;
+  for(let i=0;i<entries.length;i++) {
+    const record=entries[i],slot=order[i],att=slot.getAttachment();
+    if(slot!==record.slot || att!==record.att || (att && att.region!==record.region)) return false;
+    if(!att || !att.region || (att.type!==0 && att.type!==2)) continue;
+    const alpha=slot.color.a*att.color.a;
+    if((alpha>0)!==record.visible) return false;
+    if(!record.visible) continue;
+    const h=record.h,part=record.part;
+    if(att.type===0) {
+      const m=slot.bone.matrix;
+      out[h+6]=m.a*sx; out[h+8]=m.c*sx; out[h+10]=m.tx*sx+180;
+      out[h+7]=m.b*sy; out[h+9]=m.d*sy; out[h+11]=m.ty*sy+396;
+    } else {
+      if(part.bones) {
+        if(record.deforms!==slot.deform.length) return false;
+        if(record.deforms) deform.set(slot.deform,record.d);
+      } else {
+        att.computeWorldVerticesOld(slot,part.xy);
+        out.set(part.xy,h+12);
+      }
+      out[h+6]=sx; out[h+9]=sy;
+    }
+    const c=slot.color,a=att.color;
+    out[h+4]=(Math.fround(c.r*a.r)*255<<16) | (Math.fround(c.g*a.g)*255<<8) | (Math.fround(c.b*a.b)*255|0);
+    out[h+5]=alpha*opacity;
+  }
+  return batchSkin(matrices(model.skeleton.bones),layout,weights,deform,out);
+}
 let mark;
 export function instrument(callback) { mark = callback; }
 export function advance(id, dt, reference) {
@@ -235,8 +317,18 @@ export function duration(id) {
 }
 export function frame(id, dt, scale, opacity, reference) {
   const model = advance(id,dt,reference);
+  const actor=actors[id];
+  if(!reference && actor.template) {
+    if(refreshSlots(model,actor.template,scale,opacity)) return actor.template.out;
+    actor.template=null;
+    actor.retry=8;
+  }
   cursor = 1;
   slots(model,scale,opacity,reference);
   buffer[0] = cursor;
+  if(!reference && actor.template!==false) {
+    if(actor.retry>0) actor.retry--;
+    else actor.template=compileSlots(model) || false;
+  }
   return buffer;
 }

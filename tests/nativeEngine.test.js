@@ -13,10 +13,11 @@ function fixture(launchProcess) {
   const manager={
     getByWebContents:wc=>wc===sender?{petWindow:win}:null,
     store:{getAll:id=>({operatorId:id})},
+    instances:new Map(),
   };
   const engine=createNativeEngine({launchProcess,ipcMain,manager,hidden:true,
     app:{getAppPath:()=>__dirname},catalog:{getOperatorAssets:id=>({id,atlasPath:__filename})}});
-  return {engine,load:id=>open({sender},id,id),sender,ipcMain,win};
+  return {engine,load:id=>open({sender},id,id),sender,ipcMain,win,manager};
 }
 function ready() {
   const child=Object.assign(new EventEmitter(),{pid:123,stdin:new PassThrough(),stdout:new PassThrough(),stderr:new PassThrough()});
@@ -67,6 +68,21 @@ test('twelve actors share one host subscription, detached on unload and close',a
     assert.deepEqual(listeners(),[0,0,0,0,0]);
     await Promise.all(pending);
   }
+});
+test('audio endpoints wake every actor and pose messages share one page IPC',async t=>{
+  let child;
+  const {engine,load,sender,manager}=fixture(()=>child=ready());
+  t.after(()=>engine.close());
+  const sent=[],wake=[];
+  sender.send=(...args)=>sent.push(args);
+  for(const id of [1,2,3]) manager.instances.set(id,{send:channel=>wake.push([id,channel])});
+  await load('actor');
+  child.stdout.write('audio-change\npose 0 5 1 80 2 3 4 5 96 0 0 1\npose 0 5 0 81 2 3 4 5 96 0 0 1\n');
+  await Promise.resolve();
+  assert.deepEqual(wake,[[1,'audio:wake'],[2,'audio:wake'],[3,'audio:wake']]);
+  assert.equal(sent.length,1);
+  assert.equal(sent[0][0],'native:poses');
+  assert.deepEqual(sent[0][1].map(p=>p[2].track),[1,0]);
 });
 test('native placement requires both the owning renderer and current token',async t=>{
   const {engine,load,ipcMain,sender}=fixture(ready);

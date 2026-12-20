@@ -15,7 +15,8 @@ function createAudioPlayer(api, getConfig, report = () => {}) {
 
   function wake() { lastSfxStart = -Infinity; }
   const unsubscribeWake = api.onAudioWake?.(wake);
-  globalThis.navigator?.mediaDevices?.addEventListener('devicechange', wake);
+  const unsubscribeDevice=api.onDeviceWake?.(wake);
+  if (!unsubscribeDevice) globalThis.navigator?.mediaDevices?.addEventListener('devicechange', wake);
 
   async function bounded(task, ms) {
     let timer;
@@ -317,7 +318,8 @@ function createAudioPlayer(api, getConfig, report = () => {}) {
   function dispose() {
     cancelAlert();
     cancelClick();
-    globalThis.navigator?.mediaDevices?.removeEventListener('devicechange', wake);
+    if (unsubscribeDevice) unsubscribeDevice();
+    else globalThis.navigator?.mediaDevices?.removeEventListener('devicechange', wake);
     if (typeof unsubscribeWake === 'function') unsubscribeWake();
     clickBuffer = null;
     context?.close?.().catch(() => {});

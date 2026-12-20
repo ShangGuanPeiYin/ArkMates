@@ -56,8 +56,12 @@ async function verify() {
   if(before) assert.equal(before.length,models.length);
   for(const [i,row] of rows.entries()) {
     assert.equal(row[0],models[i]);
-    if(before) assert.equal(row.slice(0,8).join('\t'),before[i]);
+    if(before) {
+      const previous=before[i].split('\t');
+      assert.equal(row.slice(0,8).join('\t'),previous.slice(0,8).join('\t'));
+      if(previous.length>=11) assert.equal(row[9],previous[9],'Geometry digest changed for '+row[0]);
+    }
   }
-  if(before) console.log('Every model and original count field matched.');
+  if(before) console.log('Every previous count and available geometry digest matched.');
 }
 verify().catch(error=>{console.error(error);process.exitCode=1;});

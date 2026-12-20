@@ -46,6 +46,7 @@
     const send = action => (...args) => bridge.command(id, action, ...args);
     const api = {
       nativeLayer: window.nativePet ? createNativePetLayer : null,
+      onDeviceWake: window.nativePet ? nativeDeviceWake.subscribe : null,
       getOperatorAssets: window.arkPet.getOperatorAssets,
       focusTool: window.arkPet.focusTool,
       resolveClickAudio: options => bridge.clickAudio(id, options),

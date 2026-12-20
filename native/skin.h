@@ -28,6 +28,34 @@ bool vertices(span<const double> matrices,span<const unsigned> bones,span<const 
     }
     return index==bones.size() && w==weights.size();
 }
+// Layout and bind-pose weights do not change between deformations. Move
+// all weighted XY outputs in one checked call, leaving UVs and indices intact.
+bool batch(span<const double> matrices,span<const unsigned> layout,span<const float> weights,
+           span<const double> deform,span<float> packet) {
+    if(layout.empty() || packet.empty()) return false;
+    while(!layout.empty()) {
+        if(layout.size()<5) return false;
+        size_t off=layout[0],xy=layout[1],b=layout[2],w=layout[3],d=layout[4];
+        layout=layout.subspan(5);
+        if(off>packet.size() || xy>packet.size()-off || b>layout.size() ||
+            w>weights.size() || d>deform.size()) return false;
+        if(!vertices(matrices,layout.first(b),weights.first(w),deform.first(d),
+                     packet.subspan(off,xy))) return false;
+        layout=layout.subspan(b);
+        weights=weights.subspan(w);
+        deform=deform.subspan(d);
+    }
+    return weights.empty() && deform.empty();
+}
+JsValueRef CALLBACK applyBatch(JsValueRef,bool,JsValueRef* argv,unsigned short argc,void*) {
+    using tracks::arrayView;
+    JsValueRef result;
+    bool ok=argc==6 && batch(arrayView<double>(argv[1],JsArrayTypeFloat64),
+        arrayView<unsigned>(argv[2],JsArrayTypeUint32),arrayView<float>(argv[3],JsArrayTypeFloat32),
+        arrayView<double>(argv[4],JsArrayTypeFloat64),arrayView<float>(argv[5],JsArrayTypeFloat32));
+    JsBoolToBoolean(ok,&result);
+    return result;
+}
 JsValueRef CALLBACK apply(JsValueRef,bool,JsValueRef* argv,unsigned short argc,void*) {
     using tracks::arrayView;
     JsValueRef result;

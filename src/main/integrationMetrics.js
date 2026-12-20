@@ -13,6 +13,30 @@ module.exports=async ({app,manager,engine})=>{
   const dir=app.getPath('userData');
   const windows=[...new Set([...manager.instances.values()].map(p=>p.petWindow))];
   const run=code=>Promise.all(windows.map(win=>win.webContents.executeJavaScript(code)));
+  let audio;
+  if(process.env.ARK_TEST_AUDIO==='1') {
+    // Use a real local reminder and the player's built-in Web Audio chime.
+    // Never issue click/voice/preset requests. The launcher mutes Chromium.
+    assert(app.commandLine.hasSwitch('mute-audio'));
+    const cfg=manager.store.getAll(manager.active.id);
+    assert.equal(cfg.audio.alerts.defaultSound,'default');
+    assert.equal(cfg.soundEnabled,true);
+    assert.equal(cfg.arkPetsRoot,path.join(dir,'ark-models'));
+    await run(`(() => {
+      const start=OscillatorNode.prototype.start;
+      window.__arkChimes=[];
+      OscillatorNode.prototype.start=function(...args) {
+        window.__arkChimes.push(this.context);
+        return start.apply(this,args);
+      };
+    })()`);
+    for(const pet of manager.instances.values())
+      pet.send('reminder:trigger',{title:'本地声音回归',detail:'内置提示音'});
+    await delay(3500);
+    audio=await run('window.__arkChimes.map(c=>c.state)');
+    assert.equal(audio.flat().length,manager.instances.size*2);
+    assert(audio.flat().every(state=>state==='running'));
+  }
   const travel=process.env.ARK_TEST_CASE==='travel';
   const moving=travel || process.env.ARK_TEST_CASE==='move';
   if(moving) for(const pet of manager.instances.values())
@@ -60,7 +84,7 @@ module.exports=async ({app,manager,engine})=>{
     assert.equal(engine.record.metrics.length,samples.length);
     assert(first.every((r,i)=>last[i].pose.frames>r.pose.frames && last[i].pose.seen));
   } else timing=await run('(() => {const t=window.__arkFrameTimes; delete window.__arkFrameTimes; return t;})()');
-  const raw={scene,first,last,samples,timing,callbacks,positions,native:engine?.record.metrics};
+  const raw={audio,scene,first,last,samples,timing,callbacks,positions,native:engine?.record.metrics};
   fs.writeFileSync(path.join(dir,'frames.json'),JSON.stringify(raw));
   const all=samples.map((s,i)=>[...s.processes,...(raw.native?.[i].processes||[])]);
   const totals=fn=>all.map(processes=>processes.reduce((n,p)=>n+fn(p),0));
@@ -82,7 +106,7 @@ module.exports=async ({app,manager,engine})=>{
     phases.draw=describe(timing[0].map(t=>t.slice(10).reduce((sum,d)=>sum+d,0)));
     phases.actorDraw=first.map((_,i)=>describe(timing[0].map(t=>t[10+i])));
   }
-  const data={drawCounts,phases,
+  const data={drawCounts,phases,audio,
     processes:all.map(p=>p.length),callbacks,scene,positionUpdates:positions.length,elapsedMS:total,cpuMs,
     corePercent:cpuMs*100/total,
     privateMiB:describe(totals(p=>p.memory.privateBytes/1024)),

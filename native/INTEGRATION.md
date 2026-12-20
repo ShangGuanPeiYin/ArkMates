@@ -39,6 +39,8 @@ npm.cmd test
 
 ## 完整进程对照与多宠提交
 
+[完整进程实测](APP-RESULTS.md) 包含动作数据优化、Windows 音频端点监听、诊断构建及播放前后测试。设置 `ARK_TEST_AUDIO=1` 触发静音的本地提示音测试。`ARK_TEST_MEMORY=1` 在原生隐藏测试中额外记录设备、解码、纹理和首帧的资源样本。
+
 ```powershell
 node native/full-ab.cjs $root
 node native/full-ab.cjs $root 12-move-BA 12-move-AB

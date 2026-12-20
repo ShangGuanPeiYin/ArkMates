@@ -103,7 +103,7 @@ public:
     Animations(const Options& options,Spine& runtime):opt(options),mainRuntime(runtime),actors(opt.models.size()) {
         int count=int(actors.size());
         int available=max(1,int(thread::hardware_concurrency()));
-        int workers=opt.profile ? 1 : opt.threads ? opt.threads : min(4,available);
+        int workers=opt.profile ? 1 : opt.threads ? opt.threads : min(opt.bridgeParent ? (count<=4 ? 2 : 3) : 4,available);
         workers=clamp(workers,1,count);
         for(int i=0;i<workers;++i) lanes.emplace_back(make_unique<Lane>());
         // Use skeleton size as a cheap estimate of the number of timelines.

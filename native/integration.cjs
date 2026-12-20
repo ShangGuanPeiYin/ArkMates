@@ -4,13 +4,14 @@ const {fixtures}=require('./smoke.cjs');
 const [root,mode='native',count='1',scenario='features']=process.argv.slice(2);
 if(!['native','original'].includes(mode) || !['1','4','12'].includes(count) ||
    !['features','chat','idle','move','travel'].includes(scenario)) throw Error('Invalid integration case');
+const audio=process.env.ARK_TEST_AUDIO==='1';
 const dir=fs.mkdtempSync(path.resolve('out/integration-'));
 const models=fixtures(root,'distinct').slice(0,+count);
 const pets=models.map((file,i)=>({id:'test_'+i,operatorId:path.basename(path.dirname(file)),
   visible:true,scale:.75,windowX:25+(i%6)*255,windowY:80+Math.floor(i/6)*440,
   walk:{enabled:false,snapToGround:false}}));
 let assets=path.resolve(root);
-if(scenario==='features' || scenario==='chat') {
+if(audio || scenario==='features' || scenario==='chat') {
   assets=path.join(dir,'ark-models');
   fs.mkdirSync(assets);
   fs.copyFileSync(path.join(root,'models_data.json'),path.join(assets,'models_data.json'));
@@ -21,7 +22,7 @@ if(scenario==='features' || scenario==='chat') {
   }
 }
 const cfg={pets,activePetId:pets[0].id,arkPetsRoot:assets,
-  soundEnabled:false,openSettingsOnStart:false,hideOnFullscreen:false,reminders:{waterEnabled:false},
+  soundEnabled:audio,approvalSpeech:false,openSettingsOnStart:false,hideOnFullscreen:false,reminders:{waterEnabled:false},
   ai:{chatEnabled:['features','chat'].includes(scenario),doubleClickChat:true,loreEnabled:false,autoMemory:false},dndWhenFocused:false};
 fs.writeFileSync(path.join(dir,'config.json'),JSON.stringify(cfg));
 fs.writeFileSync(path.join(dir,'.arkmates-integration-test'),'');

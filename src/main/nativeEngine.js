@@ -26,6 +26,21 @@ function createNativeEngine({ app, ipcMain, manager, catalog, hidden = false, la
     }
     host.members.add(row);
   }
+  function queuePose(row) {
+    const host=hosts.get(row.wc);
+    if (!host) return;
+    if (!host.pending) {
+      host.pending=[];
+      // readline processes one pipe chunk synchronously. Send a single IPC
+      // per page and chunk without conflating consecutive track changes.
+      queueMicrotask(()=>{
+        const entries=host.pending;
+        host.pending=null;
+        if (!row.wc.isDestroyed() && hosts.get(row.wc)===host) row.wc.send('native:poses',entries);
+      });
+    }
+    host.pending.push([row.id,row.token,row.last]);
+  }
   function unsubscribe(row) {
     const host=hosts.get(row.wc);
     if (!host || !host.members.delete(row) || host.members.size) return;
@@ -175,17 +190,22 @@ function createNativeEngine({ app, ipcMain, manager, catalog, hidden = false, la
           current = child;
           pending = null;
           for (const r of list) {
-            r.info = ready.get(r);
+            r.info = {...ready.get(r),audioWatch:fields[3]==='1'};
             r.resolve?.({ token: r.token, ...r.info });
             r.resolve = r.reject = null;
             publish(r);
           }
+        } else if(fields[0]==='audio-change' && child===current) {
+          for(const instance of manager.instances.values()) instance.send('audio:wake');
         } else if (fields[0] === 'pose' && current === child && row && rows.get(row.id) === row) {
           const [sequence,track,frames,left,top,right,bottom,dpi,x,y,seen] = fields.slice(2).map(Number);
           if (![sequence,track,frames,left,top,right,bottom,dpi,x,y,seen].every(Number.isFinite))
             throw Error('无效的原生绘制回执');
           row.last = {sequence,track,frames,bounds:[left,top,right,bottom],dpi,x,y,seen};
-          send(row,'pose',row.last);
+          queuePose(row);
+        } else if (fields[0] === 'footprint' && hidden) {
+          record.footprint ??= [];
+          record.footprint.push(JSON.parse(line.slice(10)));
         } else if (fields[0] === 'metrics' && hidden) {
           record.metrics.push(JSON.parse(line.slice(8)));
         } else if(fields[0]==='timing' && hidden) {

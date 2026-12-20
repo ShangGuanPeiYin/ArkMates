@@ -1,10 +1,50 @@
 // The DOM continues to own HUD, guides, audio and mouse events. No Pixi
 // renderer, model, ticker or canvas is created on this path.
+// The D3D process observes Core Audio endpoint changes. If registration
+// fails, restore the ordinary media device listener for this page.
+const nativeDeviceWake = (() => {
+  const listeners=new Set();
+  let fallback=false;
+  const wake=()=>{ for(const fn of listeners) fn(); };
+  function configure(enabled) {
+    const next=!enabled && listeners.size>0;
+    if(next===fallback) return;
+    fallback=next;
+    if(next) navigator.mediaDevices?.addEventListener('devicechange',wake);
+    else navigator.mediaDevices?.removeEventListener('devicechange',wake);
+  }
+  function subscribe(fn) {
+    listeners.add(fn);
+    return ()=>{listeners.delete(fn); if(!listeners.size) configure(true);};
+  }
+  return {configure,subscribe};
+})();
+const listenNativeLayer = (() => {
+  const handlers=new Map();
+  let stop;
+  return (id,pose,error) => {
+    if(!handlers.size) {
+      const offPose=window.nativePet.onPoses(rows=>{
+        for(const row of rows) handlers.get(row[0])?.pose(...row);
+      });
+      const offError=window.nativePet.onError((key,token,message)=>{
+        handlers.get(key)?.error(key,token,message);
+      });
+      stop=()=>{offPose();offError();};
+    }
+    handlers.set(id,{pose,error});
+    return ()=>{
+      handlers.delete(id);
+      if(!handlers.size) {stop(); stop=null;}
+    };
+  };
+})();
 function createNativePetLayer(options) {
   const bridge = window.nativePet;
   const { root, stageWrap, animating, beforeRender, onFailure } = options;
   const id = root.dataset.pet;
   let actor, active=false, disposed=false, queued=false, raf=0, x=0;
+  let lastPlacement;
   let lastRect={x:0,y:0,width:360,height:420};
   function place() {
     queued=false;
@@ -12,9 +52,12 @@ function createNativePetLayer(options) {
     const rect=stageWrap.getBoundingClientRect();
     if (rect.width && rect.height)
       lastRect={x:rect.left,y:rect.top,width:rect.width,height:rect.height};
-    bridge.place(id,actor.token,{ ...lastRect, dpi:Math.round(devicePixelRatio*96),
+    const next={ ...lastRect, dpi:Math.round(devicePixelRatio*96),
       scale:actor.size, opacity:actor.opacity, active:active && !root.hidden,
-      sequence:actor.sequence, kind:actor.kind, speed:actor.state.timeScale });
+      sequence:actor.sequence, kind:actor.kind, speed:actor.state.timeScale };
+    if(lastPlacement?.token===actor.token && Object.keys(next).every(key=>next[key]===lastPlacement[key])) return;
+    lastPlacement={token:actor.token,...next};
+    bridge.place(id,actor.token,next);
   }
   function schedule() {
     if (!queued && !disposed) { queued=true; queueMicrotask(place); }
@@ -32,7 +75,7 @@ function createNativePetLayer(options) {
   const observer=new MutationObserver(() => { schedule(); animate(); });
   observer.observe(root,{attributes:true,attributeFilter:['style','hidden']});
   observer.observe(stageWrap,{attributes:true,attributeFilter:['class']});
-  const unpose=bridge.onPose((key,token,packet) => {
+  const unlisten=listenNativeLayer(id,(key,token,packet) => {
     if (!actor || key!==id || actor.token!==token || packet.sequence!==actor.sequence) return;
     actor.bounds=packet.bounds;
     actor.sampleScale=actor.size;
@@ -45,15 +88,16 @@ function createNativePetLayer(options) {
       schedule();
       old.listener?.end?.();
     }
-  });
-  const unerror=bridge.onError((key,token,message) => {
+  },(key,token,message) => {
     if (key!==id || token!==actor?.token) return;
+    nativeDeviceWake.configure(false);
     actor.bounds=[0,0,0,0];
     actor.state.tracks[0]?.listener?.end?.();
     onFailure(message);
   });
   async function acquire(assets) {
-    const { token, bounds, animations }=await bridge.open(id,assets.id);
+    const { token, bounds, animations, audioWatch }=await bridge.open(id,assets.id);
+    nativeDeviceWake.configure(audioWatch);
     const model={
       token,bounds,animations,kind:0,sequence:0,size:.75,opacity:1,sampleScale:.75,
       state:{ tracks:[], timeScale:1 },
@@ -94,7 +138,7 @@ function createNativePetLayer(options) {
       disposed=true;
       observer.disconnect();
       cancelAnimationFrame(raf);
-      unpose(); unerror();
+      unlisten();
       actor=null;
     },
   };

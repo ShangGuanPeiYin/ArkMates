@@ -135,7 +135,7 @@ if (process.argv.includes('--ark-native-surface')) {
     open: (id, operator) => ipcRenderer.invoke('native:open', id, operator),
     drop: (id, token) => ipcRenderer.send('native:drop', id, token),
     place: (id, token, state) => ipcRenderer.send('native:place', id, token, state),
-    onPose: cb => listen('native:pose', cb),
+    onPoses: cb => subscribe('native:poses', cb),
     onError: cb => listen('native:error', cb),
   });
 }

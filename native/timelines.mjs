@@ -80,7 +80,10 @@ export function applyTracks(state,skeleton) {
   }
   if(!plan) return state.apply(skeleton);
   const {keys,locals,other}=plan;
-  for(let i=0,k=7;i<bones.length;i++,k+=15) {
+  // Only the seven local bone fields are cached. Non-bone timelines and
+  // constraints in the locked runtime modify the applied fields, world
+  // matrices or other objects. Refresh after any mix or change of track.
+  if(last!==plan) for(let i=0,k=7;i<bones.length;i++,k+=15) {
     const b=bones[i];
     locals[k]=b.rotation; locals[k+1]=b.x; locals[k+2]=b.y;
     locals[k+3]=b.scaleX; locals[k+4]=b.scaleY;

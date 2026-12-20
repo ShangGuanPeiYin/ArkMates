@@ -1,6 +1,7 @@
 #pragma once
 #include <sstream>
 #include "sheet.h"
+#include "audio-events.h"
 
 // A private, inherited pipe for one complete deployment. Only the parent
 // chooses atlas paths (argv) and HWNDs. No server socket or window messages
@@ -207,9 +208,19 @@ void captureSheet(Options opt,GPU& gpu,Spine& spine) {
     for(auto& pet:pets) require(!IsWindowVisible(pet->hwnd),"Unexpected visible capture");
 }
 void bridge(const Options& opt,GPU& gpu,Spine& spine) {
+    auto footprint=[&](const char* stage) {
+        if(!opt.bridgeHidden || !GetEnvironmentVariableW(L"ARK_TEST_MEMORY",nullptr,0)) return;
+        ComPtr<IDXGIAdapter3> adapter;
+        gpu.adapter.As(&adapter);
+        cout<<"footprint ";
+        sample(cout,adapter.Get(),stage);
+        cout<<endl;
+    };
+    footprint("device");
     HANDLE pipe=GetStdHandle(STD_INPUT_HANDLE);
     require(GetFileType(pipe)==FILE_TYPE_PIPE,"Parent pipe required");
     Desktop desk(gpu,spine,opt);
+    footprint("actors");
     registerPetClass();
     vector<unique_ptr<Pet>> pets;
     vector<Link> links(opt.models.size());
@@ -221,15 +232,18 @@ void bridge(const Options& opt,GPU& gpu,Spine& spine) {
             throw runtime_error("Actor["+to_string(i)+"] "+e.what());
         }
     }
+    footprint("textures");
     desk.animation.step();
     Sheets sheets;
     sheets.draw(desk,pets,nullptr);
+    footprint("first");
     for(auto& pet:pets) {
         auto& pose=sheets.poses[pet->id];
         cout << "ready " << pet->id << " " << pose.left << " " << pose.top << " " << pose.right << " "
              << pose.bottom << " " << desk.animation[pet->id].description << "\n";
     }
-    cout<<"started "<<pets.size()<<" "<<desk.animation.concurrency()<<endl;
+    AudioWatch audio;
+    cout<<"started "<<pets.size()<<" "<<desk.animation.concurrency()<<" "<<audio.registered<<endl;
     HANDLE timer=CreateWaitableTimerEx(nullptr,nullptr,CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,TIMER_ALL_ACCESS);
     if(!timer) timer=CreateWaitableTimer(nullptr,FALSE,nullptr);
     require(timer!=nullptr,"Native bridge timer");
@@ -243,6 +257,7 @@ void bridge(const Options& opt,GPU& gpu,Spine& spine) {
         SceneCost measurement;
         SceneCost* cost=metric.enabled ? &measurement : nullptr;
         if(cost && incoming!=Clock::time_point{}) cost->pipe=ms(incoming);
+        if(audio.events->take()) cout<<"audio-change"<<endl;
         MSG msg;
         while(PeekMessage(&msg,nullptr,0,0,PM_REMOVE)) {
             if(msg.message==WM_QUIT) { CloseHandle(timer); return; }
