@@ -471,6 +471,8 @@ class PetManager {
     for (const pet of next.pets) {
       const i = this.instances.get(pet.id);
       const old = prev.pets.find(p => p.id === pet.id);
+      if (old?.operatorId !== pet.operatorId || prev.arkPetsRoot !== next.arkPetsRoot)
+        i.operatorRevision = (i.operatorRevision || 0) + 1;
       if (old?.visible !== pet.visible) i.setVisible(pet.visible);
       if (['walk','scale','randomWalk','lockPosition'].some(k => JSON.stringify(old?.[k]) !== JSON.stringify(pet[k]))) {
         i.walkController.updateConfig(pet);

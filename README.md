@@ -6,7 +6,7 @@
   <p>v1.9.7 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
 </div>
 
-Windows 实验分支可在构建后用 `npm.cmd start -- --native-engine` 显式启动[完整业务接入模式](native/INTEGRATION.md)。独立的原生绘制程序需[单独构建并显式运行](native/README.md)。本地实验包解压后可双击 ArkMatesNative.exe 选择模型，双击实验版托盘图标退出。原版启动方式、版本和配置保持不变。原生版支持多角色并行动画和 Spine 3.8 批量求值，[第三轮实测](native/CPU.md) 记录 CPU、帧时和画质差异，尚未通过完整验收。离屏、宿主及同机对照测试分别见 `native/smoke.cjs`、`native/host-test.cjs` 和 `native/ab.cjs`。业务接入模式按 DPI 和刷新率合并绘制提交，原有业务窗口统一处理命中。`native/check-sheet.cjs` 对比合成前的物理像素，`native/full-ab.cjs` 在隔离目录内串行测量两种模式的逐宠绘制、帧时和全部应用进程开销。原生进程监听 Windows 音频端点变化，注册失败沿用浏览器设备监听。[完整进程实测](native/APP-RESULTS.md) 包含播放本地提示音前后的对照和未通过项目。原生模式支持组内增删、换装和后台解码，使用 `node native/integration.cjs $root native 1 deploy` 在隔离环境测量满员换装与卸载回收。
+Windows 实验分支可在构建后用 `npm.cmd start -- --native-engine` 显式启动[完整业务接入模式](native/INTEGRATION.md)。独立的原生绘制程序需[单独构建并显式运行](native/README.md)。本地实验包解压后可双击 ArkMatesNative.exe 选择模型，双击实验版托盘图标退出。原版启动方式、版本和配置保持不变。原生版支持多角色并行动画和 Spine 3.8 批量求值，[第三轮实测](native/CPU.md) 记录 CPU、帧时和画质差异，尚未通过完整验收。离屏、宿主及同机对照测试分别见 `native/smoke.cjs`、`native/host-test.cjs` 和 `native/ab.cjs`。业务接入模式按 DPI 和刷新率合并绘制提交，原有业务窗口统一处理命中。`native/check-sheet.cjs` 对比合成前的物理像素，`native/full-ab.cjs` 在隔离目录内串行测量两种模式的逐宠绘制、帧时和全部应用进程开销。原生进程监听 Windows 音频端点变化，注册失败沿用浏览器设备监听。[完整进程实测](native/APP-RESULTS.md) 包含播放本地提示音前后的对照和未通过项目。原生模式支持组内增删、换装和后台解码，换装失败时仅恢复仍与失败请求匹配的角色选择，保留同期修改的缩放等设置。使用 `node native/integration.cjs $root native 1 deploy` 在隔离环境测量满员换装与卸载回收。
 
 ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT、Claude Code、MiniMax Code、Kimi Code 和 MiMo Code 的运行状态。收到权限请求时，干员会说「博士，这里有个权限需要你审批。」点击气泡可尝试切回对应工具。Codex、Claude Code 和 MiMo Code 的审批提醒需要先[安装本地 Hook](#03-ai-工具监测)。播放视频或玩游戏时，可在[软件设置](#05-软件设置)开启全屏自动隐藏，释放桌宠渲染资源。
 

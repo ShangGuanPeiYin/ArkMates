@@ -239,19 +239,26 @@ module.exports=async function run({app,manager,nativeEngine:engine,configStore,B
     manager.removePet(bad);
     const preserved=row();
     const oldFrame=preserved.last.frames;
-    manager.updatePet(id,{operatorId:'010_chen'});
+    manager.updatePet(id,{operatorId:'010_chen',scale:.85});
     await wait('broken costume',()=>engine.record.rejected?.some(r=>r.id===id) && row()===preserved &&
       row().last.frames>oldFrame);
     assert.equal(engine.pid,pid);
     assert.equal((await read()).op,'003_kalts_boc#6');
-    save('preserved on failure',{pid,operator:row().operator,frames:row().last.frames});
-    manager.updatePet(id,{operatorId:'003_kalts_boc#6'});
+    function verifyIdentity() {
+      const saved=JSON.parse(fs.readFileSync(path.join(dir,'config.json'),'utf8')).pets.find(p=>p.id===id);
+      assert.equal(saved.operatorId,'003_kalts_boc#6');
+      assert.equal(saved.scale,.85);
+      assert.equal(configStore.getAll(id).operatorId,saved.operatorId);
+      assert.equal(row().operator,saved.operatorId);
+      return {operator:saved.operatorId,scale:saved.scale};
+    }
+    save('preserved on failure',{pid,...verifyIdentity(),frames:row().last.frames});
     manager.setSuspended(true);
     await wait('suspend',()=>!engine.rows.size && !engine.pid);
     manager.setSuspended(false);
     await wait('resume',()=>loaded(id));
-    save('recreated',row().last);
-    assert.equal(configStore.getAll(id).operatorId,'003_kalts_boc#6');
+    assert.equal((await read()).op,'003_kalts_boc#6');
+    save('recreated',{...verifyIdentity(),pose:row().last});
   }
   assert(!BrowserWindow.getAllWindows().some(win=>win.isVisible()));
   fs.writeFileSync(path.join(dir,'integration.json'),JSON.stringify({log,record:engine?.record},null,2));

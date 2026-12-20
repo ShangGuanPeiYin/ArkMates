@@ -17,7 +17,7 @@ function fixture(launchProcess) {
   };
   const engine=createNativeEngine({launchProcess,ipcMain,manager,hidden:true,
     app:{getAppPath:()=>__dirname},catalog:{getOperatorAssets:id=>({id,atlasPath:__filename})}});
-  return {engine,load:id=>open({sender},id,id),sender,ipcMain,win,manager};
+  return {engine,load:(id,operator=id)=>open({sender},id,operator),sender,ipcMain,win,manager};
 }
 function ready() {
   const child=Object.assign(new EventEmitter(),{pid:123,stdin:new PassThrough(),stdout:new PassThrough(),stderr:new PassThrough()});
@@ -110,6 +110,44 @@ test('live slots reject a broken replacement and ignore stale replies without re
   assert.equal(engine.record.launches,1);
   assert.equal(engine.pid,125);
   assert.deepEqual([...engine.rows.keys()],['primary','other']);
+});
+test('only a failed current selection restores the previous operator, preserving unrelated settings',async t=>{
+  let child;
+  const {engine,load,manager,sender}=fixture(()=>{
+    child=Object.assign(new EventEmitter(),{pid:128,stdin:new PassThrough(),stdout:new PassThrough(),stderr:new PassThrough()});
+    child.kill=()=>child.emit('exit');
+    child.stdin.on('finish',()=>child.emit('exit'));
+    setImmediate(()=>child.stdout.write('ready 0 0 0 1 1 {}\nstarted 1 1 1 live\n'));
+    return child;
+  });
+  t.after(()=>engine.close());
+  const selection={operatorId:'healthy',arkPetsRoot:'first',scale:.75};
+  const instance=manager.getByWebContents(sender);
+  manager.getByWebContents=()=>instance;
+  manager.store.getAll=()=>({...selection});
+  const writes=[];
+  manager.updatePet=(id,patch)=>{
+    writes.push([id,patch]);
+    Object.assign(selection,patch);
+  };
+  await load('pet','healthy');
+  for (const reason of ['newer','same-again','root','current']) {
+    selection.operatorId='broken';
+    selection.arkPetsRoot='first';
+    instance.operatorRevision=1;
+    const blocked=load('pet','broken');
+    const failed=engine.rows.get('pet');
+    if (reason==='newer') selection.operatorId='latest';
+    if (reason==='same-again') instance.operatorRevision=3;
+    if (reason==='root') selection.arkPetsRoot='second';
+    selection.scale=1.2;
+    child.stdout.write('rejected '+failed.slot+' '+failed.token+' invalid PNG\n');
+    await assert.rejects(blocked,/PNG/);
+    assert.equal(engine.rows.get('pet').operator,'healthy');
+    if(reason!=='current') assert.equal(writes.length,0);
+  }
+  assert.deepEqual(writes,[['pet',{operatorId:'healthy'}]]);
+  assert.equal(selection.scale,1.2);
 });
 test('native placement requires both the owning renderer and current token',async t=>{
   const {engine,load,ipcMain,sender}=fixture(ready);

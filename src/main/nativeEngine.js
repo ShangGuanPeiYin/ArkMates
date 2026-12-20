@@ -136,14 +136,37 @@ function createNativeEngine({ app, ipcMain, manager, catalog, hidden = false, la
     child.output.set(Symbol(),line+'\n');
     flush(child);
   }
+  function restoreIdentity(request, previous) {
+    if (!previous || rows.get(request.id)!==previous || previous.operator===request.selection ||
+        previous.wc!==request.wc || previous.wc.isDestroyed()) return;
+    // The selection can change twice before the renderer's next open reaches
+    // us. Match its revision as well as the persisted id, including A→B→A.
+    const instance=manager.getByWebContents(request.wc,request.id);
+    if (!instance || instance.operatorRevision!==request.revision) return;
+    const cfg=manager.store.getAll(request.id);
+    if (cfg.operatorId!==request.selection || cfg.arkPetsRoot!==request.root) return;
+    try {
+      // The regular commit path also updates voice, chat, lore and settings.
+      manager.updatePet(request.id,{operatorId:previous.operator});
+    } catch (error) {
+      const detail='恢复原角色配置失败。'+error.message;
+      console.error(detail);
+      record.failures.push(detail);
+      return detail;
+    }
+  }
   function rejectSlot(row,error) {
+    const previous=row.previous;
+    const reject=row.reject;
+    row.reject=row.resolve=null;
+    remove(row,true);
+    const failure=restoreIdentity(row,previous);
+    if (failure) error+=' '+failure;
     clearTimeout(row.loadTimer);
     record.rejected ??= [];
     record.rejected.push({id:row.id,error});
-    row.reject?.(new Error(error));
-    row.resolve=row.reject=null;
+    reject?.(new Error(error));
     send(row,'error',error);
-    remove(row,true);
   }
   function extend(child) {
     for (const row of rows.values()) {
@@ -289,9 +312,11 @@ function createNativeEngine({ app, ipcMain, manager, catalog, hidden = false, la
   ipcMain.handle('native:open', (event,id,operator) => {
     const instance = manager.getByWebContents(event.sender,id);
     if (!instance || typeof id !== 'string' || stopping) throw Error('角色窗口已失效');
-    const asset = catalog.getOperatorAssets(manager.store.getAll(id).operatorId);
-    if (!asset || asset.id !== operator || !asset.atlasPath || !fs.existsSync(asset.atlasPath))
-      throw Error('找不到当前角色的图集');
+    const cfg=manager.store.getAll(id);
+    const asset = catalog.getOperatorAssets(cfg.operatorId);
+    if (!asset || asset.id !== operator) throw Error('角色选择已改变');
+    const request={id,wc:event.sender,selection:cfg.operatorId,root:cfg.arkPetsRoot,
+      revision:instance.operatorRevision};
     let old = rows.get(id);
     if(old?.previous && old.info && old.state) {
       detach(old.previous);
@@ -302,10 +327,14 @@ function createNativeEngine({ app, ipcMain, manager, catalog, hidden = false, la
       old=rows.get(id);
     }
     const previous=current?.live && old?.info && current.rows.includes(old) ? old : null;
+    if (!asset.atlasPath || !fs.existsSync(asset.atlasPath)) {
+      const failure=restoreIdentity(request,previous);
+      throw Error('找不到当前角色的图集。'+(failure || ''));
+    }
     if(previous) unsubscribe(previous);
     else if(old) remove(old);
     return new Promise((resolve,reject) => {
-      const row = { id, token: ++serial, atlas: asset.atlasPath, operator, wc:event.sender,
+      const row = { ...request, token: ++serial, atlas: asset.atlasPath, operator,
         win:instance.petWindow, previous, resolve,reject };
       rows.set(id,row);
       subscribe(row);
