@@ -52,7 +52,16 @@ struct Spine {
         js(JsCallFunction(fn, argv, static_cast<unsigned short>(size(argv)), &result));
         return result;
     }
+    fs::path metadata;
+    int defaultPma=0;
     int load(fs::path atlas) {
+        auto index=fs::absolute(atlas).parent_path().parent_path().parent_path()/L"models_data.json";
+        if (metadata!=index) {
+            metadata=index;
+            defaultPma=0;
+            if (fs::is_regular_file(index))
+                js(JsNumberToInt(call(L"libraryPma",str(readFile(index))),&defaultPma));
+        }
         auto stem = atlas;
         stem.replace_extension();
         auto path = stem;
@@ -74,7 +83,7 @@ struct Spine {
             memcpy(p, data.data(), len);
         }
         int count;
-        js(JsNumberToInt(call(L"load", str(readFile(atlas)), v), &count));
+        js(JsNumberToInt(call(L"load", str(readFile(atlas)), v, number(defaultPma)), &count));
         return count;
     }
     // Buffer is rooted by the module, valid until the next frame call.

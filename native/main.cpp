@@ -5,10 +5,13 @@ struct Options {
     vector<fs::path> models;
     fs::path capture;
     double dpr=1, seconds=0, scale=.75, opacity=1;
-    int action=0;
+    int action=0, fps=0;
+    bool test=false, show=false;
     Options(int argc, wchar_t** argv) {
         for (int i=1; i<argc; ++i) {
             wstring key=argv[i];
+            if (key==L"--desktop") { show=true; continue; }
+            if (key==L"--check-host") { test=true; continue; }
             if (++i>=argc) throw runtime_error("Expected a value for "+narrow(key));
             wstring value=argv[i];
             if (key==L"--atlas") models.emplace_back(value);
@@ -17,14 +20,18 @@ struct Options {
             else if (key==L"--seconds") seconds=stod(value);
             else if (key==L"--scale") scale=stod(value);
             else if (key==L"--opacity") opacity=stod(value);
+            else if (key==L"--fps") fps=stoi(value);
             else if (key==L"--action") action=stoi(value);
             else throw runtime_error("Invalid option "+narrow(key));
         }
+        if (int(test)+int(show)+int(!capture.empty())!=1 || fps<0 || fps>240) throw runtime_error("Select exactly one mode and valid fps");
         if (models.empty() || models.size()>12 || !(dpr>=1 && dpr<=4 && seconds>=0 && seconds<=3600 &&
             abs(scale)>=0.1 && abs(scale)<=3 && opacity>=.25 && opacity<=1 && action>=0 && action<=2))
             throw runtime_error("Expected 1..12 --atlas paths and valid render options");
     }
 };
+
+#include "host.h"
 
 void capture(const Options& opt, GPU& gpu, Spine& spine) {
     fs::create_directories(opt.capture);
@@ -55,6 +62,7 @@ void capture(const Options& opt, GPU& gpu, Spine& spine) {
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     try {
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         int argc;
         auto argv=CommandLineToArgvW(GetCommandLine(),&argc);
         Options opt(argc,argv);
@@ -63,8 +71,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         {
             Spine spine;
             GPU gpu;
-            if (opt.capture.empty()) throw runtime_error("Specify --capture directory");
-            capture(opt,gpu,spine);
+            if (opt.capture.empty()) desktop(opt,gpu,spine);
+            else capture(opt,gpu,spine);
         }
         CoUninitialize();
         return 0;

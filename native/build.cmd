@@ -11,4 +11,4 @@ node native\bundle.cjs || exit /b
 for %%s in (poseVS outputVS) do fxc /nologo /T vs_5_0 /E %%s /Fo out\%%s.bin native\pet.hlsl || exit /b
 fxc /nologo /T ps_5_0 /E samplePS /Fo out\samplePS.bin native\pet.hlsl || exit /b
 rc /nologo /fo out\native.res native\app.rc || exit /b
-cl /nologo /EHsc /std:c++20 /W4 /O2 /MT /utf-8 /DUNICODE /D_UNICODE /Foout\main.obj native\main.cpp out\native.res /Feout\native\ArkMatesNative.exe /link /subsystem:windows chakrart.lib user32.lib shell32.lib ole32.lib windowscodecs.lib d3d11.lib dxgi.lib dcomp.lib dwmapi.lib psapi.lib
+cl /nologo /EHsc /std:c++20 /W4 /O2 /MT /utf-8 /DUNICODE /D_UNICODE /Foout\main.obj native\main.cpp out\native.res /Feout\native\ArkMatesNative.exe /link /subsystem:windows chakrart.lib user32.lib gdi32.lib shell32.lib ole32.lib windowscodecs.lib d3d11.lib dxgi.lib dcomp.lib dwmapi.lib psapi.lib

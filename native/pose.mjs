@@ -7,7 +7,21 @@ import { BaseTexture, Texture, utils } from '@pixi/core';
 
 Object.defineProperty(Texture, 'WHITE', { value: new Texture(new BaseTexture(null, {width: 1, height: 1})) });
 const actors = [];
-export function load(text, data) {
+// Match AssetCatalog.defaultPma and its per-page override for ArkUnpacker.
+export function libraryPma(index) {
+  try {
+    const raw = JSON.parse(index.replace(/^\uFEFF/, ''));
+    const desc = String(raw.gameDataVersionDescription || '').replace(/\s+/g,' ');
+    const date = /\bDate:\s*(\d{4}-\d{2}-\d{2})\b/i.exec(desc);
+    return Array.isArray(raw.arkPetsCompatibility) && /\bProducer:\s*ArkUnpacker\b/i.test(desc)
+      && date && date[1] >= '2025-03-01' ? 1 : 0;
+  } catch (_) { return 0; }
+}
+export function load(text, data, defaultPma) {
+  if (defaultPma) {
+    text = text.replace(/\r\n/g,'\n').replace(/^([^\n:]+\.png)\n((?:[ \t]*[\w-]+:[^\n]*\n)*)/gim,
+      (all, name, headers) => /^[ \t]*pma:/im.test(headers) ? all : name+'\npma: true\n'+headers);
+  }
   const atlas = new TextureAtlas(text, (_, ready) => ready(new BaseTexture()));
   atlas.pages.forEach((page, i) => {
     if (!page.baseTexture.valid) throw Error('Missing atlas dimensions');
@@ -41,11 +55,16 @@ export function page(id, index) {
   const p = actors[id].atlas.pages[index];
   return (p.pma ? '1' : '0') + p.name;
 }
-export function action(id, kind) {
+export function action(id, kind, walking) {
   const a = actors[id];
   const once = kind === 1;
   a.model.state.setAnimation(0, once ? a.interact : kind === 2 ? a.move : a.idle, !once);
-  if (once) a.model.state.addAnimation(0, a.idle, true, 0);
+  if (once) a.model.state.addAnimation(0, walking ? a.move : a.idle, true, 0);
+}
+
+export function track(id) {
+  const actor = actors[id], entry = actor.model.state.tracks[0];
+  return !entry.loop ? 1 : entry.animation.name === actor.move ? 2 : 0;
 }
 
 // Shared scratch buffer. Record layout: [used floats], then runs of

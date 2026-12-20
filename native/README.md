@@ -21,3 +21,19 @@ node native/smoke.cjs E:\Software_my\ArkMates\ark-models
 ## 验收边界
 
 六例冒烟测试不证明与原版逐像素一致，未覆盖全库、屏幕呈现和性能。此阶段未接入设置、气泡、聊天、监测、更新等完整功能，不能用于替代正式版或估算完整安装包大小。
+
+## 桌面宿主与隐藏检查
+
+```powershell
+node native/host-test.cjs E:\Software_my\ArkMates\ark-models
+```
+
+隐藏测试使用 --check-host，创建六个不显示的 Win32 窗口与 DirectComposition 交换链，直接向本进程模拟鼠标和 DPI 消息，注入全屏状态，检查位置和 Spine 轨道。它不控制真实鼠标，也没有验证可见桌面焦点、穿透、物理显示器切换、任务栏或真实全屏程序。
+
+仅用户主动选择桌面模式时运行下列命令。所有参数仅对本次进程生效，不读取原版配置。省略 --desktop 时不会自动进入桌面。
+
+```powershell
+out\native\ArkMatesNative.exe --desktop --atlas E:\Software_my\ArkMates\ark-models\models\002_amiya\build_char_002_amiya.atlas
+```
+
+可重复 --atlas 添加角色。窗口使用每显示器 DPI、置顶不激活、预乘透明度，默认每 800 毫秒重查刷新率及前台全屏状态，连续两次退出全屏后恢复。仅驱动不报告刷新率时回落到 60 Hz，--fps 可显式指定测试节奏。左键互动、拖动移动、滚轮缩放、右键切换行走与翻转或退出。命中区沿用原版外接矩形加 10 逻辑像素，轮廓内的透明空隙仍可点击。简易行走尚未接入原版重力、路线编辑、定时行为或独立持久化设置。隐藏期间暂停动画与提交，未实现长时间隐藏释放缓冲及设备丢失重建。未验三项无退步，不默认启用。
