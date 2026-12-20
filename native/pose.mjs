@@ -48,7 +48,7 @@ export function load(text, data, defaultPma) {
     return names[0];
   }
   const idle = find(['relax', 'idle', 'default', 'stand']);
-  const move = find(['move', 'walk', 'run']);
+  const move = find(['move', 'walk', 'run', 'move_loop']);
   const interact = find(['interact', 'special', 'attack', 'skill']);
   model.state.setAnimation(0, idle, true);
   model.update(0);

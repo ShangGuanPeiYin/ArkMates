@@ -174,26 +174,6 @@
     return { color: '#64748b', stars: '★★' };
   }
 
-  function resolveAnimations(spine) {
-    const names = (spine.skeleton?.data?.animations || []).map((a) => a.name);
-    const findMatch = (candidates) => {
-      for (const c of candidates) {
-        const exact = names.find((n) => n.toLowerCase() === c.toLowerCase());
-        if (exact) return exact;
-      }
-      for (const c of candidates) {
-        const partial = names.find((n) => n.toLowerCase().includes(c.toLowerCase()));
-        if (partial) return partial;
-      }
-      return names[0] || null;
-    };
-    return {
-      idle: findMatch(['Relax', 'Idle', 'Default', 'Stand']),
-      move: findMatch(['Move', 'Walk', 'Run']),
-      interact: findMatch(['Interact', 'Special', 'Attack', 'Skill']),
-    };
-  }
-
   function applyPreviewStyle() {
     if (!previewSpine || !currentCfg) return;
     const { width, height } = previewApp.screen;
