@@ -51,22 +51,33 @@ struct Sheet {
     }
     // Limit readback to startup, never a steady-state synchronization point.
     void probe(Desktop& desk,const vector<Pet*>& pets) {
-        vector<BYTE> bytes;
+        auto& gpu=desk.gpu;
         for(int i=0;i<int(pets.size());++i) {
             auto& p=*pets[i];
+            if(p.seen) continue;
+            if(p.alphaProbe) {
+                D3D11_MAPPED_SUBRESOURCE mapped{};
+                auto result=gpu.ctx->Map(p.alphaProbe.Get(),0,D3D11_MAP_READ,D3D11_MAP_FLAG_DO_NOT_WAIT,&mapped);
+                if(result==DXGI_ERROR_WAS_STILL_DRAWING) continue;
+                HR(result);
+                for(UINT y=0;y<p.probeH && !p.seen;++y) {
+                    auto row=static_cast<const BYTE*>(mapped.pData)+y*mapped.RowPitch;
+                    for(UINT x=0;x<p.probeW;++x) if(row[x*4+3]) {p.seen=true;break;}
+                }
+                gpu.ctx->Unmap(p.alphaProbe.Get(),0);
+                p.alphaProbe.Reset();
+            }
             if(p.seen || p.invisibleTime>=3.) continue;
             p.invisibleTime+=min(.25,desk.animation[p.id].input.dt);
             if(p.invisibleTime<p.nextProbe) continue;
-            if(bytes.empty()) {
-                Texture tex;
-                HR(chain->GetBuffer(0,IID_PPV_ARGS(&tex)));
-                bytes=desk.gpu.read(tex.Get());
-            }
             auto cell=origin(i);
-            for(int y=0;y<cellH&&!p.seen;y++) {
-                size_t offset=4*(size_t(cell.y+y)*width+cell.x)+3;
-                for(int x=0;x<cellW;x++,offset+=4) if(bytes[offset]) {p.seen=true;break;}
-            }
+            p.probeW=cellW;
+            p.probeH=cellH;
+            p.alphaProbe=gpu.texture(p.probeW,p.probeH,0);
+            Texture tex;
+            HR(chain->GetBuffer(0,IID_PPV_ARGS(&tex)));
+            D3D11_BOX box{UINT(cell.x),UINT(cell.y),0,UINT(cell.x+cellW),UINT(cell.y+cellH),1};
+            gpu.ctx->CopySubresourceRegion(p.alphaProbe.Get(),0,0,0,0,tex.Get(),0,&box);
             p.nextProbe=p.invisibleTime+.25;
         }
     }
@@ -86,7 +97,7 @@ struct Sheet {
                 throw runtime_error("Sheet capture failed");
         }
     }
-    void render(Desktop& desk,const vector<Pet*>& pets,Pose* poses,SceneCost* cost,const fs::path* dir) {
+    bool render(Desktop& desk,const vector<Pet*>& pets,Pose* poses,SceneCost* cost,const fs::path* dir) {
         auto& gpu=desk.gpu;
         auto& surface=*pets.front()->surface;
         auto at=cost ? Clock::now() : Clock::time_point{};
@@ -114,23 +125,28 @@ struct Sheet {
         if(dir) capture(desk,*dir,surface);
         probe(desk,pets);
         HR(chain->Present(0,0));
-        if(previous!=generation) HR(desk.compositor->Commit());
         if(cost) {cost->present+=ms(at); ++cost->presents;}
         for(auto p:pets) desk.animation[p->id].input.active=false;
+        return previous!=generation;
     }
 };
 struct Sheets {
     using Key=pair<unsigned,long long>;
     map<Key,Sheet> groups;
-    Pose poses[12];
-    void draw(Desktop& desk,vector<unique_ptr<Pet>>& pets,SceneCost* cost,const fs::path* dir=nullptr) {
+    Pose poses[13];
+    void draw(Desktop& desk,vector<unique_ptr<Pet>>& pets,SceneCost* cost,const fs::path* dir=nullptr,bool commit=false) {
         map<Key,vector<Pet*>> ready;
         for(auto& pet:pets) if(pet && desk.animation[pet->id].input.active) {
             poses[pet->id]=Pose{};
             ready[{pet->dpi,pet->period.count()}].push_back(pet.get());
         }
         for(auto& [key,actors]:ready)
-            groups[key].render(desk,actors,poses,cost,dir);
+            commit|=groups[key].render(desk,actors,poses,cost,dir);
+        if(commit) {
+            auto at=cost ? Clock::now() : Clock::time_point{};
+            HR(desk.compositor->Commit());
+            if(cost) cost->position+=ms(at);
+        }
         // Retain unmodified content for slower displays until they are due.
         erase_if(groups,[&](auto& item) {
             for(auto& pet:pets) if(pet && Key{pet->dpi,pet->period.count()}==item.first) return false;

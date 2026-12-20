@@ -84,6 +84,33 @@ test('audio endpoints wake every actor and pose messages share one page IPC',asy
   assert.equal(sent[0][0],'native:poses');
   assert.deepEqual(sent[0][1].map(p=>p[2].track),[1,0]);
 });
+test('live slots reject a broken replacement and ignore stale replies without relaunch',async t=>{
+  let child;
+  const {engine,load,ipcMain,sender}=fixture(()=>{
+    child=Object.assign(new EventEmitter(),{pid:125,stdin:new PassThrough(),stdout:new PassThrough(),stderr:new PassThrough()});
+    child.kill=()=>child.emit('exit');
+    child.stdin.on('finish',()=>child.emit('exit'));
+    setImmediate(()=>child.stdout.write('ready 0 0 0 1 1 {"idle":"Idle"}\nstarted 1 1 1 live\n'));
+    return child;
+  });
+  t.after(()=>engine.close());
+  await load('primary');
+  const first=load('second');
+  const previous=engine.rows.get('second').token;
+  const cancelled=assert.rejects(first,/卸载/);
+  ipcMain.emit('native:drop',{sender},'second',previous);
+  await cancelled;
+  const second=load('second');
+  const token=engine.rows.get('second').token;
+  child.stdout.write('added 1 '+previous+' 0 0 3 3 {}\nrejected 1 '+token+' invalid PNG\n');
+  await assert.rejects(second,/PNG/);
+  const recovered=load('other');
+  child.stdout.write('added 1 '+engine.rows.get('other').token+' 0 0 2 2 {"idle":"Relax"}\n');
+  assert.equal((await recovered).animations.idle,'Relax');
+  assert.equal(engine.record.launches,1);
+  assert.equal(engine.pid,125);
+  assert.deepEqual([...engine.rows.keys()],['primary','other']);
+});
 test('native placement requires both the owning renderer and current token',async t=>{
   const {engine,load,ipcMain,sender}=fixture(ready);
   t.after(()=>engine.close());

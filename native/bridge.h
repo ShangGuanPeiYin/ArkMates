@@ -1,10 +1,10 @@
 #pragma once
 #include <sstream>
+#include <deque>
 #include "sheet.h"
 #include "audio-events.h"
 
-// A private, inherited pipe for one complete deployment. Only the parent
-// chooses atlas paths (argv) and HWNDs. No server socket or window messages
+// A private, inherited pipe. Only the parent chooses atlas paths and HWNDs. No server socket or window messages
 // that accept filenames, script, input injection or arbitrary commands.
 struct Placement {
     HWND host=nullptr;
@@ -16,11 +16,13 @@ struct Placement {
 };
 struct Link {
     Placement layout;
-    bool dirty=true,placed=false;
+    bool dirty=true,placed=false,newSlot=false;
     unsigned lastSequence=0;
     int lastTrack=-1;
     uint64_t frames=0;
-    POINT position{};
+    POINT position{},anchor{};
+    int extendedW=0,extendedH=0;
+    float subpixel=0;
     Clock::time_point sample{};
     float sx=1,sy=1;
     RECT sent{};
@@ -41,7 +43,7 @@ struct Link {
         dirty=true;
         layout=next;
     }
-    bool prepare(Pet& pet,Clock::time_point now,bool test,SceneCost* cost) {
+    bool prepare(Pet& pet,Clock::time_point now,bool test,SceneCost* cost,bool& commit) {
         auto& p=layout;
         if(!p.active || !p.host) return false;
         if(!IsWindow(p.host) || (!test && !IsWindowVisible(p.host))) {
@@ -51,6 +53,11 @@ struct Link {
         }
         // One timeline per refresh rate. All actors on the same display
         // advance together, including those that joined a running scene.
+        if(newSlot) {
+            if(!pet.desk.animation.firstFrame(pet.id,pet.requested,pet.scale,pet.opacity)) return false;
+            newSlot=false;
+            pet.last=now;
+        }
         if(now<pet.deadline) return false;
         if(p.dpi!=pet.dpi) { pet.resize(p.dpi); placed=false; }
         if(dirty || !placed) {
@@ -60,14 +67,38 @@ struct Link {
                 sx=nextX; sy=nextY;
                 D2D_MATRIX_3X2_F transform{sx,0,0,sy,0,0};
                 HR(pet.visual->SetTransform(transform));
-                HR(pet.desk.compositor->Commit());
+                commit=true;
             }
             POINT pt{LONG(round(p.x*p.dpi/96.)),LONG(round(p.y*p.dpi/96.))};
             if(!ClientToScreen(p.host,&pt)) return false;
-            if(!placed || pt.x!=position.x || pt.y!=position.y || resized) {
+            const double physicalX=p.x*p.dpi/96.;
+            const float fraction=float(physicalX-round(physicalX));
+            if(!placed || pt.x!=position.x || pt.y!=position.y || fraction!=subpixel || resized) {
+                // The input-transparent window has room for ordinary motion.
+                // Between edge crossings only the visual offset changes.
                 auto at=cost ? Clock::now() : Clock::time_point{};
-                require(SetWindowPos(pet.hwnd,p.host,pt.x,pt.y,int(ceil(pet.surface->physicalW*sx)),
-                    int(ceil(pet.surface->physicalH*sy)),SWP_NOACTIVATE|SWP_NOOWNERZORDER)!=0,"Native placement");
+                int w=int(ceil(pet.surface->physicalW*sx)),h=int(ceil(pet.surface->physicalH*sy));
+                if(!placed || pt.x<=anchor.x || pt.y<=anchor.y ||
+                        pt.x+w>=anchor.x+extendedW || pt.y+h>=anchor.y+extendedH) {
+                    const int slack=MulDiv(96,pet.dpi,96);
+                    anchor={pt.x-slack,pt.y-slack};
+                    extendedW=w+slack*2;
+                    extendedH=h+slack*2;
+                    require(SetWindowPos(pet.hwnd,p.host,anchor.x,anchor.y,extendedW,extendedH,
+                        SWP_NOACTIVATE|SWP_NOOWNERZORDER)!=0,"Native placement");
+                }
+                subpixel=fraction;
+                const float offset=float(pt.x-anchor.x)+fraction;
+                HR(pet.visual->SetOffsetX(offset));
+                HR(pet.visual->SetOffsetY(float(pt.y-anchor.y)));
+                commit=true;
+                if(test) {
+                    RECT bounds{};
+                    require(GetWindowRect(pet.hwnd,&bounds) && bounds.left==anchor.x && bounds.top==anchor.y
+                        && bounds.right>=pt.x+w && bounds.bottom>=pt.y+h && bounds.left<=pt.x && bounds.top<=pt.y,
+                        "Native tile outside window");
+                    require(abs(bounds.left+double(offset)-pt.x-fraction)<.001,"Fractional position lost");
+                }
                 if(cost) cost->position+=ms(at);
                 position=pt;
             }
@@ -135,8 +166,90 @@ struct BridgeMeasurement {
         frames.clear();
     }
 };
+// Handles are stable slot indices. Pipe order is authoritative: old pose
+// replies always precede the acknowledgement for a reused slot.
+struct Deployment {
+    const Options& options;
+    Desktop& desk;
+    Sheets& sheets;
+    vector<Link>& links;
+    vector<unique_ptr<Pet>>& pets;
+    struct Request {
+        unsigned id;
+        uint64_t token;
+        int pma;
+        string path;
+        bool started=false,cancelled=false;
+    };
+    deque<Request> queue;
+    Clock::time_point shrink{};
+    void reclaim(Clock::time_point now) {
+        desk.animation.reclaim(now);
+        if(shrink==Clock::time_point{} || now<shrink || !queue.empty()) return;
+        shrink={};
+        // No D3D resources are destroyed on an animation worker. Detach old
+        // scratch allocations together after the deployment has settled.
+        desk.surfaces.clear();
+        for(auto& pet:pets) if(pet) pet->surface=desk.acquire(pet->dpi);
+        desk.gpu.stream.Reset();
+        desk.gpu.capacity=0;
+        vector<float>().swap(desk.gpu.verticesCPU);
+    }
+    void drop(unsigned id) {
+        for(auto& job:queue) if(job.id==id) job.cancelled=true;
+        if(id>=pets.size()) return;
+        if(pets[id]) {
+            for(auto& [key,sheet]:sheets.groups) sheet.members.clear();
+            pets[id].reset();
+            shrink=Clock::now()+chrono::seconds(2);
+        }
+        links[id]=Link{};
+        desk.animation.removeActor(id);
+        erase_if(desk.gpu.cache,[&](auto& element) {
+            for(auto& pet:pets) if(pet) for(auto& view:pet->pages)
+                if(view.Get()==element.second.Get()) return false;
+            return true;
+        });
+    }
+    void pump() {
+        if(queue.empty()) return;
+        auto& job=queue.front();
+        if(job.cancelled && !job.started) {queue.pop_front();return;}
+        const auto id=job.id;
+        const auto token=job.token;
+        if(pets.size()<13) { pets.resize(13); links.resize(13); }
+        require(!pets[id],"Native slot still occupied");
+        try {
+            if(!job.started) {
+                auto file=fs::path(wide(job.path));
+                desk.animation.beginAsync(file,job.pma);
+                job.started=true;
+                return;
+            } else {
+                if(!desk.animation.finishAsync(int(id),job.cancelled)) return;
+                if(job.cancelled) {queue.pop_front();return;}
+            }
+            auto& pet=pets[id];
+            pet=make_unique<Pet>(desk,int(id),options);
+            pet->period=chrono::nanoseconds(1000000000/pet->refresh());
+            pet->requested=-1;
+            links[id].newSlot=true;
+            Pose pose;
+            pose.parse(desk.animation.frame(id),pet->pages.size(),desk.gpu.verticesCPU);
+            cout<<"added "<<id<<" "<<token<<" "<<pose.left<<" "<<pose.top<<" "<<pose.right<<" "
+                <<pose.bottom<<" "<<desk.animation[id].description<<endl;
+        } catch(const exception& e) {
+            drop(id);
+            string error=e.what();
+            replace(error.begin(),error.end(),'\n',' ');
+            replace(error.begin(),error.end(),'\r',' ');
+            cout<<"rejected "<<id<<" "<<token<<" "<<error.substr(0,500)<<endl;
+        }
+        queue.pop_front();
+    }
+};
 bool readCommands(HANDLE pipe,string& buffer,const Options& opt,vector<Link>& links,
-                  BridgeMeasurement& metric,GPU& gpu,
+                  BridgeMeasurement& metric,GPU& gpu,Deployment& live,
                   vector<unique_ptr<Pet>>& pets) {
     DWORD available=0;
     if(!PeekNamedPipe(pipe,nullptr,0,nullptr,&available,nullptr)) return false;
@@ -162,10 +275,24 @@ bool readCommands(HANDLE pipe,string& buffer,const Options& opt,vector<Link>& li
         }
         if(opt.bridgeHidden && command=="end") { metric.finish(gpu); continue; }
         unsigned id;
+        if(command=="drop") {
+            require((line>>id) && id<13,"Invalid native slot");
+            live.drop(id);
+            continue;
+        }
+        if(command=="add") {
+            uint64_t token;
+            int pma;
+            string path;
+            require((line>>id>>token>>pma) && id<13 && (pma==0 || pma==1) &&
+                (getline(line>>ws,path)) && !path.empty() && path.size()<131072,"Invalid live model");
+            live.queue.push_back({id,token,pma,std::move(path)});
+            continue;
+        }
         uintptr_t handle=0;
         Placement p;
         require(command=="place" && (line>>id>>handle>>p.x>>p.y>>p.w>>p.h>>p.dpi>>p.scale>>p.alpha
-            >>p.active>>p.sequence>>p.kind>>p.speed) && id<links.size() &&
+            >>p.active>>p.sequence>>p.kind>>p.speed) && id<links.size() && pets[id] &&
             abs(p.x)<100000 && abs(p.y)<100000 && p.w>=1 && p.w<2000 && p.h>=1 && p.h<2000 &&
             p.dpi>=48 && p.dpi<=768 && abs(p.scale)>=.05 && abs(p.scale)<=8 &&
             p.alpha>=.25 && p.alpha<=1 && p.speed>=0 && p.speed<=20 && p.kind>=0 && p.kind<=3,
@@ -176,7 +303,7 @@ bool readCommands(HANDLE pipe,string& buffer,const Options& opt,vector<Link>& li
         else require(pid==opt.bridgeParent,"Window outside parent process");
         links[id].apply(*pets[id],p);
     }
-    require(buffer.size()<4096,"Oversized native command");
+    require(buffer.size()<131328,"Oversized native command");
     return true;
 }
 void registerPetClass() {
@@ -243,17 +370,19 @@ void bridge(const Options& opt,GPU& gpu,Spine& spine) {
              << pose.bottom << " " << desk.animation[pet->id].description << "\n";
     }
     AudioWatch audio;
-    cout<<"started "<<pets.size()<<" "<<desk.animation.concurrency()<<" "<<audio.registered<<endl;
+    cout<<"started "<<pets.size()<<" "<<desk.animation.concurrency()<<" "<<audio.registered<<" live"<<endl;
     HANDLE timer=CreateWaitableTimerEx(nullptr,nullptr,CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,TIMER_ALL_ACCESS);
     if(!timer) timer=CreateWaitableTimer(nullptr,FALSE,nullptr);
     require(timer!=nullptr,"Native bridge timer");
     auto probe=Clock::now();
     string buffer;
     BridgeMeasurement metric;
+    Deployment live{opt,desk,sheets,links,pets};
     cout.precision(12);
     for(;;) {
         auto incoming=metric.enabled ? Clock::now() : Clock::time_point{};
-        if(!readCommands(pipe,buffer,opt,links,metric,gpu,pets)) break;
+        if(!readCommands(pipe,buffer,opt,links,metric,gpu,live,pets)) break;
+        live.pump();
         SceneCost measurement;
         SceneCost* cost=metric.enabled ? &measurement : nullptr;
         if(cost && incoming!=Clock::time_point{}) cost->pipe=ms(incoming);
@@ -265,18 +394,19 @@ void bridge(const Options& opt,GPU& gpu,Spine& spine) {
         }
         auto now=Clock::now();
         if(now>=probe) {
-            for(auto& pet:pets) {
+            live.reclaim(now);
+            for(auto& pet:pets) if(pet) {
                 auto& link=links[pet->id];
                 link.dirty=true;
                 pet->period=chrono::nanoseconds(1000000000/pet->refresh());
             }
             probe=now+chrono::milliseconds(500);
         }
-        bool ready=false;
+        bool ready=false,commit=false;
         auto next=now+chrono::milliseconds(24);
-        for(auto& pet:pets) {
+        for(auto& pet:pets) if(pet) {
             auto& link=links[pet->id];
-            if(link.prepare(*pet,now,opt.bridgeHidden,cost)) ready=true;
+            if(link.prepare(*pet,now,opt.bridgeHidden,cost,commit)) ready=true;
             if(link.layout.active && pet->deadline>now) next=min(next,pet->deadline);
         }
         if(ready) {
@@ -284,9 +414,9 @@ void bridge(const Options& opt,GPU& gpu,Spine& spine) {
             desk.animation.step();
             if(cost) cost->animation=ms(at);
             unsigned submitted=0;
-            for(auto& pet:pets) if(desk.animation[pet->id].input.active) submitted|=1u<<pet->id;
-            sheets.draw(desk,pets,cost);
-            for(auto& pet:pets) if(submitted&(1u<<pet->id))
+            for(auto& pet:pets) if(pet && desk.animation[pet->id].input.active) submitted|=1u<<pet->id;
+            sheets.draw(desk,pets,cost,nullptr,commit);
+            for(auto& pet:pets) if(pet && (submitted&(1u<<pet->id)))
                 links[pet->id].complete(*pet,now,opt.bridgeHidden,cost,sheets.poses[pet->id]);
             if(cost) at=Clock::now();
             cout.flush();

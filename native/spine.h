@@ -106,7 +106,7 @@ struct Spine {
         }
         throw runtime_error("Missing skeleton for "+narrow(atlas));
     }
-    int load(fs::path atlas,int catalogPma=-1) {
+    int load(fs::path atlas,int catalogPma=-1,int slot=-1) {
         auto index=fs::absolute(atlas).parent_path().parent_path().parent_path()/L"models_data.json";
         if (catalogPma>=0) defaultPma=catalogPma;
         else if (metadata!=index) {
@@ -128,7 +128,7 @@ struct Spine {
             memcpy(p, data.data(), len);
         }
         int count;
-        js(JsNumberToInt(call(L"load", str(readFile(atlas)), v, number(defaultPma)), &count));
+        js(JsNumberToInt(call(L"load", str(readFile(atlas)), v, number(defaultPma), number(slot)), &count));
         return count;
     }
     // Buffer is rooted by the module, valid until the next frame call.

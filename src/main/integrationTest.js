@@ -94,6 +94,60 @@ module.exports=async function run({app,manager,nativeEngine:engine,configStore,B
       assert.equal(await settings('window.arkPet.getLoginStartup()'),null);
       assert.deepEqual(failures,[]);
     } finally { server.closeAllConnections(); server.close(); }
+  } else if(process.env.ARK_TEST_CASE==='deploy') {
+    assert(engine && manager.instances.size===1);
+    const pid=engine.pid, first=row(), slot=first.slot;
+    const primary=manager.active;
+    primary.send('walk:state',{moving:true,facing:1,animTimeScale:1});
+    await wait('first walking',()=>row().last.track===2);
+    const mark=async label=>{
+      const index=engine.record.metrics.length;
+      engine.sample('sample');
+      await wait('native sample',()=>engine.record.metrics.length>index);
+      const state=engine.record.metrics[index];
+      save(label,{count:engine.rows.size,frames:row().last.frames,private:state.processes[0].memory.privateBytes,
+        working:state.processes[0].memory.workingSetSize,local:state.localBytes});
+    };
+    const siblings=[];
+    const names=['003_kalts_boc#6','1019_siege2_epoque#50','1028_texas2_epoque#36','009_12fce',
+      '10003_trwlpl','1258_durman','010_chen','017_huang','101_sora','1011_lava2','1012_skadi2'];
+    await mark('one');
+    engine.sample('begin');
+    for(const name of names) {
+      manager.addPet({operatorId:name,walk:{enabled:false}});
+      const sibling=manager.active.id;
+      siblings.push(sibling);
+      await wait('added '+name,()=>loaded(sibling));
+      assert.equal(engine.pid,pid);
+    }
+    await mark('full');
+    const key=siblings.at(-1);
+    for(const name of names.slice(0,10)) {
+      const start=Date.now();
+      const before=row().last.frames;
+      manager.updatePet(key,{operatorId:name});
+      await wait('costume '+name,async()=>row(key)?.operator===name && !row(key)?.previous &&
+        await loaded(key) && row().last.frames>before);
+      assert.equal(engine.pid,pid);
+      assert.equal(row(),first);
+      assert.equal(row().last.track,2);
+      save('costume',{name,elapsed:Date.now()-start,frames:row().last.frames-before});
+    }
+    await mark('swapped');
+    for(const sibling of siblings) manager.removePet(sibling);
+    await wait('one survivor',()=>engine.rows.size===1);
+    await delay(13000);
+    await mark('released');
+    engine.sample('end');
+    await wait('timing',()=>engine.record.timing?.length>1);
+    const a=engine.record.timing;
+    const gaps=a.slice(1).map((f,i)=>f[0]-a[i][0]);
+    const missing=a.filter(f=>!(f[2]&(1<<slot))).length;
+    save('survivor',{pid,frames:a.length,missing,over30:gaps.filter(n=>n>30).length,
+      longest:Math.max(...gaps),maxPipe:Math.max(...a.map(f=>f[8]))});
+    assert.equal(missing,0);
+    assert.equal(engine.pid,pid);
+    assert.equal(engine.record.launches,1);
   } else if(process.env.ARK_TEST_CASE!=='features') {
     const results=await require('./integrationMetrics')({app,manager,engine});
     save('metrics',results);
@@ -131,11 +185,29 @@ module.exports=async function run({app,manager,nativeEngine:engine,configStore,B
     manager.updatePet(id,{operatorId:'003_kalts_boc#6'});
     await wait('skin',async()=> (await read()).op==='003_kalts_boc#6' && row()?.last?.seen);
     save('skin',row().operator);
+    const livePid=engine.pid;
+    const liveToken=row().token;
+    const beforeAdd=row().last.frames;
+    primary.send('walk:state',{moving:true,facing:1,animTimeScale:1});
+    await wait('primary moving',()=>row().last.track===2);
     manager.addPet({operatorId:'002_amiya',walk:{enabled:false}});
     const other=manager.active.id;
     assert.notEqual(other,id);
     await wait('second',async()=>await loaded(other) && await loaded(id));
+    assert.equal(engine.pid,livePid);
+    assert.equal(row().token,liveToken);
+    assert(row().last.frames>beforeAdd && row().last.track===2);
     save('pair',[row().last,row(other).last]);
+    const beforeSwap=row().last.frames;
+    const siblingToken=row(other).token;
+    manager.updatePet(other,{operatorId:'1019_siege2_epoque#50'});
+    await wait('live costume',async()=>row(other)?.token>siblingToken && row(other)?.operator==='1019_siege2_epoque#50' &&
+      await loaded(other) && row().last.frames>beforeSwap);
+    assert.equal(engine.pid,livePid);
+    assert.equal(row().token,liveToken);
+    assert.equal(row().last.track,2);
+    save('live costume',{pid:livePid,beforeAdd,beforeSwap,healthy:row().last,sibling:row(other).last});
+    primary.send('walk:state',{moving:false,facing:1});
     manager.removePet(other);
     await wait('remove',()=>engine.rows.size===1 && !row(other));
     manager.addPet({operatorId:'1011_wizard',walk:{enabled:false}});
@@ -148,7 +220,9 @@ module.exports=async function run({app,manager,nativeEngine:engine,configStore,B
     assert(row().last.frames>first && row().last.seen);
     save('invisible sibling',{healthy:row().last,invisible:row(invisible).last});
     manager.removePet(invisible);
-    await wait('healthy',()=>engine.pid!==alive && row().last.seen);
+    const beforeRemove=row().last.frames;
+    await wait('healthy',()=>engine.rows.size===1 && row().last.seen && row().last.frames>beforeRemove);
+    assert.equal(engine.pid,livePid);
     const pid=engine.pid;
     // Only damage a PNG within this run's disposable copy, after catalog load.
     const brokenDir=path.join(dir,'ark-models','models','010_chen');
@@ -163,6 +237,15 @@ module.exports=async function run({app,manager,nativeEngine:engine,configStore,B
     await wait('still animating',()=>row().last.frames>atFailure);
     save('bad sibling',{pid,healthy:row().last,rejected:engine.record.rejected});
     manager.removePet(bad);
+    const preserved=row();
+    const oldFrame=preserved.last.frames;
+    manager.updatePet(id,{operatorId:'010_chen'});
+    await wait('broken costume',()=>engine.record.rejected?.some(r=>r.id===id) && row()===preserved &&
+      row().last.frames>oldFrame);
+    assert.equal(engine.pid,pid);
+    assert.equal((await read()).op,'003_kalts_boc#6');
+    save('preserved on failure',{pid,operator:row().operator,frames:row().last.frames});
+    manager.updatePet(id,{operatorId:'003_kalts_boc#6'});
     manager.setSuspended(true);
     await wait('suspend',()=>!engine.rows.size && !engine.pid);
     manager.setSuspended(false);

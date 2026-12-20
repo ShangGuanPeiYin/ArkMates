@@ -103,7 +103,8 @@ function createNativeEngine({ app, ipcMain, manager, catalog, hidden = false, la
     record.failures.push(error);
     console.error('原生引擎错误', error);
     for (const row of child.rows) {
-      if (rows.get(row.id) !== row) continue;
+      if (!row || rows.get(row.id) !== row) continue;
+      clearTimeout(row.loadTimer);
       row.reject?.(new Error(error));
       row.reject = row.resolve = null;
       send(row, 'error', error);
@@ -131,21 +132,71 @@ function createNativeEngine({ app, ipcMain, manager, catalog, hidden = false, la
     current.output.set(index, ['place',index,handle,x,y,width,height,dpi,scale,opacity,+active,sequence,kind,speed].join(' ')+'\n');
     flush(current);
   }
+  function control(child,line) {
+    child.output.set(Symbol(),line+'\n');
+    flush(child);
+  }
+  function rejectSlot(row,error) {
+    clearTimeout(row.loadTimer);
+    record.rejected ??= [];
+    record.rejected.push({id:row.id,error});
+    row.reject?.(new Error(error));
+    row.resolve=row.reject=null;
+    send(row,'error',error);
+    remove(row,true);
+  }
+  function extend(child) {
+    for (const row of rows.values()) {
+      if(child.rows.includes(row)) continue;
+      let index=child.rows.indexOf(null);
+      if(index<0) index=child.rows.length;
+      // Slot 12 is an unplaced replacement, even at the 12-actor limit.
+      if(index>=13 && row.previous) continue;
+      if(index>=13 || /[\r\n\0]/.test(row.atlas)) {
+        rejectSlot(row,'无效的原生图集路径或角色数量超限');
+        continue;
+      }
+      child.rows[index]=row;
+      row.slot=index;
+      row.loadTimer=setTimeout(()=>{
+        if(child===current && child.rows[index]===row) rejectSlot(row,'原生模型加载超时');
+      },30000);
+      control(child,['add',index,row.token,+!!catalog.defaultPma,row.atlas].join(' '));
+    }
+  }
   function schedule() {
     clearTimeout(timer);
     retire(pending);
     pending = null;
     if (!rows.size || stopping) { retire(current); current = null; return; }
+    if (current?.live) { extend(current); return; }
     if (current && current.rows.length===rows.size && current.rows.every(r=>rows.get(r.id)===r)) return;
     timer = setTimeout(launch, 40);
   }
-  function remove(row) {
+  function remove(row,restore=false) {
     if (rows.get(row.id) !== row) return;
     rows.delete(row.id);
     row.reject?.(new Error('角色已卸载'));
     unsubscribe(row);
-    if (row.state) { row.state.active = false; publish(row); }
+    clearTimeout(row.loadTimer);
+    detach(row);
+    if(row.previous) {
+      const old=row.previous;
+      row.previous=null;
+      if(restore && current?.rows.includes(old) && !old.wc.isDestroyed()) {
+        rows.set(old.id,old);
+        subscribe(old);
+      } else detach(old);
+    }
     schedule();
+  }
+  function detach(row) {
+    const index=current?.rows.indexOf(row) ?? -1;
+    if(current?.live && index>=0) {
+      current.rows[index]=null;
+      current.output.delete(index);
+      control(current,'drop '+index);
+    } else if (row.state) { row.state.active = false; publish(row); }
   }
   function launch() {
     const list = [...rows.values()];
@@ -189,19 +240,40 @@ function createNativeEngine({ app, ipcMain, manager, catalog, hidden = false, la
           retire(current);
           current = child;
           pending = null;
+          child.live=fields[4]==='live';
+          child.audioWatch=fields[3]==='1';
           for (const r of list) {
+            r.slot=list.indexOf(r);
             r.info = {...ready.get(r),audioWatch:fields[3]==='1'};
             r.resolve?.({ token: r.token, ...r.info });
             r.resolve = r.reject = null;
             publish(r);
           }
+          ready.clear();
+        } else if((fields[0]==='added' || fields[0]==='rejected') && child===current &&
+                  row && row.token===Number(fields[2]) && rows.get(row.id)===row) {
+          clearTimeout(row.loadTimer);
+          if(fields[0]==='rejected') {
+            rejectSlot(row,'无法加载原生角色。请检查图集、骨骼和 PNG。'+fields.slice(3).join(' '));
+            return;
+          }
+          row.info={bounds:fields.slice(3,7).map(Number),animations:JSON.parse(fields.slice(7).join(' ')),
+            audioWatch:child.audioWatch};
+          row.resolve?.({token:row.token,...row.info});
+          row.resolve=row.reject=null;
+          publish(row);
         } else if(fields[0]==='audio-change' && child===current) {
           for(const instance of manager.instances.values()) instance.send('audio:wake');
-        } else if (fields[0] === 'pose' && current === child && row && rows.get(row.id) === row) {
+        } else if (fields[0] === 'pose' && current === child && row?.info && (rows.get(row.id) === row || rows.get(row.id)?.previous===row)) {
           const [sequence,track,frames,left,top,right,bottom,dpi,x,y,seen] = fields.slice(2).map(Number);
           if (![sequence,track,frames,left,top,right,bottom,dpi,x,y,seen].every(Number.isFinite))
             throw Error('无效的原生绘制回执');
           row.last = {sequence,track,frames,bounds:[left,top,right,bottom],dpi,x,y,seen};
+          if(row.previous && (seen || !(right>left && bottom>top) || frames>=180)) {
+            detach(row.previous);
+            row.previous=null;
+            schedule();
+          }
           queuePose(row);
         } else if (fields[0] === 'footprint' && hidden) {
           record.footprint ??= [];
@@ -220,18 +292,29 @@ function createNativeEngine({ app, ipcMain, manager, catalog, hidden = false, la
     const asset = catalog.getOperatorAssets(manager.store.getAll(id).operatorId);
     if (!asset || asset.id !== operator || !asset.atlasPath || !fs.existsSync(asset.atlasPath))
       throw Error('找不到当前角色的图集');
-    const old = rows.get(id);
-    if (old) remove(old);
+    let old = rows.get(id);
+    if(old?.previous && old.info && old.state) {
+      detach(old.previous);
+      old.previous=null;
+    }
+    if (old?.previous) {
+      remove(old,true);
+      old=rows.get(id);
+    }
+    const previous=current?.live && old?.info && current.rows.includes(old) ? old : null;
+    if(previous) unsubscribe(previous);
+    else if(old) remove(old);
     return new Promise((resolve,reject) => {
       const row = { id, token: ++serial, atlas: asset.atlasPath, operator, wc:event.sender,
-        win:instance.petWindow, resolve,reject };
+        win:instance.petWindow, previous, resolve,reject };
       rows.set(id,row);
       subscribe(row);
       schedule();
     });
   });
   ipcMain.on('native:place', (event,id,token,state) => {
-    const row = rows.get(id);
+    const target=rows.get(id);
+    const row=target?.previous?.token===token ? target.previous : target;
     if (!row || row.token !== token || row.wc !== event.sender || !state) return;
     const {x,y,width,height,dpi,scale,opacity,sequence,kind,speed,active} = state;
     if (![x,y,width,height,dpi,scale,opacity,sequence,kind,speed].every(Number.isFinite) ||
@@ -240,11 +323,20 @@ function createNativeEngine({ app, ipcMain, manager, catalog, hidden = false, la
         opacity<.25 || opacity>1 || !Number.isSafeInteger(sequence) || sequence<0 || sequence>0xffffffff ||
         ![0,1,2,3].includes(kind) || speed<0 || speed>20 || typeof active!=='boolean') return;
     row.state = state;
+    if(row.previous && row.info && !state.active) {
+      detach(row.previous);
+      row.previous=null;
+      schedule();
+    }
     publish(row);
   });
   ipcMain.on('native:drop', (event,id,token) => {
     const row=rows.get(id);
-    if (row && row.wc===event.sender && row.token===token) remove(row);
+    // The old page model releases its lease before placing its successor.
+    // Keep the old native visual until the first valid placement arrives.
+    if(!row || row.wc!==event.sender) return;
+    if(row.token===token) remove(row,true);
+    else if(row.previous?.token===token && !row.info) remove(row);
   });
   return {
     record, rows, get pid() { return current?.pid; },

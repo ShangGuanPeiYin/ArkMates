@@ -6,7 +6,7 @@
 
 先按 [实验说明](README.md) 安装依赖及构建。主动使用时，在根目录运行 `npm.cmd start -- --native-engine`。未指定 ARK_TRIAL 时使用 out/native/ArkMatesNative.exe，指定 trial 时使用 out/trial 下的同名文件。原生模式使用 %APPDATA% 下的 ArkMates-Native-Experimental 目录，不导入正式版配置。初次使用可在设置中选择本地素材目录。退出后用 `npm.cmd start` 启动原版。未生成完整应用安装包。
 
-PetManager 保留逻辑位置、部署和巡逻。原生模式不加载角色页面的 Pixi 与 Spine 脚本，也不创建 Pixi 画布。DOM 层管理拖动、命中、提示和菜单，绘制进程在对应窗口下方放置独立的原生窗口。主进程从当前部署和素材目录确定路径，校验发送窗口、角色及加载令牌。私有管道传递位置、显示状态、动作、速度和视觉参数，返回边界、轨道和帧数。连接失败会在模型加载提示或错误气泡中说明，不切换到旧绘制。配置变更时会重新加载部署，成功后切换进程。尚需处理其余角色的动画连续性和换装时的资源峰值。
+PetManager 保留逻辑位置、部署和巡逻。原生模式不加载角色页面的 Pixi 与 Spine 脚本，也不创建 Pixi 画布。DOM 层管理拖动、命中、提示和菜单，绘制进程在对应窗口下方放置独立的原生窗口。主进程从当前部署和素材目录确定路径，校验发送窗口、角色及加载令牌。私有管道传递位置、显示状态、动作、速度和视觉参数，返回边界、轨道和帧数。连接失败会在模型加载提示或错误气泡中说明，不切换到旧绘制。支持在线更换原生角色。候选槽在同一个绘制进程中解析模型、解码图片并准备首次动作，成功接管前保留原角色，过期令牌不能覆盖新请求。重启引擎时仍可加载全部部署。
 
 ## 隐藏回归
 
@@ -15,6 +15,7 @@ $env:ARK_TRIAL='trial'
 $root='E:\Software_my\ArkMates\ark-models'
 native\build.cmd
 node native/integration.cjs $root native 1 features
+node native/integration.cjs $root native 1 deploy
 node native/integration.cjs $root original 1 chat
 node native/integration.cjs $root native 1 chat
 node native/integration.cjs $root original 1 idle
@@ -59,5 +60,15 @@ A 为本分支同一业务代码加载原版 petScene，B 为同一入口显式�
 - out/integration-f4nRK6 对共享提交的互动、透明模型、坏图和恢复检查完成。宿主级订阅在最后一只移除后清理，12 宠共用一个页面的加载不再触发额外监听器警告，见 tests/nativeEngine.test.js 和 out/integration-2BKqdW/app.log。
 
 - out/verify-poses-Fl5NRx 基于同一个新版动作选择器，对比快速计算与参考计算。3,114 个模型、28,026 个姿势、93,466,060 个浮点数，0 个差异，0 个错误，20 个模型至少出现一个空姿势。与旧规则下的 Fd4ubu 相比，1351_yhhshp 的空姿势位图为 391 → 447，1531_bbrain 和 1560_cnvlap 均为 8 → 0。该检查只覆盖几何包和轨道一致性。
+
+## 组内换装和位移
+
+A16AA9F4 的 out/integration-0PlwL6 使用完整应用，单个进程从 1 只增加到 12 只不同模型，在满员状态连续换装 10 次，再卸载 11 只并等待 13 秒。首只的动作保持行走，3,215 个采样提交帧都含首只，最长间隔 21.53 ms，最长命令处理 15.79 ms。每次换装耗时和进程统计见 progress.json，逐帧见 integration.json 的 record.timing。单进程私有内存从 111.64 增至 456.20 再回到 99.40 MiB，工作集从 95.62 增至 349.03 再回到 85.51 MiB，本地显存从 16.59 增至 125.28 再回到 16.59 MiB。这里的内存只包括绘制进程，未覆盖 Electron。
+
+out/integration-F9smu7 中损坏的 PNG 无法替换正常角色。原角色对象、PID 保持不变，并继续绘制到第 893 帧。
+
+首次同步实现有 260 ms 的卡顿，改为后台解析骨骼和 PNG、准备动作、按帧接管及异步分格回读。普通启动最多使用三组动画运行时。热加载复用空闲运行时，满员替换允许新建候选运行时。部署连续变更时最多 12 个活动角色和一个候选，工作集可能高于冷启动。空闲工作线程及扩大过的缓冲在约两秒后回收。原生窗口保留 96 DIP 移动空间，区域内更新 DirectComposition 偏移量，X 保留亚像素位置，每帧统一提交。超出空间、切换宿主或 DPI 改变时重置窗口位置。
+
+独立脚本副本 out/swap-verify/swap-QHAh1t 以 12 个阿米娅开始，连续替换最后一只 10 次，1,055 帧都含首只，最长 22.42 ms。前版 44468634 在独立核查中最长 32.03 ms，不能推断所有换装均低于 30 ms。该前版在非输入桌面的穿透 360 点、混合 DPI、挂起恢复通过独立核查。移动试跑 JtOTvD 与独立验证重叠，不用于判定性能。
 
 目前没有通过完整替换门槛。不要将实验版用于覆盖正式版。

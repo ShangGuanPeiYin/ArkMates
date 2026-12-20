@@ -22,7 +22,7 @@ export function libraryPma(index) {
       && date && date[1] >= '2025-03-01' ? 1 : 0;
   } catch (_) { return 0; }
 }
-export function load(text, data, defaultPma) {
+export function load(text, data, defaultPma, index=-1) {
   if (defaultPma) {
     text = text.replace(/\r\n/g,'\n').replace(/^([^\n:]+\.png)\n((?:[ \t]*[\w-]+:[^\n]*\n)*)/gim,
       (all, name, headers) => /^[ \t]*pma:/im.test(headers) ? all : name+'\npma: true\n'+headers);
@@ -52,8 +52,39 @@ export function load(text, data, defaultPma) {
   model.state.update(0);
   model.state.apply(model.skeleton);
   model.skeleton.updateWorldTransform();
-  actors.push({model, atlas, idle, interact, move, special});
+  const actor={model,atlas,idle,interact,move,special};
+  if(index<0) actors.push(actor);
+  else actors[index]=actor;
   return atlas.pages.length;
+}
+// Warm motion on a throwaway skeleton. It shares immutable skeleton data
+// and attachment caches but does not advance the actual actor or its track.
+export function warmMovement(id) {
+  const actor=actors[id];
+  if(!actor.move || actor.move===actor.idle || !actor.model.spineData.version.startsWith('3.8.')) return;
+  const model=Object.create(Spine.prototype);
+  model.spineData=actor.model.spineData;
+  model.createSkeleton(model.spineData);
+  const spare=actors.length;
+  actors.push({model,move:actor.move,idle:actor.idle});
+  try {
+    if(actor.idle) model.state.setAnimation(0,actor.idle,true);
+    model.state.update(0);
+    model.state.apply(model.skeleton);
+    model.skeleton.updateWorldTransform();
+    // A live model initially has its rest track. The transition itself
+    // compiles mixing and property-ID tables absent on a bare move track.
+    for(const kind of [0,2,0,2]) {
+      action(spare,kind,0);
+      frame(spare,0,.75,1,false);
+      for(let i=0;i<3;++i) frame(spare,1/165,.75,1,false);
+    }
+  } finally {
+    actors.pop();
+  }
+}
+export function removeActor(id) {
+  actors[id]=null;
 }
 export function release() {
   actors.length = 0;

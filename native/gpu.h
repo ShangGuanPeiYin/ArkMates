@@ -148,26 +148,38 @@ struct GPU {
         HR(device->CreateTexture2D(&d, nullptr, &tex));
         return tex;
     }
-    View loadPage(const fs::path& dir, const string& name) {
+    struct Decoded {
+        UINT w=0,h=0;
+        vector<BYTE> data;
+    };
+    static fs::path pagePath(const fs::path& dir,const string& name) {
         if (name.size()<2 || name.find_first_of("/\\:")!=string::npos || name.find('\0')!=string::npos)
             throw runtime_error("Invalid atlas page");
         auto path = dir / wide(name.substr(1));
         if (path.extension()!=L".png" || fs::canonical(path).parent_path()!=fs::canonical(dir))
             throw runtime_error("Atlas page must be a local PNG");
-        if (cache.contains(path)) return cache.at(path);
+        return path;
+    }
+    static Decoded decode(IWICImagingFactory* factory,const fs::path& path,bool pma) {
         ComPtr<IWICBitmapDecoder> decoder;
         ComPtr<IWICBitmapFrameDecode> image;
         ComPtr<IWICFormatConverter> convert;
-        HR(wic->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &decoder));
+        HR(factory->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &decoder));
         HR(decoder->GetFrame(0, &image));
-        HR(wic->CreateFormatConverter(&convert));
-        HR(convert->Initialize(image.Get(), name[0]=='1' ? GUID_WICPixelFormat32bppBGRA : GUID_WICPixelFormat32bppPBGRA,
+        HR(factory->CreateFormatConverter(&convert));
+        HR(convert->Initialize(image.Get(), pma ? GUID_WICPixelFormat32bppBGRA : GUID_WICPixelFormat32bppPBGRA,
             WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom));
         UINT w,h;
         HR(convert->GetSize(&w,&h));
         if (!w || !h || w>8192 || h>8192) throw runtime_error("Invalid page dimensions");
         vector<BYTE> data(w*h*4);
         HR(convert->CopyPixels(nullptr, w*4, UINT(data.size()), data.data()));
+        return {w,h,std::move(data)};
+    }
+    View loadPage(const fs::path& dir,const string& name,Decoded* ready=nullptr) {
+        auto path=pagePath(dir,name);
+        if(cache.contains(path)) return cache.at(path);
+        auto [w,h,data]=ready ? std::move(*ready) : decode(wic.Get(),path,name[0]=='1');
         auto tex=texture(w,h,D3D11_BIND_SHADER_RESOURCE|D3D11_BIND_RENDER_TARGET,1,formatBGRA,true);
         ctx->UpdateSubresource(tex.Get(), 0, nullptr, data.data(), w*4, 0);
         View srv;
@@ -228,7 +240,10 @@ struct Surface {
     // and output pixels. A shared scratch target grows to the union of poses.
     void ensure(GPU& g,const Pose& pose) {
         UINT x=0,y=0,r=width,b=height;
-        if (!pose.clipped && floor(ratio*8)==ratio*8 && floor(res*8)==res*8 &&
+        if (!pose.clipped && !(pose.right>pose.left && pose.bottom>pose.top)) {
+            if(color) return;
+            r=b=8;
+        } else if (!pose.clipped && floor(ratio*8)==ratio*8 && floor(res*8)==res*8 &&
             pose.right>pose.left && pose.bottom>pose.top) {
             auto low=[&](double v){return UINT(max(0.,floor((v-16)/8)*8*res));};
             auto high=[&](double v,UINT limit){return UINT(min(double(limit),ceil((v+16)/8)*8*res));};

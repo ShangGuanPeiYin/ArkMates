@@ -53,7 +53,7 @@ struct Desktop {
 struct SceneCost {
     double start=0,submit=0;
     unsigned mask=0;
-    double animation=0,draw[12]{},compose=0,present=0,region=0,position=0,pipe=0;
+    double animation=0,draw[13]{},compose=0,present=0,region=0,position=0,pipe=0;
     int presents=0;
 };
 struct Pet {
@@ -64,6 +64,8 @@ struct Pet {
     unique_ptr<ExitTray> tray;
     double invisibleTime=0, nextProbe=0;
     bool seen=false, attached=false;
+    Texture alphaProbe;
+    UINT probeW=0,probeH=0;
     ComPtr<IDCompositionTarget> target;
     ComPtr<IDCompositionVisual> visual, tile, image;
     ComPtr<IDXGISwapChain1> chain;
@@ -192,12 +194,14 @@ struct Pet {
         HR(d.compositor->CreateVisual(&visual));
         HR(target->SetRoot(visual.Get()));
         if(attached) {
+            HR(visual->SetBitmapInterpolationMode(DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR));
             HR(d.compositor->CreateVisual(&tile));
             HR(d.compositor->CreateVisual(&image));
             HR(visual->AddVisual(tile.Get(),TRUE,nullptr));
             HR(tile->AddVisual(image.Get(),TRUE,nullptr));
         }
         resize(GetDpiForWindow(hwnd));
+        if(attached) return;
         int spacing=(area.right-area.left)/int(opt.models.size());
         int x=area.left+spacing*id+spacing/2-int(surface->physicalW)/2;
         int y=area.bottom-MulDiv(396,dpi,96);
