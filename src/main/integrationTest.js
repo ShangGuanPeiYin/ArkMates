@@ -10,7 +10,8 @@ module.exports=async function run({app,manager,nativeEngine:engine,configStore,B
   assert.equal(dir,path.resolve(process.env.ARK_TEST_PROFILE));
   const log=[];
   const save=(step,value)=>{
-    log.push({step,time:Date.now(),value});
+    // Freeze the evidence before later placements and unloads mutate it.
+    log.push({step,time:Date.now(),value:structuredClone(value)});
     fs.writeFileSync(path.join(dir,'progress.json'),JSON.stringify(log,null,2));
     console.log(step,JSON.stringify(value).slice(0,300));
   };
@@ -113,6 +114,45 @@ module.exports=async function run({app,manager,nativeEngine:engine,configStore,B
       assert.equal(await settings('window.arkPet.getLoginStartup()'),null);
       assert.deepEqual(failures,[]);
     } finally { server.closeAllConnections(); server.close(); }
+  } else if(process.env.ARK_TEST_CASE==='recover') {
+    assert(engine);
+    const primary=manager.active;
+    const actors=[...manager.instances.keys()];
+    manager.updatePet(id,{scale:.93,opacity:.67,flipX:true});
+    primary.send('walk:state',{moving:true,facing:-1,animTimeScale:1.25});
+    await wait('walking',()=>row()?.last?.track===2 && row().state.scale<0 && row().state.opacity===.67);
+    const initial=engine.pid;
+    const position={x:row().state.x,y:row().state.y};
+    const before=actors.map(key=>({id:key,operator:row(key).operator,token:row(key).token}));
+    const start=Date.now();
+    engine.interruptTestChild();
+    await wait('lost child',()=>!engine.pid && engine.record.restarts?.length===1);
+    primary.move(14,3);
+    await wait('automatic recovery',async()=>engine.pid && engine.pid!==initial &&
+      row()?.last?.track===2 && (await Promise.all(actors.map(loaded))).every(Boolean));
+    const after=actors.map(key=>({id:key,operator:row(key).operator,token:row(key).token}));
+    assert.deepEqual(after,before);
+    assert.equal(engine.record.launches,2);
+    assert.notDeepEqual({x:row().state.x,y:row().state.y},position);
+    assert.equal(row().state.opacity,.67);
+    assert.equal(row().state.speed,1.25);
+    assert(Math.abs(row().state.scale+.93)<.001);
+    assert.equal(row().state.sequence,row().last.sequence);
+    const frame=row().last.frames;
+    await wait('fresh frames',()=>row().last.frames>frame+15);
+    assert(row().state.active && row().last.seen);
+    assert.notEqual(row().last.x,Math.round(position.x*row().last.dpi/96));
+    assert.notEqual(row().last.y,Math.round(position.y*row().last.dpi/96));
+    save('recovered',{initial,pid:engine.pid,elapsed:Date.now()-start,after,pose:row().last,state:row().state,
+      audioWatch:row().info.audioWatch,restarts:engine.record.restarts});
+    engine.interruptTestChild();
+    await wait('second loss',()=>!engine.pid && engine.record.restarts.length===2);
+    manager.setSuspended(true);
+    await wait('unloaded',()=>!engine.rows.size);
+    await delay(1050);
+    assert.equal(engine.record.launches,2);
+    assert(!engine.pid);
+    save('suspend cancels recovery',{launches:engine.record.launches});
   } else if(process.env.ARK_TEST_CASE==='deploy') {
     assert(engine && manager.instances.size===1);
     const pid=engine.pid, first=row(), slot=first.slot;

@@ -137,6 +137,7 @@ if (process.argv.includes('--ark-native-surface')) {
     place: (id, token, state) => ipcRenderer.send('native:place', id, token, state),
     onPoses: cb => subscribe('native:poses', cb),
     onError: cb => listen('native:error', cb),
+    onStatus: cb => listen('native:status', cb),
   });
 }
 

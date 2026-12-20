@@ -22,7 +22,7 @@ const nativeDeviceWake = (() => {
 const listenNativeLayer = (() => {
   const handlers=new Map();
   let stop;
-  return (id,pose,error) => {
+  return (id,pose,error,status) => {
     if(!handlers.size) {
       const offPose=window.nativePet.onPoses(rows=>{
         for(const row of rows) handlers.get(row[0])?.pose(...row);
@@ -30,9 +30,12 @@ const listenNativeLayer = (() => {
       const offError=window.nativePet.onError((key,token,message)=>{
         handlers.get(key)?.error(key,token,message);
       });
-      stop=()=>{offPose();offError();};
+      const offStatus=window.nativePet.onStatus((key,token,value)=>{
+        handlers.get(key)?.status(key,token,value);
+      });
+      stop=()=>{offPose();offError();offStatus();};
     }
-    handlers.set(id,{pose,error});
+    handlers.set(id,{pose,error,status});
     return ()=>{
       handlers.delete(id);
       if(!handlers.size) {stop(); stop=null;}
@@ -94,6 +97,14 @@ function createNativePetLayer(options) {
     actor.bounds=[0,0,0,0];
     actor.state.tracks[0]?.listener?.end?.();
     onFailure(message);
+  },(key,token,status)=>{
+    if(key!==id || token!==actor?.token) return;
+    nativeDeviceWake.configure(status.audioWatch);
+    if(!status.online) {
+      actor.bounds=[0,0,0,0];
+      delete root.dataset.nativeFrame;
+      delete root.dataset.nativeTrack;
+    }
   });
   async function acquire(assets) {
     const { token, bounds, animations, audioWatch }=await bridge.open(id,assets.id);

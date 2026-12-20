@@ -44,7 +44,15 @@ module.exports=async ({app,manager,engine})=>{
   const scene=await run('({width:innerWidth,height:innerHeight,dpr:devicePixelRatio,models:[...document.querySelectorAll("[data-pet]")].map(el=>el.dataset.operator)})');
   const actors=()=>engine&&[...engine.rows.values()].map(r=>({id:r.id,operator:r.operator,pose:r.last}));
   const samples=[];
-  const sample=()=>samples.push({time:Date.now(),processes:app.getAppMetrics()});
+  const counters=process.platform==='win32' ? require('./integrationCPU') : null;
+  const sample=()=>{
+    const processes=app.getAppMetrics();
+    const ids=processes.map(p=>p.pid);
+    if(engine) ids.push(engine.pid);
+    samples.push({time:Date.now(),processes,windows:counters && ids.map(counters.readCPU)});
+  };
+  // Chromium can return a different CPU clock on the first call.
+  app.getAppMetrics();
   await delay(2200);
   const positions=[];
   const first=actors();
@@ -89,7 +97,9 @@ module.exports=async ({app,manager,engine})=>{
   const all=samples.map((s,i)=>[...s.processes,...(raw.native?.[i].processes||[])]);
   const totals=fn=>all.map(processes=>processes.reduce((n,p)=>n+fn(p),0));
   const cpu=totals(p=>p.cpu.cumulativeCPUUsage);
-  const cpuMs=(cpu.at(-1)-cpu[0])*1000;
+  const appCpuMs=(cpu.at(-1)-cpu[0])*1000;
+  const windowsCPU=counters && counters.deltas(samples,all);
+  const cpuMs=windowsCPU ? windowsCPU.reduce((a,p)=>a+p.system+p.user,0) : appCpuMs;
   const total=samples.at(-1).time-samples[0].time;
   const drawCounts=timing.map((times,i)=>{
     const count=engine?first.length:scene[i].models.length;
@@ -106,7 +116,7 @@ module.exports=async ({app,manager,engine})=>{
     phases.draw=describe(timing[0].map(t=>t.slice(10).reduce((sum,d)=>sum+d,0)));
     phases.actorDraw=first.map((_,i)=>describe(timing[0].map(t=>t[10+i])));
   }
-  const data={drawCounts,phases,audio,
+  const data={drawCounts,phases,audio,windowsCPU,appCpuMs,cpuClock:windowsCPU?'GetProcessTimes':'application',
     processes:all.map(p=>p.length),callbacks,scene,positionUpdates:positions.length,elapsedMS:total,cpuMs,
     corePercent:cpuMs*100/total,
     privateMiB:describe(totals(p=>p.memory.privateBytes/1024)),

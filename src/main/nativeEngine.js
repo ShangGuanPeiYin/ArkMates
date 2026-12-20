@@ -36,7 +36,7 @@ function createNativeEngine({ app, ipcMain, manager, catalog, hidden = false, la
       queueMicrotask(()=>{
         const entries=host.pending;
         host.pending=null;
-        if (!row.wc.isDestroyed() && hosts.get(row.wc)===host) row.wc.send('native:poses',entries);
+        if (entries.length && !row.wc.isDestroyed() && hosts.get(row.wc)===host) row.wc.send('native:poses',entries);
       });
     }
     host.pending.push([row.id,row.token,row.last]);
@@ -48,6 +48,10 @@ function createNativeEngine({ app, ipcMain, manager, catalog, hidden = false, la
     hosts.delete(row.wc);
   }
   let current, pending, timer, serial = 0, stopping = false;
+  // Resume the same leases after an unexpected renderer loss. Explicit
+  // unloads and application shutdown always cancel pending attempts.
+  let recovering=false, retryAfter=0;
+  const restarts=[];
   const executable = nativeExecutable(app);
   const record = { launches: 0, failures: [], metrics: [] };
   const send = (row, name, value) => {
@@ -78,40 +82,62 @@ function createNativeEngine({ app, ipcMain, manager, catalog, hidden = false, la
     }
     clearTimeout(timer);
   }
+  function recover(reason) {
+    const now=Date.now();
+    while(restarts.length && now-restarts[0]>=30000) restarts.shift();
+    if(stopping || !rows.size || restarts.length>=2) {
+      recovering=false;
+      if(!stopping && rows.size) rejectLoad([...rows.values()],'自动恢复已停止。'+reason);
+      return;
+    }
+    recovering=true;
+    retryAfter=now+(restarts.length ? 750 : 150);
+    restarts.push(now);
+    record.restarts ??= [];
+    record.restarts.push({reason,time:now,delay:retryAfter-now});
+    if(record.restarts.length>12) record.restarts.shift();
+    // A staged costume was never acknowledged. Keep the actor the page
+    // still owns and roll back only an unchanged selection.
+    for(const row of [...rows.values()]) {
+      if(row.previous && !row.info) rejectSlot(row,'换装期间绘制进程中断，已取消本次换装');
+    }
+    for(const host of hosts.values()) if(host.pending) host.pending.length=0;
+    for(const row of rows.values()) {
+      clearTimeout(row.loadTimer);
+      row.last=undefined;
+      const active=row.info ? row : row.previous;
+      if(active) send(active,'status',{online:false,audioWatch:false});
+    }
+    schedule();
+  }
   function fail(child, reason) {
     if (child.stopping || stopping) return;
     const error = String(reason || '绘制进程已退出').slice(0, 600);
     const match=/Actor\[(\d+)\]/.exec(error);
     const broken=match && child.rows[Number(match[1])];
     if (broken && pending===child && rows.get(broken.id)===broken) {
-      // Drop only the actor named by the failed worker. Its previous
-      // generation has already been hidden. Keep the healthy scene alive.
+      // A single invalid asset must not take down the other actors.
       record.rejected ??= [];
       record.rejected.push({id:broken.id,error});
       broken.reject?.(new Error(error));
       broken.resolve=broken.reject=null;
       send(broken,'error',error);
-      remove(broken);
+      const previous=broken.previous;
+      remove(broken,true);
+      restoreIdentity(broken,previous);
       return;
     }
     if (child===pending) {
       pending=null;
       retire(child);
-      rejectLoad(child.rows,error);
+      if (recovering) recover(error);
+      else rejectLoad(child.rows,error);
       return;
     }
-    record.failures.push(error);
-    console.error('原生引擎错误', error);
-    for (const row of child.rows) {
-      if (!row || rows.get(row.id) !== row) continue;
-      clearTimeout(row.loadTimer);
-      row.reject?.(new Error(error));
-      row.reject = row.resolve = null;
-      send(row, 'error', error);
-    }
-    if (pending === child) pending = null;
-    if (current === child) current = null;
+    if(current!==child) return;
+    current=null;
     retire(child);
+    recover(error);
   }
   function flush(child) {
     if (!child || child.stopping || child.blocked) return;
@@ -191,10 +217,15 @@ function createNativeEngine({ app, ipcMain, manager, catalog, hidden = false, la
     clearTimeout(timer);
     retire(pending);
     pending = null;
-    if (!rows.size || stopping) { retire(current); current = null; return; }
+    if (!rows.size || stopping) {
+      recovering=false;
+      retryAfter=0;
+      restarts.length=0;
+      retire(current); current = null; return;
+    }
     if (current?.live) { extend(current); return; }
     if (current && current.rows.length===rows.size && current.rows.every(r=>rows.get(r.id)===r)) return;
-    timer = setTimeout(launch, 40);
+    timer = setTimeout(launch, recovering ? Math.max(40,retryAfter-Date.now()) : 40);
   }
   function remove(row,restore=false) {
     if (rows.get(row.id) !== row) return;
@@ -206,7 +237,7 @@ function createNativeEngine({ app, ipcMain, manager, catalog, hidden = false, la
     if(row.previous) {
       const old=row.previous;
       row.previous=null;
-      if(restore && current?.rows.includes(old) && !old.wc.isDestroyed()) {
+      if(restore && (recovering || current?.rows.includes(old)) && !old.wc.isDestroyed()) {
         rows.set(old.id,old);
         subscribe(old);
       } else detach(old);
@@ -233,7 +264,8 @@ function createNativeEngine({ app, ipcMain, manager, catalog, hidden = false, la
       child = pending = launchProcess(executable, args, { windowsHide: true, stdio: ['pipe','pipe','pipe'] });
     } catch (err) {
       pending=null;
-      rejectLoad(list,err.message);
+      if(recovering) recover(err.message);
+      else rejectLoad(list,err.message);
       return;
     }
     child.rows = list;
@@ -263,9 +295,16 @@ function createNativeEngine({ app, ipcMain, manager, catalog, hidden = false, la
           retire(current);
           current = child;
           pending = null;
+          const resumed=recovering;
+          recovering=false;
+          retryAfter=0;
           child.live=fields[4]==='live';
           child.audioWatch=fields[3]==='1';
           for (const r of list) {
+            if(resumed) {
+              r.last=undefined;
+              send(r,'status',{online:true,audioWatch:child.audioWatch});
+            }
             r.slot=list.indexOf(r);
             r.info = {...ready.get(r),audioWatch:fields[3]==='1'};
             r.resolve?.({ token: r.token, ...r.info });
@@ -326,7 +365,7 @@ function createNativeEngine({ app, ipcMain, manager, catalog, hidden = false, la
       remove(old,true);
       old=rows.get(id);
     }
-    const previous=current?.live && old?.info && current.rows.includes(old) ? old : null;
+    const previous=(recovering || (current?.live && current.rows.includes(old))) && old?.info ? old : null;
     if (!asset.atlasPath || !fs.existsSync(asset.atlasPath)) {
       const failure=restoreIdentity(request,previous);
       throw Error('找不到当前角色的图集。'+(failure || ''));
@@ -369,6 +408,9 @@ function createNativeEngine({ app, ipcMain, manager, catalog, hidden = false, la
   });
   return {
     record, rows, get pid() { return current?.pid; },
+    ...(hidden ? { interruptTestChild() {
+      if(!current?.pid || current.stopping || !current.kill()) throw Error('Test renderer unavailable');
+    }} : {}),
     sample(mode='sample') {
       if(hidden && current && ['begin','sample','end'].includes(mode)) current.stdin.write(mode+'\n');
     },

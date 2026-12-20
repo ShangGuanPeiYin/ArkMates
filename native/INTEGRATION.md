@@ -28,6 +28,14 @@ Remove-Item Env:ARK_TEST_PACKAGE
 
 首个 AHEK5u ZIP 为 113,413,532 字节，解压后 269,258,014 字节、107 个文件。SHA256 为 `67aba76743e1ba15ea68c38d7c722278ac79db7dc206140dfd84f40d3799eba9`，原生进程为 A16AA9F4，版本保留 1.9.7。未达到 20 MB。应用不捆绑游戏素材。解压目录隐藏运行 out/integration-eHh82t 通过本机 SSE 发送和重新生成、聊天记录与反应、设置标题、更新禁用状态和审批气泡。out/integration-gs9jyF 通过互动、行走、增删换装、透明角色、坏图、配置持久化和挂起重建。两次均检查应用名、可执行路径、临时目录、实例锁和没有可见窗口。
 
+## 意外退出与计时复验
+
+绘制进程意外退出时清空旧的位置回执，暂时由浏览器监听音频设备，重建后按新进程注册结果切换。在 30 秒内最多重试两次，分别等待 150、750 ms。重放存活角色的最新位置、透明度、朝向、动作种类和速度，未完成的换装会取消。不会保存 Spine 已播放到的精确时间。连续失败会停止并提示，主动卸载全部角色、挂起或退出会取消待执行的重试。进程中断到重新加载有可见空档。
+
+第二份本地应用包 out/experiment-2vkmG1 保留原生 A16AA9F4。ZIP 为 113,415,624 字节，解压后 269,265,456 字节，107 个文件，SHA256 为 `3802860719bfa0fb0170026ff279d5bb1e404894188ceb7bab5790e8cf39a80f`。上节脚本使用该目录设置 ARK_TEST_PACKAGE，再执行 `node native/integration.cjs $root native 4 recover`。仅测试进程会终止自己的绘制子进程。out/integration-0ARkBA 中四个角色使用原令牌在 3983 ms 后重建，主角行走速度 1.25、翻转缩放 -0.93、透明度 0.67，物理位置从 (38,120) 更新至 (59,125)，第二次中断后挂起未再启动进程。out/integration-tqTWcX 和 M9xWH9 分别通过 features 和 chat。连败、换装中断和音频能力变更由 tests/nativeEngine.test.js 模拟。未在正式实例操作。
+
+Windows 的完整应用测试在计时之前先调用一次 getAppMetrics。正式样本按 PID 和进程创建时间核对，使用 GetProcessTimes 累加各进程内核和用户时间。保留应用累计 CPU 作对照。成员变化、计数器倒退会使该场次失败，原始样本仍可核查。短时测试受 Windows CPU 记账粒度影响。
+
 ## 隐藏回归
 
 ```powershell
