@@ -1,5 +1,6 @@
 // No DOM/WebGL renderer. Reuse the locked Pixi Spine parser, slot transforms,
 // atlas rotation, mesh deformation and animation state in Windows JSRT.
+import resolveAnimations from '../src/renderer/resolveAnimations.js';
 import { MeshAttachment } from '../node_modules/@pixi-spine/runtime-3.8/lib/core/attachments/MeshAttachment.mjs';
 import { applyTracks } from './timelines.mjs';
 export { bindTracks } from './timelines.mjs';
@@ -37,22 +38,12 @@ export function load(text, data, defaultPma) {
   const model = new Spine(parser.readSkeletonData(atlas, json ? JSON.parse(data) : new Uint8Array(data)));
   model.autoUpdate = false;
   model.position.set(180, 396);
-  const names = model.spineData.animations.map(a => a.name);
-  function find(list) {
-    for (const partial of [false, true]) {
-      for (const key of list) {
-        const name = names.find(n => partial ? n.toLowerCase().includes(key) : n.toLowerCase() === key);
-        if (name) return name;
-      }
-    }
-    return names[0];
-  }
-  const idle = find(['relax', 'idle', 'default', 'stand']);
-  const move = find(['move', 'walk', 'run', 'move_loop']);
-  const interact = find(['interact', 'special', 'attack', 'skill']);
-  model.state.setAnimation(0, idle, true);
+  const animation=resolveAnimations({skeleton:{data:model.spineData}});
+  const idle=animation.idle, move=animation.move || idle;
+  const interact=animation.interact || idle, special=animation.special;
+  if (idle) model.state.setAnimation(0, idle, true);
   model.update(0);
-  actors.push({model, atlas, idle, interact, move});
+  actors.push({model, atlas, idle, interact, move, special});
   return atlas.pages.length;
 }
 export function release() {
@@ -62,16 +53,32 @@ export function page(id, index) {
   const p = actors[id].atlas.pages[index];
   return (p.pma ? '1' : '0') + p.name;
 }
+export function describe(id) {
+  const a=actors[id];
+  return JSON.stringify({idle:a.idle,move:a.move,interact:a.interact,special:a.special});
+}
 export function action(id, kind, walking) {
   const a = actors[id];
-  const once = kind === 1;
-  a.model.state.setAnimation(0, once ? a.interact : kind === 2 ? a.move : a.idle, !once);
-  if (once) a.model.state.addAnimation(0, walking ? a.move : a.idle, true, 0);
+  const once = kind === 1 || kind === 3;
+  const special = kind===3 && a.special;
+  const name=special || (once ? a.interact : kind === 2 ? a.move : a.idle);
+  if (!name) {
+    a.model.state.clearTrack(0);
+    a.model.skeleton.setToSetupPose();
+    return;
+  }
+  a.model.state.setAnimation(0,name,!once);
+  if (once) {
+    const next=walking ? a.move : a.idle;
+    if(next) a.model.state.addAnimation(0,next,true,0);
+    else a.model.state.addEmptyAnimation(0,0,0);
+  }
 }
 
 export function track(id) {
   const actor = actors[id], entry = actor.model.state.tracks[0];
-  return !entry.loop ? 1 : entry.animation.name === actor.move ? 2 : 0;
+  if(!entry) return 0;
+  return !entry.loop ? 1 : actor.move!==actor.idle && entry.animation.name === actor.move ? 2 : 0;
 }
 
 // Each packet has a fixed 12-float header followed by position pairs,
@@ -223,7 +230,8 @@ export function advance(id, dt, reference) {
   return model;
 }
 export function duration(id) {
-  return actors[id].model.state.tracks[0].animation.duration;
+  const entry=actors[id].model.state.tracks[0];
+  return entry ? entry.animation.duration : 0;
 }
 export function frame(id, dt, scale, opacity, reference) {
   const model = advance(id,dt,reference);

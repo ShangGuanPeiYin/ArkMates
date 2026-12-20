@@ -215,8 +215,10 @@ function registerAssetProtocol() {
 function openSettingsWindow(target = false) {
   const page = target === true ? 'memory' : (['memory', 'lore', 'ai-setup', 'daily'].includes(target) ? target : '');
   if (settingsWindow && !settingsWindow.isDestroyed()) {
-    settingsWindow.show();
-    settingsWindow.focus();
+    if (!integratedTest) {
+      settingsWindow.show();
+      settingsWindow.focus();
+    }
     if (page === 'daily') settingsWindow.webContents.send('daily:open');
     if (page === 'lore') settingsWindow.webContents.send('settings:lore');
     else if (page === 'ai-setup') settingsWindow.webContents.send('settings:ai-setup');
@@ -225,6 +227,7 @@ function openSettingsWindow(target = false) {
   }
 
   settingsWindow = new BrowserWindow({
+    show: !integratedTest,
     width: 960,
     height: 740,
     minWidth: 840,
@@ -371,10 +374,10 @@ function publishConfig(prev, next, patch) {
     chatWindow?.close();
     conversations?.cancelRequest();
   }
-  if (chatShortcutEnabled(prev.ai) !== chatShortcutEnabled(next.ai)) {
+  if (!integratedTest && chatShortcutEnabled(prev.ai) !== chatShortcutEnabled(next.ai)) {
     syncChatShortcut(globalShortcut, chatShortcutEnabled(next.ai), toggleChat);
   }
-  if (patch.monitors) {
+  if (!integratedTest && patch.monitors) {
     monitorManager.applyConfig(next.monitors);
     manager.monitorStatus({ state: 'idle', ...monitorManager.statusLists() });
   }
@@ -581,7 +584,7 @@ function registerIpc() {
     menu: pet => buildContextMenu(pet.id).popup({ window: pet.petWindow }),
     settings: id => { manager.setActivePet(id); openSettingsWindow(); },
   });
-  const startup = createLoginStartup(app);
+  const startup = integratedTest ? null : createLoginStartup(app);
   ipcMain.handle('startup:get', () => startup ? startup.enabled() : null);
   ipcMain.handle('startup:set', (event, enabled) => {
     if (!startup || event.sender !== settingsWindow?.webContents || typeof enabled !== 'boolean') {
@@ -846,7 +849,7 @@ function registerIpc() {
   ipcMain.handle('tool:focus', (_e, toolId) => focusToolWindow(toolId));
 
   ipcMain.handle('monitor:approval-hook', async (e, tool, enable) => {
-    if (e.sender !== settingsWindow?.webContents || !['codex', 'claude', 'mimo'].includes(tool)) return;
+    if (integratedTest || e.sender !== settingsWindow?.webContents || !['codex', 'claude', 'mimo'].includes(tool)) return;
     const { label, hookHome } = monitorManager.monitors[tool];
     try {
       const current = approvalHook(tool, hookHome);
@@ -950,7 +953,19 @@ function registerIpc() {
   }
 }
 
-const isSmokeTest = process.argv.includes('--smoke-test');
+const integratedTest = process.argv.includes('--integration-test');
+const useNative = process.argv.includes('--native-engine');
+const isSmokeTest = integratedTest || process.argv.includes('--smoke-test');
+let nativeEngine;
+if (integratedTest || useNative) {
+  const profile = integratedTest ? path.resolve(process.env.ARK_TEST_PROFILE || '.') :
+    path.join(app.getPath('appData'), 'ArkMates-Native-Experimental');
+  if (integratedTest && (!process.env.ARK_TEST_PROFILE ||
+      !fs.existsSync(path.join(profile, '.arkmates-integration-test'))))
+    throw Error('An isolated integration profile is required');
+  fs.mkdirSync(profile,{recursive:true});
+  for (const key of ['userData','sessionData','crashDumps']) app.setPath(key,profile);
+}
 if (!isSmokeTest) {
   const gotLock = app.requestSingleInstanceLock();
   if (!gotLock) {
@@ -973,7 +988,7 @@ app.whenReady().then(async () => {
 
   const cfgPath = path.join(userDataDir, 'config.json');
   const legacyCfgPath = path.join(app.getPath('appData'), 'ark-ai-pet', 'config.json');
-  if (!fs.existsSync(cfgPath) && fs.existsSync(legacyCfgPath)) {
+  if (!useNative && !integratedTest && !fs.existsSync(cfgPath) && fs.existsSync(legacyCfgPath)) {
     fs.mkdirSync(path.dirname(cfgPath), { recursive: true });
     fs.copyFileSync(legacyCfgPath, cfgPath);
   }
@@ -998,6 +1013,7 @@ app.whenReady().then(async () => {
     userData: userDataDir, packaged: app.isPackaged,
     appPath: app.getAppPath(), exe: process.execPath, platform: process.platform, appImage: process.env.APPIMAGE,
   });
+  if (useNative || integratedTest) defaultCacheRoot = path.join(userDataDir,'ark-models');
   const effectiveRoot = resolveAssetRoot(cfg.arkPetsRoot, defaultCacheRoot, userDataDir);
   catalog = new AssetCatalog(effectiveRoot);
   if (catalog.hasIndex && effectiveRoot !== cfg.arkPetsRoot) {
@@ -1030,6 +1046,9 @@ app.whenReady().then(async () => {
 
   manager = new PetManager({ BrowserWindow, screen, configStore, context,
     settings: () => settingsWindow, changed: publishConfig });
+  if (useNative) nativeEngine = require('./nativeEngine').createNativeEngine({
+    app, ipcMain, manager, catalog, hidden: integratedTest,
+  });
   registerAssetProtocol();
   daily=new Daily(path.join(path.dirname(cfgPath),'daily.json'),deliverDaily);
   ipcMain.handle('daily:action',(event,action,value,start,id,preview)=>{
@@ -1056,6 +1075,7 @@ app.whenReady().then(async () => {
     }
     if (cfg.hideOnFullscreen) await fullscreenWatch.enable(true);
   }
+  if (integratedTest) require('./integrationTest').installClock(ipcMain,screen);
   manager.initFromConfig();
   powerMonitor.on('resume', () => {
     for (const instance of manager.instances.values()) instance.send('audio:wake');
@@ -1063,7 +1083,7 @@ app.whenReady().then(async () => {
   });
   if (!isSmokeTest) setInterval(() => manager.savePositions(), 30000).unref();
   chatWindow = createChatWindow(BrowserWindow, {
-    configStore, getAnchor: () => manager.active.getChatAnchor(),
+    hidden: integratedTest, configStore, getAnchor: () => manager.active.getChatAnchor(),
     setPaused: active => manager.active?.walkController.setPauseReason('chat', active),
   });
   const handleDisplayChange = () => manager.handleDisplayChange();
@@ -1071,7 +1091,7 @@ app.whenReady().then(async () => {
   screen.on('display-added', handleDisplayChange);
   screen.on('display-removed', handleDisplayChange);
   try {
-    createTray();
+    if (!integratedTest) createTray();
   } catch (error) {
     if (process.platform === 'darwin') app.setActivationPolicy('regular');
     console.warn('Tray unavailable', error.message);
@@ -1090,17 +1110,28 @@ app.whenReady().then(async () => {
       daily.tick();
     } catch (err) { console.error('Daily reminder failed',err); }
   },3000);
-  monitorManager.startAll();
+  if (!integratedTest) monitorManager.startAll();
 
   const needsAssetSetup = !catalog.hasIndex || catalog.getCatalogMeta().downloadedCount === 0;
   if (!isSmokeTest && ((!manager.suspended && cfg.openSettingsOnStart !== false) || needsAssetSetup)) {
     openSettingsWindow();
   }
 
-  syncChatShortcut(globalShortcut, chatShortcutEnabled(cfg.ai), toggleChat);
+  if (!integratedTest) syncChatShortcut(globalShortcut, chatShortcutEnabled(cfg.ai), toggleChat);
 
   if (!isSmokeTest) updates.start();
 
+  if (integratedTest) {
+    const run = require('./integrationTest');
+    run({app, manager, nativeEngine, configStore, BrowserWindow, startPomodoro, stopPomodoro,
+      chatWindow, openSettingsWindow, menu: () => buildContextMenu(manager.active.id)})
+      .then(() => app.quit(), error => {
+        console.error('INTEGRATION_FAILED', error);
+        nativeEngine?.close();
+        app.exit(1);
+      });
+    return;
+  }
   if (process.argv.includes('--smoke-test')) {
     const { petWindow } = manager.active;
     const errors = [];
@@ -1158,7 +1189,8 @@ app.on('before-quit', event => {
 });
 
 app.on('will-quit', () => {
-  globalShortcut.unregisterAll();
+  nativeEngine?.close();
+  if (!integratedTest) globalShortcut.unregisterAll();
   manager?.destroyAll();
   if (monitorManager) monitorManager.stopAll();
   stopPomodoro();
@@ -1167,5 +1199,5 @@ app.on('will-quit', () => {
 
 // Stay resident while the tray or macOS Dock can reopen the app.
 app.on('window-all-closed', () => {
-  if (!tray && !manager?.suspended && process.platform !== 'darwin') app.quit();
+  if (!integratedTest && !tray && !manager?.suspended && process.platform !== 'darwin') app.quit();
 });

@@ -37,7 +37,7 @@ struct Desktop {
     ComPtr<IDXGIFactory2> factory;
     ComPtr<IDCompositionDevice> compositor;
     map<UINT,weak_ptr<Surface>> surfaces;
-    Desktop(GPU& g,Spine& s,const Options& opt):gpu(g),animation(opt,s),hiddenTest(opt.test) {
+    Desktop(GPU& g,Spine& s,const Options& opt):gpu(g),animation(opt,s),hiddenTest(opt.test || opt.bridgeParent!=0) {
         HR(g.adapter->GetParent(IID_PPV_ARGS(&factory)));
         ComPtr<IDXGIDevice> dx;
         HR(g.device.As(&dx));
@@ -57,7 +57,7 @@ struct Pet {
     HWND hwnd=nullptr;
     unique_ptr<ExitTray> tray;
     double invisibleTime=0, nextProbe=0;
-    bool seen=false;
+    bool seen=false, attached=false;
     ComPtr<IDCompositionTarget> target;
     ComPtr<IDCompositionVisual> visual;
     ComPtr<IDXGISwapChain1> chain;
@@ -83,6 +83,11 @@ struct Pet {
         if (p->tray && message==p->tray->created && message!=0) {
             if(!p->tray->restore()) PostQuitMessage(0);
             return 0;
+        }
+        if(p->attached) {
+            if(message==WM_NCHITTEST) return HTTRANSPARENT;
+            if(message==WM_DPICHANGED) return 0; // parent supplies the output DPI
+            if(message>=WM_MOUSEFIRST && message<=WM_MOUSELAST) return 0;
         }
         switch (message) {
         case trayEvent:
@@ -161,11 +166,12 @@ struct Pet {
     }
     Pet(Desktop& d,int index,const Options& opt):desk(d),id(index),
         pages(d.animation.loadPages(d.gpu,id)),scale(opt.scale),opacity(opt.opacity) {
+        attached=opt.bridgeParent!=0;
         walking=opt.action==2;
         requested=opt.action;
         RECT area{};
         require(SystemParametersInfo(SPI_GETWORKAREA,0,&area,0)!=0,"No work area");
-        hwnd=CreateWindowEx(WS_EX_NOREDIRECTIONBITMAP|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE|WS_EX_TOPMOST,
+        hwnd=CreateWindowEx((attached?WS_EX_TRANSPARENT:0)|WS_EX_NOREDIRECTIONBITMAP|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE|WS_EX_TOPMOST,
             className,L"ArkMates Native",WS_POPUP,area.left,area.top,360,420,
             nullptr,nullptr,GetModuleHandle(nullptr),this);
         require(hwnd!=nullptr,"CreateWindowEx");
@@ -263,7 +269,7 @@ struct Pet {
         desk.animation.step();
         present();
     }
-    void present() {
+    Pose present() {
         auto& input=desk.animation[id].input;
         input.active=false;
         auto pose=surface->draw(desk.gpu,desk.animation.frame(id),pages);
@@ -271,7 +277,13 @@ struct Pet {
         surface->compose(desk.gpu,back.Get());
         // Verify actual composited alpha only during startup. Never depend
         // on the pet's clickable area as the sole way to stop the process.
-        if(!seen) {
+        // Managed actors have an independent exit path. Empty geometry is
+        // valid for some animations and cannot invalidate their siblings.
+        if(attached && (pose.right<=pose.left || pose.bottom<=pose.top)) {
+            HR(chain->Present(0,0));
+            return pose;
+        }
+        if(!seen && (!attached || invisibleTime<3.)) {
             invisibleTime+=min(.25,input.dt);
             if(invisibleTime>=nextProbe) {
                 Texture tex;
@@ -279,16 +291,17 @@ struct Pet {
                 auto bytes=desk.gpu.read(tex.Get());
                 for(size_t i=3;i<bytes.size();i+=4) if(bytes[i]) {seen=true;break;}
                 nextProbe=invisibleTime+.25;
-                if(!seen && invisibleTime>=3.) throw runtime_error("Invisible model "+to_string(id+1));
+                if(!attached && !seen && invisibleTime>=3.) throw runtime_error("Invisible model "+to_string(id+1));
             }
-            if(!seen) {updateRegion(Pose{}); return;}
+            if(!seen && !attached) {updateRegion(Pose{}); return Pose{};}
         }
         HR(chain->Present(0,0));
-        updateRegion(pose);
+        if(!attached) updateRegion(pose);
         if (!shown && !desk.hiddenTest) {
             ShowWindow(hwnd,SW_SHOWNOACTIVATE);
             shown=true;
         }
+        return pose;
     }
     void updateRegion(const Pose& pose) {
         // A real HWND region gives cross-process pass-through outside the same

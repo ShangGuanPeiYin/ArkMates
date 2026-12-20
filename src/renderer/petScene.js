@@ -441,10 +441,13 @@ function createPetScene(width, height) {
     if (frame !== null || lost) return;
     frame = requestAnimationFrame(now => {
       frame = null;
+      const diagnostic = window.__arkFrameTimes;
+      const start = diagnostic && performance.now();
       for (const actor of members) {
         if (actor.active && !actor.root.hidden) actor.beforeRender?.(now);
       }
       draw();
+      if (diagnostic && diagnostic.length<100000) diagnostic.push([start,performance.now()-start]);
       for (const actor of members) {
         if (actor.active && !actor.root.hidden && (actor.stage.children.length || actor.animating())) {
           schedule();

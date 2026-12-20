@@ -20,7 +20,7 @@ copy('LICENSE','LICENSE');
 copy('node_modules/pixi-spine/SPINE-LICENSE','SPINE-LICENSE');
 copy('native/PORTABLE.txt','README.txt');
 const source=execFileSync('git',['ls-files','native'],{encoding:'utf8',windowsHide:true}).trim().split(/\r?\n/);
-for (const src of [...source,'package.json','package-lock.json','assets/icon.ico']) copy(src,'source/'+src);
+for (const src of [...source,'src/renderer/resolveAnimations.js','package.json','package-lock.json','assets/icon.ico']) copy(src,'source/'+src);
 const output=JSON.parse(fs.readFileSync('out/native-inputs.json'));
 const names=new Set(Object.keys(output.inputs).map(f=>f.match(/^node_modules\/((?:@[^/]+\/)?[^/]+)/)?.[1]).filter(Boolean));
 const mit=fs.readFileSync('node_modules/@pixi/core/LICENSE','utf8').split('Permission is hereby granted')[1];

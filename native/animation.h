@@ -16,6 +16,7 @@ struct Input {
 struct Animated {
     Input input;
     int local=0, track=0, source=-1;
+    string description;
     vector<string> images;
     vector<float> packet;
 };
@@ -44,7 +45,13 @@ class Animations {
         for (int id:lane.ids) {
             auto& actor=actors[id];
             actor.local=local++;
-            int n=runtime.load(opt.models[id]);
+            int n;
+            try { n=runtime.load(opt.models[id]); }
+            catch(const exception& e) {
+                if(!opt.bridgeParent) throw;
+                throw runtime_error("Actor["+to_string(id)+"] "+e.what());
+            }
+            if(opt.bridgeParent) actor.description=jsText(runtime.call(L"describe",number(actor.local)));
             for(int j=0;j<n;j++)
                 actor.images.push_back(jsText(runtime.call(L"page",number(actor.local),number(j))));
         }
@@ -101,7 +108,11 @@ public:
         // Spread the largest models first to avoid one worker owning them all.
         vector<pair<uintmax_t,int>> sizes;
         for(int i=0;i<count;++i) {
-            sizes.emplace_back(fs::file_size(Spine::skeletonPath(opt.models[i])),i);
+            try { sizes.emplace_back(fs::file_size(Spine::skeletonPath(opt.models[i])),i); }
+            catch(const exception& e) {
+                if(!opt.bridgeParent) throw;
+                throw runtime_error("Actor["+to_string(i)+"] "+e.what());
+            }
             for(int j=0;j<i;++j) if(opt.models[j]==opt.models[i]) {
                 actors[i].source=j;
                 break;

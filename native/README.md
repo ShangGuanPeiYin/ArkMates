@@ -1,5 +1,7 @@
 # Windows 实验引擎
 
+[完整业务接入与隐藏端到端测试](INTEGRATION.md) 记录显式启动参数、配置隔离、功能矩阵和未验项目。
+
 [第三轮 CPU 优化和验收](CPU.md) 与[第二轮实测记录](RESULTS.md) 包含相同素材的画质、帧时、CPU 与内存对照。仅供本地验收。保留根项目 v1.9.7 的 Electron 入口，实验目标单独构建。依赖 Windows x64 的系统 Chakra JSRT、WIC、D3D11 硬件设备（功能级别 11、4× MSAA）和 Windows SDK。无内置浏览器。JSRT 中执行构建时嵌入的脚本，素材以参数传入，复用根锁文件中的 Pixi Spine 解析器与动画状态。esbuild 仅用于构建。第三方 Spine 许可见构建目录的 SPINE-LICENSE，未进行发布授权审查。
 
 ## 干净构建和离屏验证

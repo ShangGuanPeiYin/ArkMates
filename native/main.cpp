@@ -8,6 +8,8 @@ struct Options {
     double dpr=1, seconds=0, scale=.75, opacity=1;
     int action=0, fps=0;
     bool test=false, show=false, profile=false, checkPoses=false;
+    DWORD bridgeParent=0;
+    bool bridgeHidden=false;
     bool startupTest=false, verify=false, stress=false;
     Options()=default;
     Options(int argc, wchar_t** argv) {
@@ -25,7 +27,11 @@ struct Options {
             if (key==L"--check-host") { test=true; continue; }
             if (++i>=argc) throw runtime_error("Expected a value for "+narrow(key));
             wstring value=argv[i];
-            if (key==L"--atlas") models.emplace_back(value);
+            if (key==L"--bridge" || key==L"--bridge-hidden") {
+                bridgeParent=stoul(value);
+                bridgeHidden=key==L"--bridge-hidden";
+            }
+            else if (key==L"--atlas") models.emplace_back(value);
             else if (key==L"--list") {
                 if (!checkPoses) throw runtime_error("--list requires --check-poses");
                 ifstream input{fs::path(value)};
@@ -53,7 +59,7 @@ struct Options {
         if (steps<1 || steps>10000 || (steps!=1 && capture.empty())) throw runtime_error("Invalid capture step count");
         if (!bench.empty() && (fps<=0 || frames<1 || frames>1000000 || warmup<0 || warmup>10000))
             throw runtime_error("Invalid frame count or rate");
-        if (int(checkPoses)+int(test)+int(show)+int(!capture.empty())+int(!bench.empty())!=1 || fps<0 || fps>240) throw runtime_error("Select exactly one mode and valid fps");
+        if (int(bridgeParent!=0)+int(checkPoses)+int(test)+int(show)+int(!capture.empty())+int(!bench.empty())!=1 || fps<0 || fps>240) throw runtime_error("Select exactly one mode and valid fps");
         if (threads<0 || threads>6 || models.empty() || (!checkPoses && models.size()>12) || !(dpr>=1 && dpr<=4 && seconds>=0 && seconds<=3600 &&
             abs(scale)>=0.1 && abs(scale)<=3 && opacity>=.25 && opacity<=1 && action>=0 && action<=2))
             throw runtime_error("Expected 1..12 --atlas paths and valid render options");
@@ -64,6 +70,7 @@ struct Options {
 #include "host.h"
 #include "bench.h"
 #include "check.h"
+#include "bridge.h"
 
 void capture(const Options& opt, GPU& gpu, Spine& spine) {
     fs::create_directories(opt.capture);
@@ -130,7 +137,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         {
             Spine spine;
             GPU gpu;
-            if (!opt.bench.empty()) benchmark(opt,gpu,spine);
+            if (opt.bridgeParent) bridge(opt,gpu,spine);
+            else if (!opt.bench.empty()) benchmark(opt,gpu,spine);
             else if (opt.capture.empty()) desktop(opt,gpu,spine);
             else capture(opt,gpu,spine);
         }

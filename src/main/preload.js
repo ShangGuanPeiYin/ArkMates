@@ -122,6 +122,24 @@ contextBridge.exposeInMainWorld('arkPet', {
   onStreamError: cb => subscribe('chat:stream-error', cb),
 });
 
+if (process.argv.includes('--ark-hidden-clock')) {
+  contextBridge.exposeInMainWorld('arkNextFrame', () => ipcRenderer.invoke('integration:next-frame'));
+}
+if (process.argv.includes('--ark-native-surface')) {
+  const listen = (name, cb) => {
+    const handler = (_event, id, token, data) => cb(id, token, data);
+    ipcRenderer.on(name, handler);
+    return () => ipcRenderer.removeListener(name, handler);
+  };
+  contextBridge.exposeInMainWorld('nativePet', {
+    open: (id, operator) => ipcRenderer.invoke('native:open', id, operator),
+    drop: (id, token) => ipcRenderer.send('native:drop', id, token),
+    place: (id, token, state) => ipcRenderer.send('native:place', id, token, state),
+    onPose: cb => listen('native:pose', cb),
+    onError: cb => listen('native:error', cb),
+  });
+}
+
 contextBridge.exposeInMainWorld('petSurface', {
   boot: id => ipcRenderer.invoke('surface:boot', id),
   onLayout: cb => subscribe('surface:layout', cb),

@@ -1,6 +1,11 @@
 (function () {
   const bridge = window.petSurface;
-  const acquire = createModelCache(PIXI.Assets);
+  if (new URLSearchParams(location.search).get('engine')==='native' && !window.nativePet) {
+    window.__petLoadError='原生绘制通道未加载，请使用原版入口或检查安装。';
+    document.body.textContent=window.__petLoadError;
+    throw Error(window.__petLoadError);
+  }
+  const acquire = window.nativePet ? null : createModelCache(PIXI.Assets);
   const actors = new Map();
   const template = document.getElementById('pet-template');
 
@@ -40,6 +45,7 @@
     const on = channel => listener => listeners.set(channel, listener);
     const send = action => (...args) => bridge.command(id, action, ...args);
     const api = {
+      nativeLayer: window.nativePet ? createNativePetLayer : null,
       getOperatorAssets: window.arkPet.getOperatorAssets,
       focusTool: window.arkPet.focusTool,
       resolveClickAudio: options => bridge.clickAudio(id, options),

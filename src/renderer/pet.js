@@ -74,7 +74,11 @@ function createPetActor(root, petId, api, acquireModel) {
     overlay.center = lastAppliedOverlayLeft;
     return overlay;
   }
-  const app = createPetLayer({
+  const app = (api.nativeLayer || createPetLayer)({
+    onFailure(message) {
+      root.dataset.error = message;
+      showBubble('原生引擎停止', '无法继续绘制角色', message + '。请重新启动或使用原版入口。', null, 0);
+    },
     root, stageWrap, width: ACTOR_W, height: ACTOR_H,
     separate: () => stageWrap.classList.contains('pet-land') ||
       guide.dataset.mode !== 'off' || performance.now() < guideFadingUntil,
@@ -200,6 +204,7 @@ function createPetActor(root, petId, api, acquireModel) {
       if (!spineObj && drawing) app.start();
     }
     gliding = true;
+    app.animate?.();
   }
 
   const player = createAudioPlayer(api, () => config);
@@ -236,10 +241,15 @@ function createPetActor(root, petId, api, acquireModel) {
       if (drawing === false && (!loop || kind !== currentAnimKind)) advanceHiddenPose(spineObj);
       const targetScale = kind === 'move' ? timeScale : 1.0;
       spineObj.state.timeScale = targetScale;
+      app.refresh?.();
       if (loop && currentAnimKind === kind) {
         return;
       }
       currentAnimKind = kind;
+      if (app.acquire) {
+        if (!loop && fallbackToIdle && animMap.idle) currentAnimKind = 'idle';
+        return spineObj.play(kind, animName);
+      }
       const entry = spineObj.state.setAnimation(0, animName, loop);
       if (!loop && fallbackToIdle && animMap.idle) {
         currentAnimKind = 'idle';
@@ -318,14 +328,15 @@ function createPetActor(root, petId, api, acquireModel) {
 
     let next;
     try {
-      next = await acquireModel(assets.skelUrl);
+      next = await (app.acquire ? app.acquire(assets) : acquireModel(assets.skelUrl));
       const { resource } = next;
       if (request !== loadVersion) return;
-      if (!resource || !resource.spineData) {
-        throw new Error('SpineData empty');
+      let replacement = next.nativeModel;
+      if (!app.acquire) {
+        if (!resource?.spineData) throw new Error('SpineData empty');
+        renderQuality.applySpineTextureClarity(resource, PIXI);
+        replacement = new PIXI.spine.Spine(resource.spineData);
       }
-      renderQuality.applySpineTextureClarity(resource, PIXI);
-      const replacement = new PIXI.spine.Spine(resource.spineData);
 
       releaseSpecial();
       if (spineObj) {
@@ -338,7 +349,7 @@ function createPetActor(root, petId, api, acquireModel) {
       currentModel = next;
       next = null;
       spineObj = replacement;
-      animMap = resolveAnimations(spineObj);
+      animMap = app.acquire ? replacement.animations : resolveAnimations(spineObj);
       resetSpecial();
       currentAnimKind = null;
       cachedPetTopY = null;
@@ -349,7 +360,7 @@ function createPetActor(root, petId, api, acquireModel) {
       // Sample rest-pose head height once so status pills stay rock-steady while walking
       playAnim('idle', true);
       try {
-        spineObj.update(0);
+        if (!app.acquire) spineObj.update(0);
       } catch {
         // Ignore initial tick edge cases.
       }
@@ -413,6 +424,7 @@ function createPetActor(root, petId, api, acquireModel) {
   function petRectangles(updateHitBox = false) {
     if (!spineObj) return null;
     const b = spineObj.getBounds(true);
+    if (app.acquire && !(b.width > 0 && b.height > 0)) return null;
     // Clip to the actual canvas, including the landing animation.
     const stage = stageWrap.getBoundingClientRect();
     const sx = stage.width / ACTOR_W;
@@ -923,7 +935,9 @@ function createPetActor(root, petId, api, acquireModel) {
     }
   });
 
-  api.onPetReact(() => playAnim('interact', false, true));
+  // Do not return a Spine track across contextBridge. It contains callbacks
+  // and cyclic state that cannot be structured-cloned.
+  api.onPetReact(() => { playAnim('interact', false, true); });
 
   window.petSurface.boot(petId).then(data => {
     if (!data || lifecycle.signal.aborted || config) return;

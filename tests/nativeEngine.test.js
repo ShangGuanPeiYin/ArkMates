@@ -1,0 +1,61 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { EventEmitter } = require('node:events');
+const { PassThrough } = require('node:stream');
+const { createNativeEngine } = require('../src/main/nativeEngine');
+
+function fixture(launchProcess) {
+  const ipcMain=new EventEmitter();
+  const sender=Object.assign(new EventEmitter(),{isDestroyed:()=>false,send(){}});
+  const win=Object.assign(new EventEmitter(),{isDestroyed:()=>false,getNativeWindowHandle:()=>Buffer.alloc(8)});
+  let open;
+  ipcMain.handle=(channel,fn)=>{if(channel==='native:open') open=fn;};
+  const manager={
+    getByWebContents:wc=>wc===sender?{petWindow:win}:null,
+    store:{getAll:id=>({operatorId:id})},
+  };
+  const engine=createNativeEngine({launchProcess,ipcMain,manager,hidden:true,
+    app:{getAppPath:()=>__dirname},catalog:{getOperatorAssets:id=>({id,atlasPath:__filename})}});
+  return {engine,load:id=>open({sender},id,id),sender,ipcMain};
+}
+function ready() {
+  const child=Object.assign(new EventEmitter(),{pid:123,stdin:new PassThrough(),stdout:new PassThrough(),stderr:new PassThrough()});
+  child.kill=()=>child.emit('exit');
+  child.stdin.on('finish',()=>child.emit('exit'));
+  setImmediate(()=>child.stdout.write('ready 0 0 0 1 1 {"idle":"Idle"}\nstarted 1 1\n'));
+  return child;
+}
+test('native renderer rejects a busy executable without stopping existing pets',async t=>{
+  let first=true;
+  const {engine,load}=fixture(()=>{
+    if(first){first=false;return ready();}
+    throw Object.assign(Error('spawn EBUSY'),{code:'EBUSY'});
+  });
+  t.after(()=>engine.close());
+  await load('one');
+  await assert.rejects(load('two'),/EBUSY/);
+  assert.equal(engine.pid,123);
+  assert.deepEqual([...engine.rows.keys()],['one']);
+});
+test('native renderer handles asynchronous spawn failure without pipes',async t=>{
+  const {engine,load}=fixture(()=>{
+    const child=new EventEmitter();
+    setImmediate(()=>child.emit('error',Error('ENOENT')));
+    return child;
+  });
+  t.after(()=>engine.close());
+  await assert.rejects(load('one'),/进程管道/);
+  assert.equal(engine.rows.size,0);
+  await new Promise(resolve=>setImmediate(resolve));
+});
+test('native placement requires both the owning renderer and current token',async t=>{
+  const {engine,load,ipcMain,sender}=fixture(ready);
+  t.after(()=>engine.close());
+  const {token}=await load('one');
+  const cmd=(wc,v,x=1)=>ipcMain.emit('native:place',{sender:wc},'one',v,{x,y:0,width:360,height:420,
+    dpi:144,scale:.75,opacity:1,sequence:1,kind:0,speed:1,active:true});
+  cmd({},token);cmd(sender,token-1);cmd(sender,token,NaN);
+  assert.equal(engine.rows.get('one').state,undefined);
+  cmd(sender,token);
+  assert.equal(engine.rows.get('one').state.x,1);
+});

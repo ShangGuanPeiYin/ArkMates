@@ -94,7 +94,8 @@ function createPetSurface({ BrowserWindow, screen, suspended = false, onSessionE
       members.clear();
     });
     if (members.size > 1) layout();
-    win.loadFile(path.join(__dirname, '..', 'renderer', 'pet.html'), { query: { petId: first.id } })
+    win.loadFile(path.join(__dirname, '..', 'renderer', 'pet.html'), { query: { petId: first.id,
+      ...(process.argv.includes('--native-engine') ? { engine:'native' } : {}) } })
       ?.catch(error => { if (current === win && !current.isDestroyed()) console.warn('桌宠加载失败', error.message); });
   }
 

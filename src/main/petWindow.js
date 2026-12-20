@@ -4,6 +4,7 @@ const path = require('node:path');
 const readyWindows = new WeakSet();
 
 function showPetWindow(win) {
+  if (process.argv.includes('--integration-test')) return;
   if (!readyWindows.has(win) || win.isDestroyed() || win.isVisible()) return;
   win.showInactive();
 }
@@ -32,6 +33,10 @@ function createPetBandWindow(BrowserWindow, bounds, visible = () => true) {
     focusable: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
+      additionalArguments: [
+        ...(process.argv.includes('--native-engine') ? ['--ark-native-surface'] : []),
+        ...(process.argv.includes('--integration-test') ? ['--ark-hidden-clock'] : []),
+      ],
       contextIsolation: true,
       nodeIntegration: false,
       backgroundThrottling: false,
