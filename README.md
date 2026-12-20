@@ -6,7 +6,7 @@
   <p>v1.9.7 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
 </div>
 
-Windows 原生引擎仍在实验分支开发，需[单独构建并显式运行](native/README.md)。原版启动方式、版本和配置保持不变。原生版支持多角色并行动画，仍在验收。离屏、宿主及同机对照测试分别见 `native/smoke.cjs`、`native/host-test.cjs` 和 `native/ab.cjs`。
+Windows 原生引擎仍在实验分支开发，需[单独构建并显式运行](native/README.md)。原版启动方式、版本和配置保持不变。原生版支持多角色并行动画，[第二轮实测](native/RESULTS.md) 尚未通过验收。离屏、宿主及同机对照测试分别见 `native/smoke.cjs`、`native/host-test.cjs` 和 `native/ab.cjs`。
 
 ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT、Claude Code、MiniMax Code、Kimi Code 和 MiMo Code 的运行状态。收到权限请求时，干员会说「博士，这里有个权限需要你审批。」点击气泡可尝试切回对应工具。Codex、Claude Code 和 MiMo Code 的审批提醒需要先[安装本地 Hook](#03-ai-工具监测)。播放视频或玩游戏时，可在[软件设置](#05-软件设置)开启全屏自动隐藏，释放桌宠渲染资源。
 
