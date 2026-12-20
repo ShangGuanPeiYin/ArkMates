@@ -1,21 +1,32 @@
 function resolveAnimations(spine) {
-  const names = (spine.skeleton?.data?.animations || []).map((a) => a.name);
-  const findMatch = (candidates) => {
-    for (const c of candidates) {
-      const exact = names.find((n) => n.toLowerCase() === c.toLowerCase());
-      if (exact) return exact;
+  const animations = spine.skeleton?.data?.animations || [];
+  const names = animations.map(a => a.name);
+  function findMatch(pool, candidates) {
+    for (const exact of [true, false]) {
+      for (const key of candidates) {
+        const match = pool.find(name => exact
+          ? name.toLowerCase() === key
+          : name.toLowerCase().includes(key));
+        if (match) return match;
+      }
     }
-    for (const c of candidates) {
-      const partial = names.find((n) => n.toLowerCase().includes(c.toLowerCase()));
-      if (partial) return partial;
-    }
-    return names[0] || null;
-  };
+    return null;
+  }
+
+  // A zero-length clip can set a pose but cannot animate a walking cycle.
+  const safe = animations.filter(a =>
+    !/(begin|start|end|stop|attack|die|death|skill|interact)/i.test(a.name));
+  const playable = safe.filter(a => a.duration == null || a.duration > 0).map(a => a.name);
+  const idleKeys = ['relax', 'idle', 'default', 'stand'];
+  const idle = findMatch(safe.map(a => a.name), idleKeys);
+  const move = findMatch(playable, ['move', 'walk', 'run', 'move_loop'])
+    || findMatch(playable, idleKeys) || idle;
+
   return {
     special: names.find(name => name.toLowerCase() === 'special') || null,
-    idle: findMatch(['Relax', 'Idle', 'Default', 'Stand']),
-    move: findMatch(['Move', 'Walk', 'Run', 'Move_Loop']),
-    interact: findMatch(['Interact', 'Special', 'Attack', 'Skill']),
+    idle,
+    move,
+    interact: findMatch(names, ['interact', 'special', 'attack', 'skill']) || names[0] || null,
   };
 }
 
