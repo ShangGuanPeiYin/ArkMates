@@ -37,15 +37,17 @@ test('ConfigStore persists updates and preserves nested defaults', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+const localModels = process.env.ARK_TEST_MODELS || 'E:\\Software4\\ArkPets';
 test(
   'AssetCatalog loads local ArkPets operators and searches by CN/EN name',
-  { skip: !fs.existsSync('E:\\Software4\\ArkPets\\models_data.json') },
+  { skip: !process.env.ARK_TEST_MODELS && !fs.existsSync(path.join(localModels, 'models_data.json')) },
   () => {
-  const catalog = new AssetCatalog('E:\\Software4\\ArkPets');
+  const catalog = new AssetCatalog(localModels);
   assert.ok(catalog.items.length > 500, `Expected >500 operators, got ${catalog.items.length}`);
 
   const amiyaList = catalog.search('阿米娅');
   assert.ok(amiyaList.some((x) => x.id === '002_amiya'));
+  assert.ok(catalog.search('Amiya').some((x) => x.id === '002_amiya'));
 
   const sixStar = catalog.search('', 50, 'Rarity_6');
   assert.ok(sixStar.length > 0 && sixStar.every((x) => x.sortTags.includes('Rarity_6')));

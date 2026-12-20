@@ -12,6 +12,14 @@ const suite=cases.length?cases:['1-idle-AB','4-move-BA','12-move-AB','1-travel-B
 const files=git('ls-files','--cached','--others','--exclude-standard','src','native').split(/\r?\n/).filter(f=>/\.(js|cjs|mjs|cpp|h|html)$/.test(f));
 const config={suite,packaged,audio:process.env.ARK_TEST_AUDIO==='1',lanes:process.env.ARK_TEST_LANES||'auto',base:git('rev-parse','HEAD'),changes:git('status','--porcelain'),exe:sha(binary),
   files:Object.fromEntries(files.map(f=>[f,sha(f)])),electron:require('electron/package.json').version};
+if(process.env.ARK_TEST_PDH==='1') {
+  const probe=path.resolve('out/metrics/ArkProbe.exe');
+  config.pdh=sha(probe);
+  const monitor=require('node:child_process').spawn(probe,[String(process.pid),dir],{windowsHide:true,stdio:'ignore'});
+  if(!monitor.pid) throw Error('Could not launch the PDH probe');
+  // The probe waits on this runner's process handle and exits with it.
+  monitor.unref();
+}
 const results=[];
 function write(name,data){fs.writeFileSync(path.join(dir,name+'.json'),JSON.stringify(data,null,2));}
 console.log(dir);
