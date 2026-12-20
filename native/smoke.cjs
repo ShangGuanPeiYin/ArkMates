@@ -12,7 +12,7 @@ function fixtures(root) {
   });
 }
 function native(args) {
-  const result = spawnSync('out/native/ArkMatesNative.exe',args,{windowsHide:true,encoding:'utf8',timeout:120000});
+  const result = spawnSync('out/native/ArkMatesNative.exe',args,{windowsHide:true,encoding:'utf8',timeout:args.includes('--bench') ? 120000 + 2000*Number(args[args.indexOf('--frames')+1])/Number(args[args.indexOf('--fps')+1]) : 120000});
   if (result.error) throw result.error;
   assert.equal(result.status,0,result.stdout + result.stderr);
   return result.stdout;

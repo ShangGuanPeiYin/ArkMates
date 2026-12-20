@@ -3,18 +3,34 @@
 
 struct Options {
     vector<fs::path> models;
-    fs::path capture;
+    fs::path capture, bench;
+    int frames=0,warmup=120;
     double dpr=1, seconds=0, scale=.75, opacity=1;
     int action=0, fps=0;
-    bool test=false, show=false;
+    bool test=false, show=false, profile=false, checkPoses=false;
     Options(int argc, wchar_t** argv) {
         for (int i=1; i<argc; ++i) {
             wstring key=argv[i];
+            if (key==L"--check-poses") { checkPoses=true; continue; }
+            if (key==L"--profile") { profile=true; continue; }
             if (key==L"--desktop") { show=true; continue; }
             if (key==L"--check-host") { test=true; continue; }
             if (++i>=argc) throw runtime_error("Expected a value for "+narrow(key));
             wstring value=argv[i];
             if (key==L"--atlas") models.emplace_back(value);
+            else if (key==L"--list") {
+                if (!checkPoses) throw runtime_error("--list requires --check-poses");
+                ifstream input{fs::path(value)};
+                if (!input) throw runtime_error("Cannot read list");
+                string line;
+                while (getline(input,line)) {
+                    if (line.starts_with("\xef\xbb\xbf")) line.erase(0,3);
+                    if (!line.empty()) models.emplace_back(wide(line));
+                }
+            }
+            else if (key==L"--bench") bench=value;
+            else if (key==L"--frames") frames=stoi(value);
+            else if (key==L"--warmup") warmup=stoi(value);
             else if (key==L"--capture") capture=value;
             else if (key==L"--dpr") dpr=stod(value);
             else if (key==L"--seconds") seconds=stod(value);
@@ -24,14 +40,18 @@ struct Options {
             else if (key==L"--action") action=stoi(value);
             else throw runtime_error("Invalid option "+narrow(key));
         }
-        if (int(test)+int(show)+int(!capture.empty())!=1 || fps<0 || fps>240) throw runtime_error("Select exactly one mode and valid fps");
-        if (models.empty() || models.size()>12 || !(dpr>=1 && dpr<=4 && seconds>=0 && seconds<=3600 &&
+        if (!bench.empty() && (fps<=0 || frames<1 || frames>1000000 || warmup<0 || warmup>10000))
+            throw runtime_error("Invalid frame count or rate");
+        if (int(checkPoses)+int(test)+int(show)+int(!capture.empty())+int(!bench.empty())!=1 || fps<0 || fps>240) throw runtime_error("Select exactly one mode and valid fps");
+        if (models.empty() || (!checkPoses && models.size()>12) || !(dpr>=1 && dpr<=4 && seconds>=0 && seconds<=3600 &&
             abs(scale)>=0.1 && abs(scale)<=3 && opacity>=.25 && opacity<=1 && action>=0 && action<=2))
             throw runtime_error("Expected 1..12 --atlas paths and valid render options");
     }
 };
 
 #include "host.h"
+#include "bench.h"
+#include "check.h"
 
 void capture(const Options& opt, GPU& gpu, Spine& spine) {
     fs::create_directories(opt.capture);
@@ -48,13 +68,14 @@ void capture(const Options& opt, GPU& gpu, Spine& spine) {
         auto pose=surface.draw(gpu,spine.frame(id,opt.seconds,opt.scale,opt.opacity),pages);
         surface.compose(gpu,target.Get());
         auto write=[&](const string& suffix, ID3D11Texture2D* tex) {
-            auto data=gpu.read(tex);
+            auto data=tex==surface.resolved.Get() ? surface.fullRead(gpu) : gpu.read(tex);
             if (!ofstream(opt.capture/(to_string(id)+suffix),ios::binary).write((char*)data.data(),data.size()))
                 throw runtime_error("Capture write failed");
         };
         write(".bgra",surface.resolved.Get());
         write(".display.bgra",physical.Get());
         cout << id << " " << narrow(opt.models[id].filename()) << " runs=" << pose.runs.size()
+             << " scratch=" << surface.right-surface.left << "x" << surface.bottom-surface.top
              << " stencil=" << pose.clipped << " bounds=" << pose.left << "," << pose.top << ","
              << pose.right << "," << pose.bottom << endl;
     }
@@ -67,11 +88,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         auto argv=CommandLineToArgvW(GetCommandLine(),&argc);
         Options opt(argc,argv);
         LocalFree(argv);
+        if (opt.checkPoses) return verifyPoses(opt);
         HR(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED));
         {
             Spine spine;
             GPU gpu;
-            if (opt.capture.empty()) desktop(opt,gpu,spine);
+            if (!opt.bench.empty()) benchmark(opt,gpu,spine);
+            else if (opt.capture.empty()) desktop(opt,gpu,spine);
             else capture(opt,gpu,spine);
         }
         CoUninitialize();

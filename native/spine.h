@@ -27,6 +27,23 @@ Value str(const string& s) {
     js(JsPointerToString(w.data(), w.size(), &v));
     return v;
 }
+struct Profile {
+    Clock::time_point last;
+    double phases[5]{};
+    int index=0;
+    void begin() { index=0; last=Clock::now(); }
+    void step() {
+        auto now=Clock::now();
+        if(index<5) phases[index++]+=chrono::duration<double,milli>(now-last).count();
+        last=now;
+    }
+    static Value CALLBACK mark(Value, bool, Value*, unsigned short, void* context) {
+        static_cast<Profile*>(context)->step();
+        Value result;
+        JsGetUndefinedValue(&result);
+        return result;
+    }
+};
 struct Spine {
     JsRuntimeHandle runtime;
     Value api;

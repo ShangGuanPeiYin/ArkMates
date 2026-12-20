@@ -63,6 +63,7 @@ struct Pet {
     UINT dpi=96, pendingDpi=0;
     double scale, opacity, remainder=0;
     RECT hit{};
+    bool hitSet=false;
     POINT origin{}, down{};
     bool pressed=false, moved=false, hidden=false, walking=false, shown=false;
     int misses=0, requested=-1;
@@ -250,21 +251,26 @@ struct Pet {
         if (walking && !pressed && track()==2) walk(dt);
         surface->compose(desk.gpu,back.Get());
         HR(chain->Present(0,0));
+        updateRegion(pose);
+        if (!shown && !desk.hiddenTest) {
+            ShowWindow(hwnd,SW_SHOWNOACTIVATE);
+            shown=true;
+        }
+    }
+    void updateRegion(const Pose& pose) {
         // A real HWND region gives cross-process pass-through outside the same
         // 10 DIP padded hit rectangle used by pet.js. HTTRANSPARENT alone cannot.
         auto edge=[&](float v,int limit){return LONG(round(clamp(v,0.f,float(limit))*dpi/96.));};
         RECT next{edge(pose.left-10,360),edge(pose.top-10,420),edge(pose.right+10,360),edge(pose.bottom+10,420)};
-        if (!EqualRect(&hit,&next) && !IsRectEmpty(&next)) {
+        if (pose.right<=pose.left || pose.bottom<=pose.top || IsRectEmpty(&next)) SetRectEmpty(&next);
+        if (!hitSet || !EqualRect(&hit,&next)) {
             HRGN region=CreateRectRgnIndirect(&next);
             if (!region || !SetWindowRgn(hwnd,region,TRUE)) {
                 if (region) DeleteObject(region);
                 throw runtime_error("SetWindowRgn");
             }
             hit=next;
-        }
-        if (!shown && !desk.hiddenTest) {
-            ShowWindow(hwnd,SW_SHOWNOACTIVATE);
-            shown=true;
+            hitSet=true;
         }
     }
     void verifyHidden() {
@@ -278,6 +284,10 @@ struct Pet {
             return SendMessage(hwnd,WM_NCHITTEST,0,MAKELPARAM(point.x,point.y));
         };
         require(test(center)==HTCLIENT && test({0,0})==HTTRANSPARENT,"Hit region");
+        updateRegion(Pose{});
+        require(test(center)==HTTRANSPARENT && IsRectEmpty(&hit),"Empty pose must pass through");
+        draw();
+        require(test(center)==HTCLIENT,"Restore after empty pose");
         auto pos=MAKELPARAM(center.x,center.y);
         SendMessage(hwnd,WM_LBUTTONDOWN,0,pos);
         SendMessage(hwnd,WM_LBUTTONUP,0,pos);
