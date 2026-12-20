@@ -28,7 +28,8 @@ cfg.inputs=Object.fromEntries(cfg.models.flatMap(f=>fs.readdirSync(path.dirname(
   const file=path.join(path.dirname(f),name);
   return [file,fs.statSync(file).isFile()?sha(file):null];
 })));
-const shell=fs.existsSync('C:/Program Files/PowerShell/7/pwsh.exe') ? 'C:/Program Files/PowerShell/7/pwsh.exe' : 'powershell.exe';
+const shell=process.env.PATH.split(path.delimiter).map(p=>path.join(p,'pwsh.exe'))
+  .find(p=>fs.existsSync(p)) || 'powershell.exe';
 cfg.display=JSON.parse(execFileSync(shell,['-NoProfile','-Command',
   '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion,CurrentHorizontalResolution,CurrentVerticalResolution,CurrentRefreshRate | ConvertTo-Json -Compress'],
   {windowsHide:true,encoding:'utf8'}));
