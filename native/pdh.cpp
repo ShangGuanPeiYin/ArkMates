@@ -15,6 +15,53 @@
 using namespace std;
 namespace fs=std::filesystem;
 
+// A snapshot records numeric parent IDs, even if the original parent has
+// already exited and the OS has reused its ID. Check candidate chains only.
+template<class Created>
+bool belongsToRun(const map<DWORD,DWORD>& parents,DWORD pid,DWORD launcher,Created created) {
+    DWORD chain[13]={pid};
+    for(int i=1;i<=12;i++) {
+        auto item=parents.find(chain[i-1]);
+        if(item==parents.end() || !item->second || item->second==chain[i-1]) return false;
+        chain[i]=item->second;
+        if(chain[i]!=launcher) continue;
+        auto previous=created(launcher);
+        if(!previous) return false;
+        while(i>0) {
+            auto current=created(chain[--i]);
+            if(current<previous) return false;
+            previous=current;
+        }
+        return true;
+    }
+    return false;
+}
+ULONGLONG creationTime(DWORD pid) {
+    HANDLE h=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,FALSE,pid);
+    if(!h) return 0;
+    FILETIME born{},exitTime{},kernel{},user{};
+    BOOL ok=GetProcessTimes(h,&born,&exitTime,&kernel,&user);
+    CloseHandle(h);
+    return ok ? (ULONGLONG(born.dwHighDateTime)<<32)|born.dwLowDateTime : 0;
+}
+int checkAncestry() {
+    const map<DWORD,DWORD> parents{{4,3},{3,2},{2,1},{6,5},{7,7}};
+    map<DWORD,ULONGLONG> born{{1,10},{2,20},{3,30},{4,40}};
+    auto belongs=[&](DWORD pid) {
+        return belongsToRun(parents,pid,1,[&](DWORD id){return born.at(id);});
+    };
+    if(!belongs(2) || !belongs(4) || belongs(6) || belongs(7)) return 1;
+    born[3]=50; // current owner of parent PID 3 is younger than child 4
+    if(belongs(4)) return 2;
+    born[3]=0;
+    if(belongs(4)) return 3;
+    born[3]=20; // two processes started within one clock tick
+    if(!belongs(4)) return 4;
+    born[1]=100;
+    if(belongs(4)) return 5;
+    puts("ANCESTRY_OK");
+    return 0;
+}
 set<DWORD> applicationPids(DWORD launcher) {
     auto snapshot=CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0);
     if(snapshot==INVALID_HANDLE_VALUE) return {};
@@ -30,17 +77,19 @@ set<DWORD> applicationPids(DWORD launcher) {
             candidates.insert(entry.th32ProcessID);
     } while(Process32NextW(snapshot,&entry));
     CloseHandle(snapshot);
-    for(DWORD pid:candidates) {
-        DWORD p=pid;
-        for(int i=0;i<12 && parents.contains(p);++i) {
-            p=parents.at(p);
-            if(p==launcher) {ids.insert(pid);break;}
-        }
-    }
+    map<DWORD,ULONGLONG> cache;
+    auto created=[&](DWORD id) {
+        auto [it,inserted]=cache.try_emplace(id,0);
+        if(inserted) it->second=creationTime(id);
+        return it->second;
+    };
+    for(DWORD pid:candidates)
+        if(belongsToRun(parents,pid,launcher,created)) ids.insert(pid);
     return ids;
 }
 
 int wmain(int argc,wchar_t** argv) {
+    if(argc==2 && !wcscmp(argv[1],L"--self-test")) return checkAncestry();
     if(argc!=3) return 1;
     const DWORD launcher=wcstoul(argv[1],nullptr,10);
     HANDLE owner=OpenProcess(SYNCHRONIZE,FALSE,launcher);
