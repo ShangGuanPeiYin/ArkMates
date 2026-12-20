@@ -30,6 +30,7 @@ jobs:
           New-Item -ItemType Directory -Path packages
           $files = @(
             "ArkMates-Setup-$version.exe"
+            "ArkMates-Setup-$version.exe.blockmap"
             "ArkMates-$version-win-x64.zip"
             "latest.yml"
           )

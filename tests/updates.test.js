@@ -103,7 +103,7 @@ function downloadFixture() {
   const token = { cancel: () => calls.push('cancel') };
   const result = { isUpdateAvailable: true, cancellationToken: token, updateInfo: info };
   const updater = Object.assign(new EventEmitter(), {
-    setFeedURL: feed => calls.push(feed.url),
+    setFeedURL: feed => { assert.equal(feed.useMultipleRangeRequest, false); calls.push(feed.url); },
     checkForUpdates: async () => result,
     downloadUpdate: async arg => {
       assert.equal(arg, token);
@@ -138,7 +138,7 @@ test('lazy download checks a pinned feed, deduplicates and waits for installatio
   assert.equal(updater.autoDownload, false);
   assert.equal(updater.autoInstallOnAppQuit, false);
   assert.equal(updater.disableWebInstaller, true);
-  assert.equal(updater.disableDifferentialDownload, true);
+  assert.equal(updater.disableDifferentialDownload, false);
   assert.equal(updater.listenerCount('download-progress'), 0);
   assert.deepEqual(quit, []);
   download.install();

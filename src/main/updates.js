@@ -128,8 +128,8 @@ function createUpdateDownload({ getUpdater, onProgress, onInstallError }) {
     updater.autoDownload = false;
     updater.autoInstallOnAppQuit = false;
     updater.disableWebInstaller = true;
-    updater.disableDifferentialDownload = true;
-    updater.setFeedURL({ provider: 'generic', url: downloadBase(task.version) });
+    updater.disableDifferentialDownload = false;
+    updater.setFeedURL({ provider: 'generic', url: downloadBase(task.version), useMultipleRangeRequest: false });
 
     let lastProgress = -Infinity;
     const progress = ({ percent, transferred, total, bytesPerSecond }) => {

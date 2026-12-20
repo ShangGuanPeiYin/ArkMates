@@ -3,7 +3,7 @@
   <h1>ArkMates</h1>
   <p><strong>AI 等待审批或完成任务时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.9.6 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.9.7 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
 </div>
 
 ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT、Claude Code、MiniMax Code、Kimi Code 和 MiMo Code 的运行状态。收到权限请求时，干员会说「博士，这里有个权限需要你审批。」点击气泡可尝试切回对应工具。Codex、Claude Code 和 MiMo Code 的审批提醒需要先[安装本地 Hook](#03-ai-工具监测)。播放视频或玩游戏时，可在[软件设置](#05-软件设置)开启全屏自动隐藏，释放桌宠渲染资源。
@@ -252,6 +252,8 @@ Windows 和 macOS 会监听 Codex 与 DSH 会话目录的变化，合并短时�
 
 ### 软件更新
 
+从 v1.9.7 起，Windows 安装版在应用内下载后续更新时会尝试复用本地缓存的安装包。缺少旧包、分块索引或服务器不支持分段下载时，会回退到完整下载。两种方式均校验完整安装包的 SHA-512。首次安装和手动下载仍使用完整包。
+
 在「05 软件设置 → 软件更新」中查看当前版本、上次检查时间和更新日志。点击「检查更新」立即查询正式版，手动检查可查看已忽略或延后的版本。右键干员或托盘图标也能查看更新及下载进度。
 
 - **检查时间** 默认在启动约 10 秒后检查，15 分钟内重启可复用上次成功结果。常驻时默认每天检查一次，也可选每 6 小时、12 小时、3 天或每周一次。启动检查和定期检查可分别关闭。休眠期间错过的检查会在恢复后合并执行。
@@ -324,6 +326,8 @@ npm ci
 npm test
 npm start
 ```
+
+发布包只保留简体中文、繁体中文和美式英语的 Electron 界面资源，其他系统语言可能回退到英语。PixiJS 和 Spine 使用页面直接加载的浏览器构建，开发和测试仍通过 npm 安装完整依赖。打包时由 `scripts/verify-renderer.js` 检查桌宠及设置页面引用的脚本，并逐字节核对渲染库。
 
 在对应平台执行 `npm run dist:win`、`npm run dist:linux` 或 `npm run dist:mac` 打包。Windows 安装依赖后，也可双击根目录的 `启动方舟桌宠.vbs` 静默启动。运行 `npm run dist` 可在 `dist` 目录生成 Windows 安装包和便携 ZIP。
 
