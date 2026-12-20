@@ -1,5 +1,5 @@
 import { RotateTimeline, TranslateTimeline, ScaleTimeline, ShearTimeline,
-  ColorTimeline, TwoColorTimeline, AttachmentTimeline, DeformTimeline }
+  ColorTimeline, TwoColorTimeline, AttachmentTimeline, DeformTimeline, DrawOrderTimeline }
   from '../node_modules/@pixi-spine/runtime-3.8/lib/core/Animation.mjs';
 
 // Limit the compact evaluator to the locked 3.8 timeline layout and the
@@ -10,6 +10,32 @@ const plans=new WeakMap();
 // After the first unmixed application, a sole constant slot writer is stable.
 // Keep all writers for animated attachments or ambiguous deform chains.
 const previous=new WeakMap();
+// Repeated keys are common in exported clips. Compare the values once
+// when compiling the animation. Keep curved deforms on the original path.
+function sameRows(rows) {
+  const first=rows[0];
+  for(let i=1;i<rows.length;i++) {
+    const row=rows[i];
+    if(!first || !row) {
+      if(first!==row) return false;
+      continue;
+    }
+    if(first.length!==row.length) return false;
+    for(let j=0;j<row.length;j++) if(!Object.is(row[j],first[j])) return false;
+  }
+  return true;
+}
+function constantDeform(t) {
+  const {frames,curves,frameVertices}=t;
+  if(frames.length===1) return true;
+  if(frames.length!==frameVertices.length || curves.length!==19*(frames.length-1)) return false;
+  for(let i=1;i<frames.length;i++) {
+    const kind=curves[(i-1)*19];
+    if((kind!==0 && kind!==1) || !(frames[i]>frames[i-1])) return false;
+  }
+  const first=frameVertices[0];
+  return first && first.every(v=>Number.isFinite(v) && !Object.is(v,-0)) && sameRows(frameVertices);
+}
 function steadySlots(other) {
   const attachments=[], colors=[], deforms=[], current=[];
   for(const t of other) {
@@ -19,8 +45,10 @@ function steadySlots(other) {
     if(t instanceof DeformTimeline) deforms[i]=(deforms[i]||0)+1;
   }
   const fixed=new Set();
+  const singleOrder=other.filter(t=>t instanceof DrawOrderTimeline).length===1;
   for(const t of other) {
-    if(t instanceof AttachmentTimeline && t.frames.length===1 && t.frames[0]<=0 && attachments[t.slotIndex]===1)
+    if(t instanceof AttachmentTimeline && t.frames[0]<=0 && attachments[t.slotIndex]===1 &&
+       t.attachmentNames.length===t.frames.length && t.attachmentNames.every(name=>name===t.attachmentNames[0]))
       fixed.add(t.slotIndex);
   }
   const dynamic=other.filter(t=>{
@@ -28,7 +56,9 @@ function steadySlots(other) {
     if(t instanceof AttachmentTimeline && fixed.has(i)) { current.push(i); return false; }
     if(t instanceof ColorTimeline && colors[i]===1 && t.frames.length===5 && t.frames[0]<=0) return false;
     if(t instanceof DeformTimeline && deforms[i]===1 && fixed.has(i) &&
-       t.frames.length===1 && t.frames[0]<=0) return false;
+       t.frames[0]<=0 && constantDeform(t)) return false;
+    if(t instanceof DrawOrderTimeline && singleOrder && t.frames[0]<=0 &&
+       t.drawOrders.length===t.frames.length && sameRows(t.drawOrders)) return false;
     return true;
   });
   return {current,dynamic};

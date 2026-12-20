@@ -342,6 +342,8 @@ function createNativeEngine({ app, ipcMain, manager, catalog, hidden = false, la
           record.footprint.push(JSON.parse(line.slice(10)));
         } else if (fields[0] === 'metrics' && hidden) {
           record.metrics.push(JSON.parse(line.slice(8)));
+        } else if(fields[0]==='phases' && hidden) {
+          record.phases=JSON.parse(line.slice(7));
         } else if(fields[0]==='timing' && hidden) {
           record.timing=JSON.parse(line.slice(7));
         }

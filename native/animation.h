@@ -307,6 +307,12 @@ public:
         return pages;
     }
     Animated& operator[](int id) {return actors[id];}
+    vector<HANDLE> threadHandles() {
+        vector<HANDLE> handles{GetCurrentThread()};
+        for(size_t i=1;i<lanes.size();++i) if(lanes[i]->worker.joinable())
+            handles.push_back(lanes[i]->worker.native_handle());
+        return handles;
+    }
     void step() {
         // A divergence permanently ends sharing. Equal current poses alone
         // are insufficient evidence of equal future animation state.

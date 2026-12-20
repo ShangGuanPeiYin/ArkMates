@@ -1,6 +1,7 @@
 #pragma once
 #include <sstream>
 #include <deque>
+#include "phase-audit.h"
 #include "sheet.h"
 #include "audio-events.h"
 
@@ -153,6 +154,7 @@ struct BridgeMeasurement {
     void finish(GPU& gpu) {
         enabled=false;
         sampleNow(gpu);
+        audit.finish(gpu);
         cout<<"timing [";
         for(size_t i=0;i<frames.size();++i) {
             if(i) cout<<',';
@@ -268,6 +270,7 @@ bool readCommands(HANDLE pipe,string& buffer,const Options& opt,vector<Link>& li
         if(opt.bridgeHidden && command=="sample") { metric.sampleNow(gpu); continue; }
         if(opt.bridgeHidden && command=="begin") {
             metric.frames.clear();
+            audit.begin(live.desk);
             metric.sampleNow(gpu);
             metric.start=Clock::now();
             metric.enabled=true;
@@ -416,15 +419,19 @@ void bridge(const Options& opt,GPU& gpu,Spine& spine) {
         }
         if(ready) {
             auto at=cost ? Clock::now() : Clock::time_point{};
+            audit.start();
             desk.animation.step();
+            audit.tick(1);
             if(cost) cost->animation=ms(at);
             unsigned submitted=0;
             for(auto& pet:pets) if(pet && desk.animation[pet->id].input.active) submitted|=1u<<pet->id;
             sheets.draw(desk,pets,cost,nullptr,commit);
+            audit.tick(5);
             for(auto& pet:pets) if(pet && (submitted&(1u<<pet->id)))
                 links[pet->id].complete(*pet,now,opt.bridgeHidden,cost,sheets.poses[pet->id]);
             if(cost) at=Clock::now();
             cout.flush();
+            audit.tick(6);
             if(cost && metric.frames.size()<100000) {
                 cost->pipe+=ms(at);
                 cost->start=chrono::duration<double,milli>(now-metric.start).count();

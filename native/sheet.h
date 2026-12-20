@@ -108,26 +108,32 @@ struct Sheet {
         for(auto p:pets) {
             auto& pose=poses[p->id];
             pose.parse(desk.animation.frame(p->id),p->pages.size(),gpu.verticesCPU,true);
-            surface.ensure(gpu,pose);
+            surface.ensure(gpu,pose,true);
             if(cost) {cost->draw[p->id]+=ms(at); at=Clock::now();}
         }
         auto previous=generation;
         configure(desk,surface,pets);
         gpu.upload();
+        audit.tick(2);
+        audit.beginGPU(gpu);
         const float clear[4]{};
         gpu.ctx->ClearRenderTargetView(back.Get(),clear);
         if(cost) {cost->compose+=ms(at); at=Clock::now();}
         for(int i=0;i<int(pets.size());i++) {
             auto p=pets[i];
             auto cell=origin(i);
+            audit.size(surface,poses[p->id]);
             surface.paint(gpu,poses[p->id],p->pages);
             if(cost) {cost->draw[p->id]+=ms(at); at=Clock::now();}
-            surface.compose(gpu,back.Get(),true,cell.x-left,cell.y-top);
+            surface.compose(gpu,back.Get(),&poses[p->id],cell.x-left,cell.y-top);
             if(cost) {cost->compose+=ms(at); at=Clock::now();}
         }
         if(dir) capture(desk,*dir,surface);
         probe(desk,pets);
+        audit.endGPU(gpu);
+        audit.tick(3);
         HR(chain->Present(0,0));
+        audit.tick(4);
         if(cost) {cost->present+=ms(at); ++cost->presents;}
         for(auto p:pets) desk.animation[p->id].input.active=false;
         return previous!=generation;

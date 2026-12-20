@@ -258,26 +258,48 @@ function slots(model, scale, opacity, reference) {
 }
 // Reuse the UV and triangle stream while draw order and attachments match.
 // Rebuild through the ordinary exporter on changes, unsupported layouts,
-// clipping, alpha crossings or invalid influence/deform streams.
+// mask topology changes, alpha crossings or invalid influence/deform streams.
 let batchSkin;
 export function bindBatch(callback) { batchSkin=callback; }
 function compileSlots(model) {
   const order=model.skeleton.drawOrder;
   if (!batchSkin || order.length<16 || !model.spineData.version || !model.spineData.version.startsWith('3.8.')) return null;
   let h=1, influences=0, w=0, d=0, weighted=0;
-  const entries=[];
+  const entries=[],ends=[];
+  let clip=null,last=0;
+  // A mask end packet carries the transform of the preceding emitted
+  // attachment. Record where to copy the live transform on every refresh.
+  function endMask() {
+    if(buffer[h+1]!==5 || buffer[h+2]!==0 || buffer[h+3]!==0) return false;
+    ends.push({from:last,to:h});
+    h+=12;
+    clip=null;
+    return true;
+  }
   for (let i=0;i<order.length;i++) {
     const slot=order[i],att=slot.getAttachment();
-    if(att && (att.sequence || att.type===6)) return null;
+    if(att && att.sequence) return null;
     const visible=!!(att && (att.type===0 || att.type===2) && att.region && slot.color.a*att.color.a>0);
     const item={slot,att,visible,h,region:att&&att.region,part:null,d,deforms:0};
     entries.push(item);
-    if(!visible) continue;
-    const part=geometries.get(att);
-    if(!part || buffer[h+2]!==part.xy.length || buffer[h+3]!==part.indices.length) return null;
-    item.part=part;
-    h+=12+part.xy.length*2+part.indices.length;
-    if(!part.bones) continue;
+    if(att && att.type===6) {
+      if(buffer[h+1]!==4 || buffer[h+2]!==att.worldVerticesLength) return null;
+      clip=att;
+      last=h;
+      item.points=new Array(att.worldVerticesLength);
+      h+=12+att.worldVerticesLength+buffer[h+3];
+      continue;
+    }
+    if(visible) {
+      const part=geometries.get(att);
+      if(!part || buffer[h+2]!==part.xy.length || buffer[h+3]!==part.indices.length) return null;
+      item.part=part;
+      last=h;
+      h+=12+part.xy.length*2+part.indices.length;
+    }
+    if(clip && clip.endSlot===slot.data && !endMask()) return null;
+    const part=item.part;
+    if(!part || !part.bones) continue;
     ++weighted;
     influences+=5+part.bones.length;
     w+=att.vertices.length;
@@ -285,6 +307,7 @@ function compileSlots(model) {
     d+=item.deforms;
     if(w>8388608 || d>8388608 || influences>8388608) return null;
   }
+  if(clip && !endMask()) return null;
   if(h!==cursor || weighted<8) return null;
   const layout=new Uint32Array(influences),weights=new Float32Array(w),deform=new Float64Array(d);
   let k=0,j=0;
@@ -295,7 +318,7 @@ function compileSlots(model) {
     layout.set(part.bones,k); k+=part.bones.length;
     weights.set(att.vertices,j); j+=att.vertices.length;
   }
-  return {layout,weights,deform,entries,out:buffer.slice(0,cursor)};
+  return {layout,weights,deform,entries,ends,out:buffer.slice(0,cursor)};
 }
 function refreshSlots(model,plan,scale,opacity) {
   const {layout,weights,deform,entries,out}=plan;
@@ -304,6 +327,19 @@ function refreshSlots(model,plan,scale,opacity) {
   for(let i=0;i<entries.length;i++) {
     const record=entries[i],slot=order[i],att=slot.getAttachment();
     if(slot!==record.slot || att!==record.att || (att && att.region!==record.region)) return false;
+    if(att && att.type===6) {
+      // Clipping is dynamic. Always recompute the polygon and triangulate
+      // in the original precision, even when the packet size is unchanged.
+      const points=record.points,h=record.h;
+      if(points.length!==att.worldVerticesLength) return false;
+      att.computeWorldVertices(slot,0,points.length,points,0,2);
+      const triangles=utils.earcut(points);
+      if(triangles.length!==out[h+3]) return false;
+      out.set(points,h+12);
+      out.set(triangles,h+12+points.length);
+      out[h+6]=sx; out[h+9]=sy;
+      continue;
+    }
     if(!att || !att.region || (att.type!==0 && att.type!==2)) continue;
     const alpha=slot.color.a*att.color.a;
     if((alpha>0)!==record.visible) return false;
@@ -326,6 +362,10 @@ function refreshSlots(model,plan,scale,opacity) {
     const c=slot.color,a=att.color;
     out[h+4]=(Math.fround(c.r*a.r)*255<<16) | (Math.fround(c.g*a.g)*255<<8) | (Math.fround(c.b*a.b)*255|0);
     out[h+5]=alpha*opacity;
+  }
+  for(let i=0;i<plan.ends.length;i++) {
+    const end=plan.ends[i];
+    for(let j=6;j<12;j++) out[end.to+j]=out[end.from+j];
   }
   return batchSkin(matrices(model.skeleton.bones),layout,weights,deform,out);
 }

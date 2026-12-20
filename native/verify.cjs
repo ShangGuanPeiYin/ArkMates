@@ -36,7 +36,10 @@ async function verify() {
   assert(models.length);
   const chunks=[],size=Math.ceil(models.length/(list?4:1));
   for(let i=0;i<models.length;i+=size) chunks.push(models.slice(i,i+size));
-  const results=await Promise.all(chunks.map(run));
+  const results=[];
+  if(process.env.ARK_TEST_SERIAL==='1') {
+    for(let i=0;i<chunks.length;i++) results.push(await run(chunks[i],i));
+  } else results.push(...await Promise.all(chunks.map(run)));
   const content=results.flatMap(({rows})=>rows.slice(1));
   fs.writeFileSync(path.join(dir,'poses.tsv'),[results[0].rows[0],...content,''].join('\n'));
   const rows=content.map(line=>line.split('\t'));

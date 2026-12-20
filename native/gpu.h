@@ -72,7 +72,7 @@ struct GPU {
     ComPtr<ID3D11SamplerState> anisotropic, linear;
     ComPtr<ID3D11BlendState> blends[5];
     ComPtr<ID3D11DepthStencilState> writeMask, testMask, noDepth;
-    ComPtr<ID3D11RasterizerState> raster;
+    ComPtr<ID3D11RasterizerState> raster,crop;
     ComPtr<ID3D11Buffer> stream;
     UINT capacity = 0;
     map<fs::path, View> cache;
@@ -133,6 +133,8 @@ struct GPU {
         rs.MultisampleEnable = true;
         rs.DepthClipEnable = true;
         HR(device->CreateRasterizerState(&rs, &raster));
+        rs.ScissorEnable=true;
+        HR(device->CreateRasterizerState(&rs,&crop));
         ctx->RSSetState(raster.Get());
         ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         ctx->PSSetShader(pixel.Get(), nullptr, 0);
@@ -238,16 +240,18 @@ struct Surface {
     }
     // Like petStage.js, only shift the original projection by whole texels
     // and output pixels. A shared scratch target grows to the union of poses.
-    void ensure(GPU& g,const Pose& pose) {
+    void ensure(GPU& g,const Pose& pose,bool sheet=false) {
         UINT x=0,y=0,r=width,b=height;
         if (!pose.clipped && !(pose.right>pose.left && pose.bottom>pose.top)) {
             if(color) return;
             r=b=8;
-        } else if (!pose.clipped && floor(ratio*8)==ratio*8 && floor(res*8)==res*8 &&
+        } else if ((!pose.clipped || (sheet && floor(ratio*4)==ratio*4)) && floor(ratio*8)==ratio*8 && floor(res*8)==res*8 &&
             pose.right>pose.left && pose.bottom>pose.top) {
             auto low=[&](double v){return UINT(max(0.,floor((v-16)/8)*8*res));};
             auto high=[&](double v,UINT limit){return UINT(min(double(limit),ceil((v+16)/8)*8*res));};
-            x=low(pose.left); y=low(pose.top);
+            // The mask only rejects fragments. Keep the existing projection
+            // origin for subpixel coverage. Crop the far edges only.
+            if(!pose.clipped) { x=low(pose.left); y=low(pose.top); }
             r=high(pose.right,width); b=high(pose.bottom,height);
         }
         if (color) {
@@ -313,7 +317,7 @@ struct Surface {
             memcpy(image.data()+(width*y+left)*4, raw.data()+(y-top)*(right-left)*4,(right-left)*4);
         return image;
     }
-    void compose(GPU& g, ID3D11RenderTargetView* dest, bool sheet=false, int x=0, int y=0) {
+    void compose(GPU& g, ID3D11RenderTargetView* dest, const Pose* sheet=nullptr, int x=0, int y=0) {
         auto c=g.ctx.Get();
         const float factor=float(ratio/res);
         D3D11_VIEWPORT viewport{left*factor,top*factor,(right-left)*factor,(bottom-top)*factor,0,1};
@@ -321,6 +325,14 @@ struct Surface {
             if(right-left==width && bottom-top==height)
                 viewport={0,0,float(physicalW),float(physicalH),0,1};
             viewport.TopLeftX+=x; viewport.TopLeftY+=y;
+            // Resolve the same samples and preserve UV interpolation. Avoid
+            // sampling known transparent pixels in the already cleared sheet.
+            auto edge=[&](float v,int limit) {return LONG(round(clamp(v,0.f,float(limit))*ratio));};
+            D3D11_RECT clip{x+edge(sheet->left,360)-2,y+edge(sheet->top,420)-2,
+                x+edge(sheet->right,360)+2,y+edge(sheet->bottom,420)+2};
+            if(clip.right<=clip.left || clip.bottom<=clip.top) clip={0,0,0,0};
+            c->RSSetScissorRects(1,&clip);
+            c->RSSetState(g.crop.Get());
             c->RSSetViewports(1,&viewport);
         } else if (right-left==width && bottom-top==height) g.viewport(physicalW,physicalH);
         else {
@@ -336,6 +348,7 @@ struct Surface {
         c->PSSetShaderResources(0,1,view.GetAddressOf());
         c->PSSetSamplers(0,1,g.linear.GetAddressOf());
         c->Draw(3,0);
+        if(sheet) c->RSSetState(g.raster.Get());
         ID3D11ShaderResourceView* none=nullptr;
         c->PSSetShaderResources(0,1,&none);
         c->OMSetRenderTargets(0,nullptr,nullptr);
