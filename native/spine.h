@@ -1,5 +1,7 @@
 #pragma once
 #include "common.h"
+#include "timelines.h"
+#include "skin.h"
 using Value = JsValueRef;
 string jsText(Value v) {
     const wchar_t* p;
@@ -29,7 +31,9 @@ Value str(const string& s) {
 }
 struct Profile {
     Clock::time_point last;
-    double phases[5]{};
+    Clock::time_point skinStart;
+    double phases[5]{},skin=0;
+    bool inSkin=false;
     int index=0;
     void begin() { index=0; last=Clock::now(); }
     void step() {
@@ -37,8 +41,14 @@ struct Profile {
         if(index<5) phases[index++]+=chrono::duration<double,milli>(now-last).count();
         last=now;
     }
-    static Value CALLBACK mark(Value, bool, Value*, unsigned short, void* context) {
-        static_cast<Profile*>(context)->step();
+    static Value CALLBACK mark(Value, bool, Value*, unsigned short argc, void* context) {
+        auto& p=*static_cast<Profile*>(context);
+        if(argc==1) p.step();
+        else {
+            if(p.inSkin) p.skin+=ms(p.skinStart);
+            else p.skinStart=Clock::now();
+            p.inSkin=!p.inSkin;
+        }
         Value result;
         JsGetUndefinedValue(&result);
         return result;
@@ -56,6 +66,11 @@ struct Spine {
         static const auto source = wide(string((char*)code.data, code.size)) + L"\npose;";
         js(JsRunScript(source.c_str(), 1, L"pose.js", &api));
         js(JsAddRef(api, nullptr));
+        Value evaluate;
+        js(JsCreateFunction(tracks::apply,nullptr,&evaluate));
+        call(L"bindTracks",evaluate);
+        js(JsCreateFunction(skin::apply,nullptr,&evaluate));
+        call(L"bindSkin",evaluate);
     }
     ~Spine() {
         JsSetCurrentContext(nullptr);
@@ -105,8 +120,8 @@ struct Spine {
         return count;
     }
     // Buffer is rooted by the module, valid until the next frame call.
-    pair<float*, unsigned> frame(int id, double dt, double scale, double opacity) {
-        auto v = call(L"frame", number(id), number(dt), number(scale), number(opacity));
+    pair<float*, unsigned> frame(int id, double dt, double scale, double opacity, bool reference=false) {
+        auto v = call(L"frame", number(id), number(dt), number(scale), number(opacity), number(reference));
         BYTE* p;
         unsigned len;
         js(JsGetTypedArrayStorage(v, &p, &len, nullptr, nullptr));

@@ -55,7 +55,7 @@ async function replay() {
   if (!cfg.frames) {
     for(let index=0;index<cfg.urls.length;index++) {
       const a=await actor(index,0);
-      draw([a],cfg.seconds);
+      for(let step=0;step<cfg.steps;step++) draw([a],cfg.seconds/cfg.steps);
       const gl=context(), w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
       const src=new Uint8Array(w*h*4);
       gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,src);

@@ -3,21 +3,16 @@ const path=require('node:path');
 const os=require('node:os');
 const {execFileSync,spawnSync}=require('node:child_process');
 const {fixtures,native,png,binary}=require('./smoke.cjs');
-const [root,dpr='1',seconds='.375',action='0',frames='0',count='1',fps='165',order='AB',set='repeat',threads='0']=process.argv.slice(2);
-const cfg={root:path.resolve(root),models:fixtures(root),dpr:+dpr,seconds:+seconds,action:+action,
-  frames:+frames,count:+count,fps:+fps,order,set,threads:+threads,warmup:120,scale:.75,opacity:1};
-if(set==='distinct') {
-  for(const key of ['009_12fce','010_chen','017_huang','101_sora','1011_lava2','1012_skadi2']) {
-    const folder=path.join(cfg.root,'models',key);
-    cfg.models.push(path.join(folder,fs.readdirSync(folder).find(f=>f.endsWith('.atlas'))));
-  }
-}
+const [root,dpr='1',seconds='.375',action='0',frames='0',count='1',fps='165',order='AB',set='repeat',threads='0',steps='1']=process.argv.slice(2);
+const cfg={root:path.resolve(root),models:fixtures(root,set),dpr:+dpr,seconds:+seconds,action:+action,
+  frames:+frames,steps:+steps,count:+count,fps:+fps,order,set,threads:+threads,warmup:120,scale:.75,opacity:1};
 if(!['distinct','repeat'].includes(set) || !['AB','BA'].includes(order) || ![1,1.25,1.5,2].includes(cfg.dpr) ||
     ![0,1,2].includes(cfg.action) || !(cfg.seconds>=0 && cfg.seconds<=3600) ||
     !Number.isInteger(cfg.count) || cfg.count<1 || cfg.count>12 ||
     !Number.isInteger(cfg.frames) || cfg.frames<0 || cfg.frames===1 ||
     !Number.isInteger(cfg.fps) || cfg.fps<1 || cfg.fps>240 ||
-    (cfg.frames && cfg.seconds!==0)) throw Error('Invalid A/B parameters');
+    !Number.isInteger(cfg.steps) || cfg.steps<1 || cfg.steps>10000 ||
+    (cfg.frames && (cfg.seconds!==0 || cfg.steps!==1))) throw Error('Invalid A/B parameters');
 const dir=path.resolve('out/ab',new Date().toISOString().replace(/[:.]/g,'-'));
 console.log(dir);
 fs.mkdirSync(dir,{recursive:true});
@@ -53,19 +48,32 @@ fs.writeFileSync(path.join(dir,'baseline.html'),'<meta charset="utf-8">'+
   '<script src="../../../node_modules/pixi-spine/dist/pixi-spine.js"></script><body>'+
   scripts.map(s=>'<script>'+s+'</script>').join('\n'));
 const args=['--dpr',dpr,'--seconds',seconds,'--action',action,'--fps',fps];
+if(cfg.steps>1) args.push('--steps',steps);
 if(+threads) args.push('--threads',threads);
 if(cfg.frames) args.push('--bench',dir,'--frames',frames,'--warmup',String(cfg.warmup));
 else args.push('--capture',dir);
 for(let i=0;i<(cfg.frames?cfg.count:cfg.models.length);i++) args.push('--atlas',cfg.models[i%cfg.models.length]);
 cfg.nativeArgs=args;
+cfg.sequence=order;
+if(cfg.frames && process.env.ARK_CONTROL) {
+  cfg.control=path.resolve(process.env.ARK_CONTROL);
+  cfg.controlSHA256=sha(cfg.control);
+  cfg.sequence=order==='AB'?'CAB':'BAC';
+}
 save('config',cfg);
-for (const mode of order) {
+for (const mode of cfg.sequence) {
   const start=Date.now();
   if(mode==='A') {
     const result=spawnSync(require('electron'),['--user-data-dir='+path.join(dir,'profile'),'native/baseline.cjs'],
       {env:{...process.env,ARK_AB_DIR:dir},encoding:'utf8',windowsHide:true,timeout:180000+Math.ceil(2000*cfg.frames/cfg.fps)});
     fs.writeFileSync(path.join(dir,'electron.log'),result.stdout+'\n'+result.stderr);
     if (result.status!==0) throw Error(result.error||result.stderr+result.stdout);
+  } else if(mode==='C') {
+    const subdir=path.join(dir,'control');
+    fs.mkdirSync(subdir);
+    const text=native(args.map(v=>v===dir?subdir:v),cfg.control);
+    fs.writeFileSync(path.join(dir,'control.log'),text);
+    fs.copyFileSync(path.join(subdir,'native.json'),path.join(dir,'control.json'));
   } else {
     const text=native(args);
     fs.writeFileSync(path.join(dir,'native.log'),text);
@@ -79,10 +87,23 @@ if(!baseline.gpu.includes(nativeDevice) || baseline.msaa!==4) throw Error('GPU o
 if(cfg.frames) {
   const coverage=[...fs.readFileSync(path.join(dir,'native.log'),'utf8').matchAll(/target=(\d+) pixels=(\d+)/g)];
   if(coverage.length!==cfg.count || baseline.covered?.length!==cfg.count) throw Error('Missing coverage data');
+  let control=[];
+  if(cfg.control) {
+    const log=fs.readFileSync(path.join(dir,'control.log'),'utf8');
+    if(!log.startsWith(nativeDevice+' MSAA=4 ')) throw Error('Control GPU mismatch');
+    control=[...log.matchAll(/target=(\d+) pixels=(\d+)/g)];
+    if(control.length!==cfg.count || control.some(([,id,n],i)=>+id!==i || !Number(n)))
+      throw Error('Missing control actor');
+  }
   save('coverage',coverage.map(([_,id,n],i)=>{
     const a=baseline.covered[i];
     if(+id!==i || !a || !Number(n)) throw Error('Empty actor '+i);
-    return {id:i,baseline:a,native:Number(n),difference:Number(n)-a};
+    // Single petScene uses a cropped supersampled canvas. The native
+    // target is already reduced to display pixels. Compare only multi-pet
+    // composites here. Fixed-time readbacks use matched sizes separately.
+    return {id:i,baseline:a,native:Number(n),control:cfg.control?Number(control[i][2]):undefined,
+      baselineSpace:cfg.count===1?'supersampled crop':'physical cell',nativeSpace:'physical cell',
+      difference:cfg.count===1?null:Number(n)-a};
   }));
   require('./stats.cjs')(dir,cfg);
 }

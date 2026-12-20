@@ -164,8 +164,10 @@ void benchmark(const Options& opt,GPU& gpu,Spine& spine) {
         cout << "target=" << i << " pixels=" << covered << " shared=" << animation[i].source << endl;
     }
     if(opt.profile) {
-        cout << "mean ms/frame: update transform emit draw compose";
-        for(double v:profile.phases) cout << " " << v/opt.frames;
+        profile.phases[2]-=profile.skin;
+        cout << "mean ms/frame: timeline world skin export draw compose " << profile.phases[0]/opt.frames
+             << " " << profile.phases[1]/opt.frames << " " << profile.skin/opt.frames;
+        for(int i=2;i<5;++i) cout << " " << profile.phases[i]/opt.frames;
         cout << endl;
     }
     bool first=true;

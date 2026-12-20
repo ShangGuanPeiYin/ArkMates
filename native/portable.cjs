@@ -15,7 +15,7 @@ function put(name,data) {
   sum.push(sha(dest)+'  '+name);
 }
 function copy(src,name) {put(name,fs.readFileSync(src));}
-copy('out/native/ArkMatesNative.exe','ArkMatesNative.exe');
+copy(require('./smoke.cjs').binary,'ArkMatesNative.exe');
 copy('LICENSE','LICENSE');
 copy('node_modules/pixi-spine/SPINE-LICENSE','SPINE-LICENSE');
 copy('native/PORTABLE.txt','README.txt');

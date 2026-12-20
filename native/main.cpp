@@ -4,15 +4,20 @@
 struct Options {
     vector<fs::path> models;
     fs::path capture, bench;
-    int frames=0,warmup=120,threads=0;
+    int frames=0,warmup=120,threads=0,steps=1;
     double dpr=1, seconds=0, scale=.75, opacity=1;
     int action=0, fps=0;
     bool test=false, show=false, profile=false, checkPoses=false;
-    bool startupTest=false;
+    bool startupTest=false, verify=false, stress=false;
     Options()=default;
     Options(int argc, wchar_t** argv) {
         for (int i=1; i<argc; ++i) {
             wstring key=argv[i];
+            if (key==L"--verify-poses" || key==L"--stress-poses") {
+                verify=checkPoses=true;
+                stress=key==L"--stress-poses";
+                continue;
+            }
             if (key==L"--check-poses") { checkPoses=true; continue; }
             if (key==L"--profile") { profile=true; continue; }
             if (key==L"--desktop") { show=true; continue; }
@@ -37,6 +42,7 @@ struct Options {
             else if (key==L"--warmup") warmup=stoi(value);
             else if (key==L"--capture") capture=value;
             else if (key==L"--dpr") dpr=stod(value);
+            else if (key==L"--steps") steps=stoi(value);
             else if (key==L"--seconds") seconds=stod(value);
             else if (key==L"--scale") scale=stod(value);
             else if (key==L"--opacity") opacity=stod(value);
@@ -44,6 +50,7 @@ struct Options {
             else if (key==L"--action") action=stoi(value);
             else throw runtime_error("Invalid option "+narrow(key));
         }
+        if (steps<1 || steps>10000 || (steps!=1 && capture.empty())) throw runtime_error("Invalid capture step count");
         if (!bench.empty() && (fps<=0 || frames<1 || frames>1000000 || warmup<0 || warmup>10000))
             throw runtime_error("Invalid frame count or rate");
         if (int(checkPoses)+int(test)+int(show)+int(!capture.empty())+int(!bench.empty())!=1 || fps<0 || fps>240) throw runtime_error("Select exactly one mode and valid fps");
@@ -61,9 +68,11 @@ struct Options {
 void capture(const Options& opt, GPU& gpu, Spine& spine) {
     fs::create_directories(opt.capture);
     Animations animation(opt,spine);
-    for(int i=0;i<int(opt.models.size());++i)
-        animation[i].input={true,opt.seconds,opt.scale,opt.opacity,opt.action ? opt.action : -1,false};
-    animation.step();
+    for(int step=0;step<opt.steps;++step) {
+        for(int i=0;i<int(opt.models.size());++i)
+            animation[i].input={true,opt.seconds/opt.steps,opt.scale,opt.opacity,!step && opt.action ? opt.action : -1,false};
+        animation.step();
+    }
     Surface surface(gpu,opt.dpr);
     auto physical=gpu.texture(surface.physicalW,surface.physicalH,D3D11_BIND_RENDER_TARGET);
     Target target;

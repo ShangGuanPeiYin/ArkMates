@@ -7,7 +7,9 @@ function stats(dir,cfg) {
     return {n:a.length,p50:q(.5),p95:q(.95),p99:q(.99),max:q(1)};
   }
   const result={};
-  for(const [mode,name] of [['A','baseline'],['B','native']]) {
+  const modes=[['A','baseline'],['B','native']];
+  if(cfg.control) modes.push(['C','control']);
+  for(const [mode,name] of modes) {
     const raw=JSON.parse(fs.readFileSync(path.join(dir,name+'.json')));
     const frames=raw.frames.slice(cfg.warmup);
     if (frames.length!==cfg.frames) throw Error('Missing frames');

@@ -5,17 +5,19 @@ const { spawnSync } = require('node:child_process');
 const { deflateSync, crc32 } = require('node:zlib');
 
 const binary=path.join('out',process.env.ARK_TRIAL||'native','ArkMatesNative.exe');
-function fixtures(root) {
-  return ['002_amiya', '003_kalts_boc#6', '1019_siege2_epoque#50', '1028_texas2_epoque#36',
-    '10003_trwlpl', '1258_durman'].map((key,i) => {
-    const dir = path.join(root, i<4 ? 'models' : 'models_enemies', key);
+function fixtures(root,set='repeat') {
+  const keys=['002_amiya', '003_kalts_boc#6', '1019_siege2_epoque#50', '1028_texas2_epoque#36',
+    '10003_trwlpl', '1258_durman'];
+  if(set==='distinct') keys.push('009_12fce','010_chen','017_huang','101_sora','1011_lava2','1012_skadi2');
+  return keys.map((key,i) => {
+    const dir = path.join(root, (i===4 || i===5) ? 'models_enemies' : 'models', key);
     return path.join(dir, fs.readdirSync(dir).find(name => name.endsWith('.atlas')));
   });
 }
-function native(args) {
+function native(args,executable=binary) {
   const value=flag=>Number(args[args.indexOf(flag)+1]);
   const timeout=120000+(args.includes('--bench') ? Math.ceil(2000*value('--frames')/value('--fps')) : 0);
-  const result = spawnSync(binary,args,{windowsHide:true,encoding:'utf8',timeout});
+  const result = spawnSync(executable,args,{windowsHide:true,encoding:'utf8',timeout});
   if (result.error) throw result.error;
   assert.equal(result.status,0,result.stdout + result.stderr);
   return result.stdout;

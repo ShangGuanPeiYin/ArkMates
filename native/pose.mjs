@@ -1,5 +1,9 @@
 // No DOM/WebGL renderer. Reuse the locked Pixi Spine parser, slot transforms,
 // atlas rotation, mesh deformation and animation state in Windows JSRT.
+import { MeshAttachment } from '../node_modules/@pixi-spine/runtime-3.8/lib/core/attachments/MeshAttachment.mjs';
+import { applyTracks } from './timelines.mjs';
+export { bindTracks } from './timelines.mjs';
+import { world } from './world.mjs';
 import { Spine } from '../node_modules/@pixi-spine/loader-uni/lib/Spine.mjs';
 import { SpineLoader } from '../node_modules/@pixi-spine/loader-uni/lib/SpineLoader.mjs';
 import { TextureAtlas } from '@pixi-spine/base';
@@ -98,8 +102,8 @@ function packet(page, mode, xy, uv, indices, tint, alpha, m) {
   }
   cursor = need;
 }
-// Keep Spine timeline evaluation, IK, mesh skinning and clipping in the
-// original runtime. Skip rebuilding a Pixi display tree just to export it.
+// Use the original runtime for constraints, clipping and unsupported meshes.
+// Export directly instead of rebuilding a Pixi display tree.
 const quad = new Uint16Array([0,1,2,0,2,3]);
 const geometries = new WeakMap();
 function geometry(model, att) {
@@ -124,16 +128,49 @@ function geometry(model, att) {
     const matrix = new TextureMatrix(texture);
     matrix.update();
     const uv = matrix.multiplyUvs(att.regionUVs, new Float32Array(att.regionUVs.length));
-    entry = {region, page, xy:new Float32Array(uv.length), uv, indices:att.triangles};
+    entry = {region, page, xy:new Float32Array(uv.length), uv, indices:new Float32Array(att.triangles)};
+    if (att instanceof MeshAttachment && att.bones && att.vertices instanceof Float32Array &&
+        att.worldVerticesLength===uv.length && att.bones.every(i=>Number.isInteger(i) && i>=0 && i<=0xffffffff)) {
+      entry.bones=new Uint32Array(att.bones);
+      entry.deform=null;
+    }
   }
   geometries.set(att,entry);
   return entry;
 }
+let skin;
+export function bindSkin(callback) { skin=callback; }
+const empty=new Float64Array(0);
+const transformBuffers=new WeakMap();
+function matrices(bones) {
+  let transforms=transformBuffers.get(bones);
+  if (!transforms || transforms.length!==bones.length*6) {
+    transforms=new Float64Array(bones.length*6);
+    transformBuffers.set(bones,transforms);
+  }
+  for (let i=0,k=0;i<bones.length;i++,k+=6) {
+    const m=bones[i].matrix;
+    transforms[k]=m.a; transforms[k+1]=m.b;
+    transforms[k+2]=m.c; transforms[k+3]=m.d;
+    transforms[k+4]=m.tx; transforms[k+5]=m.ty;
+  }
+  return transforms;
+}
+function weighted(part,slot,att,bones) {
+  let deform=empty;
+  if (slot.deform.length) {
+    if (!part.deform || part.deform.length!==slot.deform.length)
+      part.deform=new Float64Array(slot.deform.length);
+    deform=part.deform;
+    deform.set(slot.deform);
+  }
+  return skin(bones,part.bones,att.vertices,deform,part.xy);
+}
 const matrix = {a:0,b:0,c:0,d:0,tx:0,ty:0};
-function slots(model, scale, opacity) {
+function slots(model, scale, opacity, reference) {
   const order = model.skeleton.drawOrder;
   const sx = scale*.62, sy = Math.abs(sx);
-  let clip = null;
+  let clip = null, bones = null;
   for (let i=0; i<order.length; ++i) {
     const slot = order[i], att = slot.getAttachment();
     if (att && att.sequence) att.sequence.apply(slot,att);
@@ -153,7 +190,11 @@ function slots(model, scale, opacity) {
         matrix.a=m.a*sx; matrix.c=m.c*sx; matrix.tx=m.tx*sx+180;
         matrix.b=m.b*sy; matrix.d=m.d*sy; matrix.ty=m.ty*sy+396;
       } else {
-        att.computeWorldVerticesOld(slot,part.xy);
+        if (mark) mark(true);
+        if (reference || !skin || !part.bones ||
+            !weighted(part,slot,att,bones || (bones=matrices(model.skeleton.bones))))
+          att.computeWorldVerticesOld(slot,part.xy);
+        if (mark) mark(false);
         matrix.a=sx; matrix.b=matrix.c=0; matrix.d=sy; matrix.tx=180; matrix.ty=396;
       }
       const c=slot.color, a=att.color;
@@ -170,19 +211,24 @@ function slots(model, scale, opacity) {
 }
 let mark;
 export function instrument(callback) { mark = callback; }
-export function advance(id, dt) {
+export function advance(id, dt, reference) {
   const model = actors[id].model;
   model.state.update(dt);
-  model.state.apply(model.skeleton);
+  if (reference) model.state.apply(model.skeleton);
+  else applyTracks(model.state,model.skeleton);
   if (mark) mark();
-  model.skeleton.updateWorldTransform();
+  if (reference) model.skeleton.updateWorldTransform();
+  else world(model.skeleton);
   if (mark) mark();
   return model;
 }
-export function frame(id, dt, scale, opacity) {
-  const model = advance(id,dt);
+export function duration(id) {
+  return actors[id].model.state.tracks[0].animation.duration;
+}
+export function frame(id, dt, scale, opacity, reference) {
+  const model = advance(id,dt,reference);
   cursor = 1;
-  slots(model,scale,opacity);
+  slots(model,scale,opacity,reference);
   buffer[0] = cursor;
   return buffer;
 }

@@ -1,6 +1,6 @@
 # Windows 实验引擎
 
-[第二轮实测记录](RESULTS.md) 包含相同素材的画质、帧时、CPU 与内存对照。仅供本地验收。保留根项目 v1.9.7 的 Electron 入口，实验目标单独构建。依赖 Windows x64 的系统 Chakra JSRT、WIC、D3D11 硬件设备（功能级别 11、4× MSAA）和 Windows SDK。无内置浏览器。JSRT 中执行构建时嵌入的脚本，素材以参数传入，复用根锁文件中的 Pixi Spine 解析器与动画状态。esbuild 仅用于构建。第三方 Spine 许可见构建目录的 SPINE-LICENSE，未进行发布授权审查。
+[第三轮 CPU 优化和验收](CPU.md) 与[第二轮实测记录](RESULTS.md) 包含相同素材的画质、帧时、CPU 与内存对照。仅供本地验收。保留根项目 v1.9.7 的 Electron 入口，实验目标单独构建。依赖 Windows x64 的系统 Chakra JSRT、WIC、D3D11 硬件设备（功能级别 11、4× MSAA）和 Windows SDK。无内置浏览器。JSRT 中执行构建时嵌入的脚本，素材以参数传入，复用根锁文件中的 Pixi Spine 解析器与动画状态。esbuild 仅用于构建。第三方 Spine 许可见构建目录的 SPINE-LICENSE，未进行发布授权审查。
 
 ## 干净构建和离屏验证
 
@@ -48,6 +48,21 @@ out\native\ArkMatesNative.exe --check-poses --list out\atlases.txt > out\poses.t
 
 使用同一 Spine 解码和 Pose.parse 展开，对待机、移动、互动各取 0、0.125、0.375 秒，检查包长度、有限顶点、三角索引及几何范围。无对应动画时沿用原版名称回退。输出 TSV，emptyMask 低位起依次对应 9 帧。退出码 1 表示至少一个错误，2 表示无错误但存在空姿势，0 表示全部非空。空姿势需单独比对素材和原版。无纹理解码、硬件或实际像素验证。
 
+### 逐位核对
+
+```powershell
+$root = 'E:\Software_my\ArkMates\ark-models'
+node native/verify.cjs $root
+node native/verify.cjs $root out/round2-models.txt out/poses-6ecf32e.tsv
+node native/profile.cjs $root
+```
+
+不传清单时，verify.cjs 用 12 个不同模型跑 --stress-poses，每例 576 帧。传清单时按四组子进程并发执行 --verify-poses，每个模型 9 帧。最后一个参数可选，用于逐个核对原 --check-poses TSV 的前八列。每次会在 out/verify-poses-随机后缀 下记录输入散列、每组清单、完整结果和汇总。不要与性能测量并发执行。
+
+两个模式都对同一个图集分开加载两份骨骼，分别由原运行时和优化路径更新。比较轨道类别和实际输出包的每个 Float32 位模式，包含头部、颜色、矩阵、位置、UV、索引、遮罩等，FNV-1a 64 位摘要供追踪。任一非有限数、长度差异或位差异都算错误。压力模式重复触发动作，测试零步长、负缩放、循环或动作结束边界两侧和可变时间步，空姿势位图的第 30 位合并序号 30 及之后的帧。
+
+profile.cjs 对 12 个不同模型执行 --profile。依次报告时间线、世界变换、网格蒙皮、其余导出及包复制、绘制提交和合成提交。每个网格有两次插桩回调，时间包含测量开销。GPU 时间戳见 native.json。第二个参数可指定其他实验 EXE。旧构建输出字段按原字段名解读。
+
 ## 同机 A/B
 
 ```powershell
@@ -58,9 +73,10 @@ node native/ab.cjs $root 1 0 2 500 4 165 BA
 node native/ab.cjs $root 1 0 2 500 12 165 AB distinct
 ```
 
-依次传入素材根目录、DPR（1/1.25/1.5/2）、静帧秒数、动作（0 待机，1 互动，2 移动）、采样帧数、角色数、目标 Hz、执行次序。还可追加 repeat（默认循环六例）或 distinct（额外加入 009_12fce、010_chen、017_huang、101_sora、1011_lava2、1012_skadi2），最后可指定线程总数。固定 scale 0.75、opacity 1，性能模式秒数填 0。A 通过 git show 取 5e1894c 的 petScene、petStage、modelCache、renderQuality 及 resolveAnimations，使用锁定 Electron 及隐藏沙盒窗口，不加载正式版主程序。B 使用本次构建的 EXE。结果位于 out/ab/时间戳 目录。config.json 记录参数、版本、二进制与素材散列、设备和轮次。测试仅在本机读取素材，不连接外部服务。
+依次传入素材根目录、DPR（1/1.25/1.5/2）、静帧秒数、动作（0 待机，1 互动，2 移动）、采样帧数、角色数、目标 Hz、执行次序。还可追加 repeat（默认循环六例）或 distinct（额外加入 009_12fce、010_chen、017_huang、101_sora、1011_lava2、1012_skadi2），最后可指定线程总数和静帧更新步数，默认 0（自动选线程）和 1（直接跳到目标时刻）。例如在末尾传 distinct 0 15，两端都以相同步长更新 15 次后读取末帧。固定 scale 0.75、opacity 1，性能模式秒数填 0。A 通过 git show 取 5e1894c 的 petScene、petStage、modelCache、renderQuality 及 resolveAnimations，使用锁定 Electron 及隐藏沙盒窗口，不加载正式版主程序。B 使用本次构建的 EXE。结果位于 out/ab/时间戳 目录。config.json 记录参数、版本、二进制与素材散列、设备和轮次。测试仅在本机读取素材，不连接外部服务。
 
-- 采样帧数为 0 时，逐个对照六例。用 WebGL readPixels 还原原版裁区，与原生超采样缓冲匹配，输出原始 BGRA、透明 PNG、深浅背景图及放大 8 倍的最大通道绝对差图。pixels.json 的统计分母为两端 alpha 非零像素并集，含 0～255 各通道差直方图。这里不含桌面合成和屏幕缩小。
+- 性能模式可设置 ARK_CONTROL 为旧实验 EXE 路径，作为 C 组。AB 执行 CAB，BA 执行 BAC，三个进程依次运行。对照的散列、逐帧数据和汇总分别见 config.json、control.json 和 summary.json。
+- 采样帧数为 0 时，逐个对照六例或 distinct 的十二例。用 WebGL readPixels 还原原版裁区，与原生超采样缓冲匹配，输出原始 BGRA、透明 PNG、深浅背景图及放大 8 倍的最大通道绝对差图。pixels.json 的统计分母为两端 alpha 非零像素并集，含 0～255 各通道差直方图。这里不含桌面合成和屏幕缩小。
 - 性能模式用同一固定动画步长和 Win32 高精度定时器。隐藏窗口的 rAF 会被抑制，基线通过独立计时线程唤醒渲染进程，IPC 开销包含在帧间隔和进程 CPU 中。每端预热 120 帧，逐帧记录开始时间、提交耗时和 GPU 时间（WebGL2 disjoint timer / D3D11 timestamp，失效记 null）。原版多角色走 petScene 合成，新引擎逐角色合成到独立物理缓冲。没有 Present、屏幕捕获、窗口移动、HUD 或完整产品服务。结果是渲染微基准，不可当成显示帧率或完整产品验收。
 - baseline.json 和 native.json 保留逐帧数据、约 500 ms 采一次的进程资源样本。summary.json 记录预热后实际提交 FPS、帧间隔、提交及 GPU 的 p50/p95/p99、超过目标周期 1.5 倍的次数。第二轮资源统计排除预热，包含计时线程，按目标采样帧数计算每帧 CPU 毫秒，CPU 按一个逻辑核心 100% 计，Electron 聚合全部进程，工作集可能重复统计共享页。原生 DXGI 本地和非本地内存按进程采样，基线缺同口径数据。首帧为启动子进程至首次提交，含测试初始化，非真实冷启动。可在原生 --bench 参数中加 --profile 做单线程分段诊断，额外调用会影响时序，勿混入常规结果。
 
@@ -68,11 +84,11 @@ node native/ab.cjs $root 1 0 2 500 12 165 AB distinct
 
 默认按角色数和硬件并发数选取 1～4 个动画线程（含主线程），--threads 可显式选 1～6 路做诊断。每个线程独占 JSRT，分配时按骨骼文件大小的平方根估计负载，主线程负责纹理和 D3D11。相同 atlas 路径的角色只有从加载起每次动作、是否可见、步长、缩放、透明度和行走输入一致时才共用几何包。各自保留动画时间线和约束更新，分叉后不再共享。隐藏测试包含重复模型共享和点击分离。
 
-12 角色基线采用六列两行，按物理像素对齐。测试在计时结束后读取每个格子的 alpha 覆盖量，并读回原生每个独立目标，写入 coverage.json。空格子、截断画布或缺少目标都会使测试失败。旧单行 12 角色记录受 2560 像素宽度限制，不能用作性能比较。常规构建无需设置环境变量。只在并存测试时设置 ARK_TRIAL=trial，构建和测试可使用 out/trial。
+12 角色基线采用六列两行，按物理像素对齐。测试在计时结束后读取每个格子的 alpha 覆盖量，并读回原生每个独立目标，写入 coverage.json。空格子、截断画布或缺少目标都会使测试失败。单角色原版读回超采样裁区，原生端读回物理缓冲，覆盖量只确认非空，后续报告将 difference 留空。旧单行 12 角色记录受 2560 像素宽度限制，不能用作性能比较。常规构建无需设置环境变量。只在并存测试时设置 ARK_TRIAL=trial，构建和测试可使用 out/trial。
 
 ## 本地便携包
 
-在根工作树执行以下命令。需要已安装根目录与 native 的锁定依赖，不设置 ARK_TRIAL。打包工具从 Git 跟踪的 native 目录和指定构建输入组装源码，生成 ZIP 时不访问原版的配置或素材。
+在根工作树执行以下命令。需要已安装根目录与 native 的锁定依赖。打包工具默认选择 out/native，若设置 ARK_TRIAL=trial 则选择 out/trial。请在同一次构建后打包以匹配 out/native-inputs.json。它从 Git 跟踪的 native 目录和指定构建输入组装源码，生成 ZIP 时不访问原版的配置或素材。
 
 ```powershell
 native\build.cmd
