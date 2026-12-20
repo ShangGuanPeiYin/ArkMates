@@ -16,7 +16,10 @@ struct Sheet {
         const double scale=surface.ratio/surface.res;
         int x=int(round(surface.left*scale)),y=int(round(surface.top*scale));
         int w=int(round(surface.right*scale))-x,h=int(round(surface.bottom*scale))-y;
-        if(pets==members && left==x && top==y && cellW==w && cellH==h) return;
+        // Hidden or slower peers can retain an otherwise unchanged sheet
+        // after one of its visuals has been rebound on another monitor.
+        if(pets==members && left==x && top==y && cellW==w && cellH==h &&
+           all_of(pets.begin(),pets.end(),[this](Pet* p){return p->imageChain.Get()==chain.Get();})) return;
         int count=int(pets.size());
         cols=int(ceil(sqrt(count)));
         int rows=(count+cols-1)/cols;
@@ -45,7 +48,7 @@ struct Sheet {
             HR(p->tile->SetClip(clip));
             HR(p->image->SetOffsetX(float(left-cell.x)));
             HR(p->image->SetOffsetY(float(top-cell.y)));
-            HR(p->image->SetContent(chain.Get()));
+            p->bindImage(chain.Get());
         }
         ++generation;
     }

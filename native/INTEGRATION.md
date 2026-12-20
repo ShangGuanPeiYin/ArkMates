@@ -36,6 +36,12 @@ Remove-Item Env:ARK_TEST_PACKAGE
 
 Windows 的完整应用测试在计时之前先调用一次 getAppMetrics。正式样本按 PID 和进程创建时间核对，使用 GetProcessTimes 累加各进程内核和用户时间。保留应用累计 CPU 作对照。成员变化、计数器倒退会使该场次失败，原始样本仍可核查。短时测试受 Windows CPU 记账粒度影响。
 
+## 跨显示分组回归
+
+`node native/check-bindings.cjs $root` 用阿米娅和隐藏的凯尔希保留原有绘制分组，先后切换 96 → 144 → 96 DPI 和 165 → 60 → 165 Hz。原实现仅比较分组成员和裁区，返回旧分组后可能沿用另一分组的图像，动作回执仍正常。只加入检测的旧版本 out/bindings-qyrFku 在第 4 帧绑定错误。6EB8C5D1 的 out/bindings-nEYFbx 在 SetContent 成功时保留实际传入的接口，逐帧与当前分组核对，8 帧共绑定 5 次。原组交换链的 GetLastPresentCount 由 1 递增到 6，往返时相同输入的像素误差不超过 1/255，透明度变化后 alpha 通道总和由 2,882,035 降至 2,399,685。独立归档测试的 25 帧错误绑定由 10 帧降至 0 帧。
+
+out/sheet-check-gSRW1D 对 4 种 DPR 和 12 个模型比较旧独立 D3D 目标与新合成前画面。48 对图像共 507 个通道相差 1/255，没有透明边界变化。out/integration-7MUO6G 四宠恢复用时 3717 ms。以上均为隐藏窗口测试，未取得最终显示器上的合成截图。
+
 ## 隐藏回归
 
 ```powershell

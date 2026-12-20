@@ -313,6 +313,7 @@ void registerPetClass() {
     cls.lpszClassName=Pet::className;
     require(RegisterClass(&cls)!=0,"Register native class");
 }
+#include "binding-check.h"
 void captureSheet(Options opt,GPU& gpu,Spine& spine) {
     fs::create_directories(opt.capture);
     opt.bridgeParent=GetCurrentProcessId();
@@ -331,6 +332,10 @@ void captureSheet(Options opt,GPU& gpu,Spine& spine) {
         desk.animation.step();
     }
     Sheets sheets;
+    if(opt.checkBindings) {
+        checkSheetBindings(opt,desk,pets,sheets);
+        return;
+    }
     sheets.draw(desk,pets,nullptr,&opt.capture);
     for(auto& pet:pets) require(!IsWindowVisible(pet->hwnd),"Unexpected visible capture");
 }

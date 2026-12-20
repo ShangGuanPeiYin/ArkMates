@@ -69,6 +69,15 @@ struct Pet {
     ComPtr<IDCompositionTarget> target;
     ComPtr<IDCompositionVisual> visual, tile, image;
     ComPtr<IDXGISwapChain1> chain;
+    // DComp has no visual content getter. Keep the exact interface accepted
+    // by SetContent, including while a different display group is inactive.
+    ComPtr<IDXGISwapChain1> imageChain;
+    unsigned bindings=0;
+    void bindImage(IDXGISwapChain1* value) {
+        HR(image->SetContent(value));
+        imageChain=value;
+        ++bindings;
+    }
     Target back;
     shared_ptr<Surface> surface;
     UINT dpi=96, pendingDpi=0;

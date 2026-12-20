@@ -10,7 +10,7 @@ struct Options {
     bool test=false, show=false, profile=false, checkPoses=false;
     DWORD bridgeParent=0;
     int bridgePma=-1;
-    bool bridgeHidden=false,sheetCapture=false;
+    bool bridgeHidden=false,sheetCapture=false,checkBindings=false;
     bool startupTest=false, verify=false, stress=false;
     Options()=default;
     Options(int argc, wchar_t** argv) {
@@ -22,6 +22,7 @@ struct Options {
                 continue;
             }
             if (key==L"--sheet") {sheetCapture=true; continue;}
+            if (key==L"--check-bindings") {checkBindings=true; continue;}
             if (key==L"--check-poses") { checkPoses=true; continue; }
             if (key==L"--profile") { profile=true; continue; }
             if (key==L"--desktop") { show=true; continue; }
@@ -62,6 +63,7 @@ struct Options {
             else if (key==L"--action") action=stoi(value);
             else throw runtime_error("Invalid option "+narrow(key));
         }
+        if(checkBindings && (!sheetCapture || models.size()!=2)) throw runtime_error("Binding check requires --sheet and two models");
         if(sheetCapture && capture.empty()) throw runtime_error("--sheet needs --capture");
         if (steps<1 || steps>10000 || (steps!=1 && capture.empty())) throw runtime_error("Invalid capture step count");
         if (!bench.empty() && (fps<=0 || frames<1 || frames>1000000 || warmup<0 || warmup>10000))
