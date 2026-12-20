@@ -28,7 +28,8 @@ cfg.inputs=Object.fromEntries(cfg.models.flatMap(f=>fs.readdirSync(path.dirname(
   const file=path.join(path.dirname(f),name);
   return [file,fs.statSync(file).isFile()?sha(file):null];
 })));
-cfg.display=JSON.parse(execFileSync('powershell.exe',['-NoProfile','-Command',
+const shell=fs.existsSync('C:/Program Files/PowerShell/7/pwsh.exe') ? 'C:/Program Files/PowerShell/7/pwsh.exe' : 'powershell.exe';
+cfg.display=JSON.parse(execFileSync(shell,['-NoProfile','-Command',
   '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion,CurrentHorizontalResolution,CurrentVerticalResolution,CurrentRefreshRate | ConvertTo-Json -Compress'],
   {windowsHide:true,encoding:'utf8'}));
 cfg.argv=process.argv.slice(2);
@@ -53,7 +54,7 @@ for (const mode of order) {
   const start=Date.now();
   if(mode==='A') {
     const result=spawnSync(require('electron'),['--user-data-dir='+path.join(dir,'profile'),'native/baseline.cjs'],
-      {env:{...process.env,ARK_AB_DIR:dir},encoding:'utf8',windowsHide:true,timeout:180000+2000*cfg.frames/cfg.fps});
+      {env:{...process.env,ARK_AB_DIR:dir},encoding:'utf8',windowsHide:true,timeout:180000+Math.ceil(2000*cfg.frames/cfg.fps)});
     fs.writeFileSync(path.join(dir,'electron.log'),result.stdout+'\n'+result.stderr);
     if (result.status!==0) throw Error(result.error||result.stderr+result.stdout);
   } else {
