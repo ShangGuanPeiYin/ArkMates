@@ -14,6 +14,12 @@ class PetInstance {
     const surface = deps.surface || createPetSurface(deps);
     let latestWalkState;
     let layer, petMouse, walkController, walkGuide, petBody;
+    let resting = false;
+    function updateTaskbarOverlap() {
+      if (process.platform !== 'win32' || !layer) return;
+      const area = getPetBandWorkArea();
+      layer.setTaskbarOverlap(Boolean(resting && petBody && petBandY + petBody[3] > area.y + area.height));
+    }
     const visible = getConfig().pets.find(p => p.id === id).visible;
     let petBandWorkArea = null;
     let petActorScreenX = 0;
@@ -49,6 +55,7 @@ class PetInstance {
       petBandWorkArea = nextArea;
       petBandY = nextY;
       if (changed && !layer.isDestroyed()) {
+        updateTaskbarOverlap();
         layer.setBounds({
           x: nextArea.x,
           y: nextY,
@@ -137,6 +144,8 @@ class PetInstance {
 
       const resetInput = () => {
         petBody = null;
+        resting = false;
+        updateTaskbarOverlap();
         walkGuide?.stop();
         cancelDrag();
         // Timers owned by the former page will no longer release these.
@@ -166,6 +175,7 @@ class PetInstance {
 
     function hit(regions, handles, body, sample) {
       petBody = Array.isArray(body) && body.length === 4 && body.every(Number.isFinite) ? body : null;
+      updateTaskbarOverlap();
       petMouse.update(regions, handles, sample);
     }
     function move(dx, dy) {
@@ -213,6 +223,10 @@ class PetInstance {
       }
     }
     function pause(reason, active) {
+      if (reason === 'rest') {
+        resting = Boolean(active);
+        updateTaskbarOverlap();
+      }
       if (reason === 'interact' && active) {
         if (isActive()) context.record('touch', getConfig().ai.context);
       }

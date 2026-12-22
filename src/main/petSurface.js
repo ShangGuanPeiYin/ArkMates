@@ -3,6 +3,7 @@ const { EventEmitter } = require('node:events');
 const { createPetBandWindow, showPetWindow } = require('./petWindow');
 const { createPetMouse } = require('./petMouse');
 const { createInputRepair } = require('./petInputWin');
+const { watchTaskbar } = require('./taskbarOrder');
 
 // Extend only the native drawing surface. The logical 420px patrol band
 // keeps its original origin, guide, drag coordinates and foot line.
@@ -18,6 +19,7 @@ function surfaceBounds(rect, screen) {
 // Members retain their original local coordinates, including hit and guide rects.
 function createPetSurface({ BrowserWindow, screen, suspended = false, onSessionEnd }) {
   const members = new Map();
+  let checkOrder;
   let win, bounds, repairInput, ready = false, ignoring = true;
   // A fresh sample function is created for each timer tick or IPC batch.
   // Never reuse a window snapshot for an immediate drag or guide event.
@@ -84,6 +86,8 @@ function createPetSurface({ BrowserWindow, screen, suspended = false, onSessionE
     ready = false;
     ignoring = true;
     const current = win = createPetBandWindow(BrowserWindow, bounds, anyVisible);
+    checkOrder = watchTaskbar(current, () => current === win &&
+      [...members.values()].some(m => m.visible && m.overTaskbar));
     for (const m of members.values()) m.win = win;
     repairInput = createInputRepair(win);
     if (onSessionEnd) win.on('query-session-end', onSessionEnd);
@@ -147,8 +151,14 @@ function createPetSurface({ BrowserWindow, screen, suspended = false, onSessionE
         updateInput();
       },
       setBounds(next) { member.bounds = next; layout(); },
+      setTaskbarOverlap(value) {
+        if (member.overTaskbar === value) return;
+        member.overTaskbar = value;
+        if (value) checkOrder?.();
+      },
       setVisible(value) {
         member.visible = value;
+        if (value && member.overTaskbar) checkOrder?.();
         if (!value) member.hit = false;
         member.emit(value && !suspended ? 'show' : 'hide');
         layout();
