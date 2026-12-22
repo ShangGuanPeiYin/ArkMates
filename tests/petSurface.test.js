@@ -379,6 +379,7 @@ for (const displays of [1, 2]) {
     win.ready();
     controller.step(0.01);
     assert.deepEqual(walkEvents(a.id), [
+      { moving: true, facing: controller.facing, animTimeScale: 0 },
       { moving: true, facing: controller.facing, animTimeScale: controller._kinematics().animTimeScale },
     ]);
     assert.ok(!walkEvents(b.id).some(state => state.moving));

@@ -184,6 +184,7 @@ class WalkController {
     this.targetX = null;
     this.facing = 1; // +1 right, -1 left
     this.idleRemainingSec = 3.5;
+    this.stride = 0;
     this.lastVisualKey = '';
     this.timer = null;
     this.lastTickAt = 0;
@@ -205,7 +206,11 @@ class WalkController {
 
   _kinematics() {
     const normal = computeWalkKinematics(this.scale, this.walkCfg.speedMultiplier);
-    if (this.mode !== 'returning') return normal;
+    if (this.mode !== 'returning') {
+      const factor = this.stride ?? 0;
+      return { ...normal, speedPxPerSec: normal.speedPxPerSec * factor,
+        animTimeScale: normal.animTimeScale * factor };
+    }
     const speedPxPerSec = normal.naturalSpeed * 1.35;
     return { speedPxPerSec, animTimeScale: clamp(speedPxPerSec / normal.naturalSpeed, 0.6, 2.2) };
   }
@@ -231,6 +236,7 @@ class WalkController {
   }
 
   _emitVisual(moving) {
+    if (!moving) this.stride = 0;
     const { animTimeScale } = this._kinematics();
     const ts = moving ? animTimeScale : 1.0;
     const key = `${moving ? 1 : 0}:${this.facing}:${ts}`;
@@ -373,6 +379,7 @@ class WalkController {
   _finishReturn(track) {
     const patrol = this.walkCfg.enabled && this.isWorking && this.walkCfg.walkWhileWorking;
     this.returnTargetX = null;
+    if (patrol && this.mode === 'returning') this.stride = 1;
     this.mode = patrol ? 'patrol' : 'idle';
     this.idleRemainingSec = 3.5;
     this._emitPosition(patrol, track);
@@ -459,6 +466,13 @@ class WalkController {
       return;
     }
     if (!this.walkCfg.enabled) return;
+    // Share a velocity envelope between displacement, prediction and Spine.
+    if (this.mode === 'walking' || (this.isWorking && this.walkCfg.walkWhileWorking && this.mode !== 'returning')) {
+      const speed = computeWalkKinematics(this.scale, this.walkCfg.speedMultiplier).speedPxPerSec;
+      const remaining = this.isWorking ? Infinity : Math.abs((this.targetX ?? this.posX) - this.posX);
+      const brake = Math.sqrt(2 * remaining / (speed * .20));
+      this.stride = Math.min(1, (this.stride ?? 0) + dt / .15, brake);
+    }
     const maxStep = this._kinematics().speedPxPerSec * dt;
     if (this.mode === 'returning') {
       if (Math.abs(this.returnTargetX - this.posX) <= maxStep) {

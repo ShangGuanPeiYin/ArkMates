@@ -48,10 +48,38 @@ function seatedOffset(model, clip, Point = PIXI.Point) {
   return size.y > 0 && Number.isFinite(bottom) ? bottom : 0;
 }
 
+function mixSeconds(from, to) {
+  if (!from || from === to) return 0;
+  if (to === 'sleep') return .60;
+  if (to === 'sit') return .40;
+  if (from === 'sleep') return .50;
+  if (from === 'sit') return .35;
+  if (to === 'interact') return .10;
+  if (to === 'special') return .25;
+  if (to === 'move') return .15;
+  return from === 'move' ? .20 : .25;
+}
+
+// Sample independently because the first blended frame is still standing.
+function measureSeat(model, name) {
+  if (name?.toLowerCase() !== 'sit') return 0;
+  const skeleton = new model.skeleton.constructor(model.skeleton.data);
+  const state = new model.state.constructor(model.state.data);
+  const entry = state.setAnimation(0, name, true);
+  let drop = 0;
+  for (let i = 0; i <= 12; i++) {
+    state.update(i ? entry.animation.duration / 12 : 0);
+    state.apply(skeleton);
+    skeleton.updateWorldTransform();
+    drop = Math.max(drop, seatedOffset({ skeleton }, name));
+  }
+  return drop;
+}
+
 function seatScale(requested, drop, room) {
   return drop > 0 && room >= 24 ? Math.min(requested, (room - 1) / drop) : requested;
 }
-if (typeof module !== 'undefined') module.exports = { createIdleSpecial, advanceHiddenPose, statusPills, APPROVAL_LINE, seatedOffset, seatScale };
+if (typeof module !== 'undefined') module.exports = { createIdleSpecial, advanceHiddenPose, statusPills, APPROVAL_LINE, seatedOffset, seatScale, mixSeconds, measureSeat };
 
 function createPetActor(root, petId, api, acquireModel) {
   const part = name => root.querySelector('[data-part="' + name + '"]');
@@ -97,7 +125,7 @@ function createPetActor(root, petId, api, acquireModel) {
       guide.dataset.mode !== 'off' || performance.now() < guideFadingUntil,
     overlayBounds,
     animating: () => gliding,
-    beforeRender: now => { if (gliding) glide(now); },
+    beforeRender: now => { if (gliding) glide(now); advancePosture(); },
   });
 
   let drawing = null;
@@ -224,10 +252,32 @@ function createPetActor(root, petId, api, acquireModel) {
   const sleepMark = part('sleep-mark');
   let posture = 'active', routineTimer;
   let seatOffset = 0;
-  function alignPose() {
-    if (animMap[posture]?.toLowerCase() === 'sit') spineObj.update(0);
-    seatOffset = seatedOffset(spineObj, animMap[posture]);
+  let seatDrop = 0, poseMix = null, pendingPat = false;
+  function alignPose(entry) {
+    const target = animMap[posture]?.toLowerCase() === 'sit' ? seatDrop : 0;
+    poseMix = { entry, from: seatOffset, target };
+    advancePosture();
+  }
+
+  function advancePosture() {
+    if (!poseMix || !spineObj) return;
+    const { entry, from, target } = poseMix;
+    const t = drawing && entry && entry === spineObj.state.tracks[0] && entry.mixingFrom && entry.mixDuration
+      ? Math.min(1, entry.mixTime / entry.mixDuration) : 1;
+    const interpolated = from + (target - from) * t;
+    // Bone rotation can extend a foot below the interpolated end points.
+    seatOffset = t < 1 && (from || target)
+      ? Math.max(interpolated, seatedOffset(spineObj, 'sit')) : interpolated;
     applyVisualTransform();
+    if (t < 1) return;
+    poseMix = null;
+    refreshRestHeadY();
+    positionOverlay();
+    if (posture === 'active') {
+      api.setWalkPause('rest', false);
+      if (pendingPat && !isDragging && drawing) playAnim('interact', false, true);
+      pendingPat = false;
+    }
   }
   function tickRoutine(input = false) {
     clearTimeout(routineTimer);
@@ -239,20 +289,19 @@ function createPetActor(root, petId, api, acquireModel) {
       const finishing = next === 'sit' && posture === 'active' && track && !track.loop && !track.isComplete();
       if (!finishing) {
         posture = next;
-        api.setWalkPause('rest', posture !== 'active');
+        if (posture !== 'active') api.setWalkPause('rest', true);
         releaseSpecial();
         resetSpecial();
-        currentAnimKind = null;
-        playAnim(posture === 'active' ? 'idle' : posture);
+        poseMix = null; // Interrupt an unfinished sit from its current blended pose.
+        const entry = playAnim(posture === 'active' ? 'idle' : posture);
         if (spineObj) {
           spineObj.update(0);
-          alignPose();
-          refreshRestHeadY();
-          positionOverlay();
-        }
+          alignPose(entry);
+        } else if (posture === 'active') api.setWalkPause('rest', false);
       }
     }
-    sleepMark.hidden = posture !== 'sleep' || !drawing;
+    sleepMark.hidden = !drawing;
+    sleepMark.classList.toggle('asleep', posture === 'sleep');
     routineTimer = setTimeout(tickRoutine, next !== posture ? 250 : routine.delay(Date.now()));
   }
 
@@ -282,6 +331,7 @@ function createPetActor(root, petId, api, acquireModel) {
   function playAnim(kind, loop = true, fallbackToIdle = false, timeScale = 1.0) {
     if (!spineObj) return;
     if (posture !== 'active' && kind !== posture) return;
+    if (poseMix && posture === 'active') return;
     if (kind === 'interact') resetSpecial();
     const animName = animMap[kind] || animMap.idle;
     if (!animName) {
@@ -295,15 +345,25 @@ function createPetActor(root, petId, api, acquireModel) {
     try {
       if (drawing === false && (!loop || kind !== currentAnimKind)) advanceHiddenPose(spineObj);
       const targetScale = kind === 'move' ? timeScale : 1.0;
-      spineObj.state.timeScale = targetScale;
-      if (loop && currentAnimKind === kind) {
+      const state = spineObj.state;
+      const prev = state.tracks[0];
+      if (loop && currentAnimKind === kind && prev) {
+        if (kind === 'move') prev.timeScale = targetScale;
         return;
+      }
+      if (specialTrack) releaseSpecial();
+      const from = prev?.loop ? currentAnimKind : prev ? 'interact' : null;
+      if (prev) {
+        state.data.setMix(prev.animation.name, animName, mixSeconds(from, kind));
+        if (from === 'move' && !isWalkingNow) prev.timeScale = 0;
       }
       currentAnimKind = kind;
       const entry = spineObj.state.setAnimation(0, animName, loop);
+      entry.timeScale = targetScale;
       if (!loop && fallbackToIdle && animMap.idle) {
         currentAnimKind = 'idle';
-        spineObj.state.addAnimation(0, animMap.idle, true, 0);
+        state.data.setMix(animName, animMap.idle, mixSeconds(kind, 'idle'));
+        state.addAnimation(0, animMap.idle, true, entry.animation.duration);
       }
       return entry;
     } catch {
@@ -402,12 +462,15 @@ function createPetActor(root, petId, api, acquireModel) {
       currentModel?.release();
       currentModel = next;
       next = null;
+      poseMix = null;
+      pendingPat = false;
       spineObj = replacement;
       seatOffset = 0;
       animMap = resolveAnimations(spineObj);
       const clip = key => spineObj.skeleton.data.animations.find(a => a.name.toLowerCase() === key)?.name;
       animMap.sit = clip('sit') || animMap.idle;
       animMap.sleep = clip('sleep') || animMap.sit;
+      seatDrop = measureSeat(spineObj, animMap.sit);
       resetSpecial();
       currentAnimKind = null;
       cachedPetTopY = null;
@@ -652,6 +715,8 @@ function createPetActor(root, petId, api, acquireModel) {
       dragMoved = false;
       stopSampling?.();
       stopSampling = null;
+      pendingPat = false;
+      advancePosture();
       app.stop();
       gliding = false;
       renderActorX = targetActorX;
@@ -685,6 +750,7 @@ function createPetActor(root, petId, api, acquireModel) {
         const dx = e.screenX - dragLastScreenX;
         const dy = e.screenY - dragLastScreenY;
         if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+          pendingPat = false;
           dragMoved = true;
           dragLastScreenX = e.screenX;
           dragLastScreenY = e.screenY;
@@ -736,7 +802,8 @@ function createPetActor(root, petId, api, acquireModel) {
       interactPauseTimer = setTimeout(() => {
         api.setWalkPause('interact', false);
       }, 1800);
-      playAnim('interact', false, true, 1.0);
+      if (poseMix && posture === 'active') pendingPat = true;
+      else playAnim('interact', false, true, 1.0);
     }
   });
 
@@ -820,7 +887,7 @@ function createPetActor(root, petId, api, acquireModel) {
     if (st.facing === 1 || st.facing === -1) {
       walkFacing = st.facing;
     }
-    walkTimeScale = Number(st.animTimeScale) || 1.0;
+    walkTimeScale = Number.isFinite(st.animTimeScale) ? st.animTimeScale : 1.0;
     applyVisualTransform(false);
     if (isWalkingNow) {
       playAnim('move', true, false, walkTimeScale);

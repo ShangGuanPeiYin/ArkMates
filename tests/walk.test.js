@@ -120,7 +120,10 @@ test('WalkController emits sub-pixel position updates and zero velocity on pause
   const movingUpdate = updates.at(-1);
   assert.equal(movingUpdate.moving, true);
   assert.equal(movingUpdate.immediate, false);
-  assert.equal(movingUpdate.vx, 63);
+  assert.ok(movingUpdate.vx > 0 && movingUpdate.vx < 63);
+  assert.equal(movingUpdate.vx, 63 * movingUpdate.animTimeScale);
+  ctrl.step(.15);
+  assert.equal(updates.at(-1).vx, 63);
   assert.notEqual(movingUpdate.x, Math.round(movingUpdate.x)); // sub-pixel precision preserved
 
   ctrl.setPauseReason('chat', true);
@@ -356,4 +359,20 @@ test('locked range changes wait until unlock and return without saving config-on
   assert.equal(ctrl.mode, 'returning');
   advance('returning');
   assert.deepEqual(saved, []);
+});
+
+test('a planned stop slows both position and stride before arriving', () => {
+  const { ctrl, track, updates } = dragFixture();
+  ctrl.snapToTrack(false);
+  ctrl.mode = 'walking';
+  ctrl.posX = track.minWinX + 30;
+  ctrl.targetX = ctrl.posX + 40;
+  const target = ctrl.targetX;
+  for (let i = 0; i < 100 && ctrl.mode === 'walking'; i++) ctrl.step(.033);
+  assert.equal(ctrl.posX, target);
+  assert.equal(ctrl.mode, 'idle');
+  const speeds = updates.filter(p => p.moving);
+  assert.ok(speeds.length > 5);
+  assert.ok(speeds.at(-1).vx < 63);
+  for (const p of speeds) assert.equal(p.vx, 63 * p.animTimeScale);
 });
