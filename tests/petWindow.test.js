@@ -57,6 +57,11 @@ test('the full-width transparent band is configured before first paint', () => {
     assert.equal(opts[key], false, key);
   }
   assert.equal(opts.transparent, true);
+  if (process.platform === 'win32') {
+    assert.equal(Math.trunc(opts.opacity * 255), 254, 'keep the band below native opaque alpha');
+  } else {
+    assert.equal(opts.opacity, undefined);
+  }
   assert.equal(opts.backgroundColor, '#00000000');
   assert.equal(opts.skipTaskbar, true);
   assert.equal(opts.title, '');

@@ -19,6 +19,10 @@ function createPetBandWindow(BrowserWindow, bounds, visible = () => true) {
     // Spaces, and can float above full-screen apps.
     ...(process.platform === 'darwin' ? { type: 'panel' } : {}),
     transparent: true,
+    // On Windows Electron otherwise drops WS_EX_LAYERED when a hit disables
+    // click-through. Keep alpha one step below opaque so Chromium excludes
+    // even a full-display pet surface from its native occlusion calculation.
+    ...(process.platform === 'win32' ? { opacity: 254 / 255 } : {}),
     backgroundColor: '#00000000',
     frame: false,
     thickFrame: false,
