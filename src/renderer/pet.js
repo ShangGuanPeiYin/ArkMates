@@ -37,7 +37,18 @@ function createIdleSpecial(ready, play) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { createIdleSpecial, advanceHiddenPose, statusPills, APPROVAL_LINE };
+// Measure once per pose in model units. Tracking the animated bounds each
+// frame would move the entire actor whenever a shoe swings.
+function seatedOffset(model, clip, Point = PIXI.Point) {
+  if (clip?.toLowerCase() !== 'sit') return 0;
+  // Spine mesh vertices may still contain the previous pose until rendered.
+  const origin = new Point(), size = new Point();
+  model.skeleton.getBounds(origin, size, []);
+  const bottom = origin.y + size.y;
+  return size.y > 0 && Number.isFinite(bottom) ? bottom : 0;
+}
+
+if (typeof module !== 'undefined') module.exports = { createIdleSpecial, advanceHiddenPose, statusPills, APPROVAL_LINE, seatedOffset };
 
 function createPetActor(root, petId, api, acquireModel) {
   const part = name => root.querySelector('[data-part="' + name + '"]');
@@ -206,6 +217,12 @@ function createPetActor(root, petId, api, acquireModel) {
   const routine = PetRoutine.create();
   const sleepMark = part('sleep-mark');
   let posture = 'active', routineTimer;
+  let seatOffset = 0;
+  function alignPose() {
+    if (animMap[posture]?.toLowerCase() === 'sit') spineObj.update(0);
+    seatOffset = seatedOffset(spineObj, animMap[posture]);
+    spineObj.y = ACTOR_H - 24 - Math.ceil(seatOffset * spineObj.scale.y);
+  }
   function tickRoutine(input = false) {
     clearTimeout(routineTimer);
     if (!config || lifecycle.signal.aborted) return;
@@ -223,6 +240,7 @@ function createPetActor(root, petId, api, acquireModel) {
         playAnim(posture === 'active' ? 'idle' : posture);
         if (spineObj) {
           spineObj.update(0);
+          alignPose();
           refreshRestHeadY();
           positionOverlay();
         }
@@ -327,7 +345,7 @@ function createPetActor(root, petId, api, acquireModel) {
     spineObj.scale.set(baseScale * dir, baseScale);
     spineObj.alpha = Math.max(0.25, Math.min(1, Number(config.opacity) || 1));
     spineObj.x = ACTOR_W / 2;
-    spineObj.y = ACTOR_H - 24;
+    spineObj.y = ACTOR_H - 24 - Math.ceil(seatOffset * baseScale);
     if (updateAnchor || !Number.isFinite(cachedPetTopY)) {
       requestAnimationFrame(() => {
         refreshRestHeadY();
@@ -376,6 +394,7 @@ function createPetActor(root, petId, api, acquireModel) {
       currentModel = next;
       next = null;
       spineObj = replacement;
+      seatOffset = 0;
       animMap = resolveAnimations(spineObj);
       const clip = key => spineObj.skeleton.data.animations.find(a => a.name.toLowerCase() === key)?.name;
       animMap.sit = clip('sit') || animMap.idle;
@@ -391,6 +410,7 @@ function createPetActor(root, petId, api, acquireModel) {
       playAnim(posture === 'active' ? 'idle' : posture, true);
       try {
         spineObj.update(0);
+        alignPose();
       } catch {
         // Ignore initial tick edge cases.
       }

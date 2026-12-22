@@ -5,6 +5,22 @@ const path = require('node:path');
 const { ConfigStore } = require('../src/main/configStore');
 const { create, defaults, clean } = require('../src/renderer/routine');
 const time = (h,m=0) => +new Date(2026,10,11,h,m);
+test('Sit aligns to the patrol baseline without accumulating offsets on reload or zoom', () => {
+  const { seatedOffset } = require('../src/renderer/pet');
+  class Point { set(x,y) { this.x=x; this.y=y; } }
+  const model = { skeleton:{ getBounds(origin,size) {
+    origin.set(-20,-100);
+    size.set(100,191);
+  }}};
+  for (const scale of [.465,.62,.31]) {
+    const offset = seatedOffset(model,'Sit',Point);
+    const bottom = 396 - Math.ceil(offset*scale) + 91*scale;
+    assert.ok(bottom <= 396 && bottom > 395);
+  }
+  for (const clip of ['Sleep','Relax',undefined]) assert.equal(seatedOffset(model,clip,Point),0);
+  model.skeleton.getBounds = origin => origin.set(0,Infinity);
+  assert.equal(seatedOffset(model,'sit',Point),0);
+});
 test('independent daytime cycles and input reset', () => {
   const a = create(()=>0), b = create(()=>1);
   for (const pet of [a,b]) assert.equal(pet.update(time(10),defaults),'active');
