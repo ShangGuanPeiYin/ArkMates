@@ -37,8 +37,8 @@ function createIdleSpecial(ready, play) {
   };
 }
 
-// Measure once per pose in model units. Tracking the animated bounds each
-// frame would move the entire actor whenever a shoe swings.
+// Sit uses the skeleton origin as the seat. Only fit the pose if its
+// dangling feet would extend beyond the physical display.
 function seatedOffset(model, clip, Point = PIXI.Point) {
   if (clip?.toLowerCase() !== 'sit') return 0;
   // Spine mesh vertices may still contain the previous pose until rendered.
@@ -48,7 +48,10 @@ function seatedOffset(model, clip, Point = PIXI.Point) {
   return size.y > 0 && Number.isFinite(bottom) ? bottom : 0;
 }
 
-if (typeof module !== 'undefined') module.exports = { createIdleSpecial, advanceHiddenPose, statusPills, APPROVAL_LINE, seatedOffset };
+function seatScale(requested, drop, room) {
+  return drop > 0 && room >= 24 ? Math.min(requested, (room - 1) / drop) : requested;
+}
+if (typeof module !== 'undefined') module.exports = { createIdleSpecial, advanceHiddenPose, statusPills, APPROVAL_LINE, seatedOffset, seatScale };
 
 function createPetActor(root, petId, api, acquireModel) {
   const part = name => root.querySelector('[data-part="' + name + '"]');
@@ -59,8 +62,11 @@ function createPetActor(root, petId, api, acquireModel) {
   const hitBox = part('body-hit');
   const ACTOR_W = 360;
   const ACTOR_H = 420;
+  const GROUND = ACTOR_H - 24;
+  const DRAW_H = ACTOR_H + 96;
   const petActor = part('pet-actor');
   const stageWrap = part('stage-wrap');
+  stageWrap.style.height = DRAW_H + 'px';
   const topOverlay = part('top-overlay');
   const statusList = part('status-list');
   const pomodoroPill = part('pomodoro-pill');
@@ -86,7 +92,7 @@ function createPetActor(root, petId, api, acquireModel) {
     return overlay;
   }
   const app = createPetLayer({
-    root, stageWrap, width: ACTOR_W, height: ACTOR_H,
+    root, stageWrap, width: ACTOR_W, height: DRAW_H,
     separate: () => stageWrap.classList.contains('pet-land') ||
       guide.dataset.mode !== 'off' || performance.now() < guideFadingUntil,
     overlayBounds,
@@ -221,7 +227,7 @@ function createPetActor(root, petId, api, acquireModel) {
   function alignPose() {
     if (animMap[posture]?.toLowerCase() === 'sit') spineObj.update(0);
     seatOffset = seatedOffset(spineObj, animMap[posture]);
-    spineObj.y = ACTOR_H - 24 - Math.ceil(seatOffset * spineObj.scale.y);
+    applyVisualTransform();
   }
   function tickRoutine(input = false) {
     clearTimeout(routineTimer);
@@ -330,22 +336,24 @@ function createPetActor(root, petId, api, acquireModel) {
     const maxBottom = Math.max(margin, ACTOR_H - overlayH - margin);
     const clampedBottom = Math.max(margin, Math.min(maxBottom, desiredBottom));
 
-    overlay.bottom = Math.round(clampedBottom);
+    overlay.bottom = Math.round(clampedBottom) + DRAW_H - ACTOR_H;
     overlay.height = overlayH;
     overlay.width = cachedOverlayW;
     overlayReady = true;
-    topOverlay.style.bottom = `${overlay.bottom}px`;
+    topOverlay.style.bottom = `${Math.round(clampedBottom)}px`;
     updateOverlayEdgeClamp();
   }
 
   function applyVisualTransform(updateAnchor = false) {
     if (!spineObj || !config) return;
-    const baseScale = (Number(config.scale) || 0.75) * 0.62;
+    const requested = (Number(config.scale) || 0.75) * 0.62;
+    const room = Math.min(DRAW_H, window.innerHeight - (parseFloat(root.style.top) || 0)) - GROUND;
+    const baseScale = seatScale(requested, seatOffset, room);
     const dir = walkFacing !== null && config.walk?.enabled !== false ? walkFacing : (config.flipX ? -1 : 1);
     spineObj.scale.set(baseScale * dir, baseScale);
     spineObj.alpha = Math.max(0.25, Math.min(1, Number(config.opacity) || 1));
     spineObj.x = ACTOR_W / 2;
-    spineObj.y = ACTOR_H - 24 - Math.ceil(seatOffset * baseScale);
+    spineObj.y = GROUND;
     if (updateAnchor || !Number.isFinite(cachedPetTopY)) {
       requestAnimationFrame(() => {
         refreshRestHeadY();
@@ -355,6 +363,7 @@ function createPetActor(root, petId, api, acquireModel) {
   }
 
   listen('resize', () => {
+    if (seatOffset) applyVisualTransform(true);
     overlayReady = false;
     viewportWidth = window.innerWidth || ACTOR_W;
     updateOverlayEdgeClamp();
@@ -477,12 +486,12 @@ function createPetActor(root, petId, api, acquireModel) {
     // Clip to the actual canvas, including the landing animation.
     const stage = stageWrap.getBoundingClientRect();
     const sx = stage.width / ACTOR_W;
-    const sy = stage.height / ACTOR_H;
+    const sy = stage.height / DRAW_H;
     const rect = pad => [
       stage.left + Math.max(0, b.x - pad) * sx,
       stage.top + Math.max(0, b.y - pad) * sy,
       stage.left + Math.min(ACTOR_W, b.x + b.width + pad) * sx,
-      stage.top + Math.min(ACTOR_H, b.y + b.height + pad) * sy,
+      stage.top + Math.min(DRAW_H, b.y + b.height + pad) * sy,
     ];
     const hit = rect(10);
     let hitTransform;
@@ -1000,6 +1009,9 @@ function createPetActor(root, petId, api, acquireModel) {
   });
 
   return {
+    onBandMoved() {
+      if (seatOffset) applyVisualTransform(true);
+    },
     setSolo(value) {
       if (value === solo) return;
       solo = value;

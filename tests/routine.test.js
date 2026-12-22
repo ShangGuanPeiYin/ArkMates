@@ -5,8 +5,8 @@ const path = require('node:path');
 const { ConfigStore } = require('../src/main/configStore');
 const { create, defaults, clean } = require('../src/renderer/routine');
 const time = (h,m=0) => +new Date(2026,10,11,h,m);
-test('Sit aligns to the patrol baseline without accumulating offsets on reload or zoom', () => {
-  const { seatedOffset } = require('../src/renderer/pet');
+test('Sit keeps hips on the patrol line and displays feet below it inside the screen', () => {
+  const { seatedOffset, seatScale } = require('../src/renderer/pet');
   class Point { set(x,y) { this.x=x; this.y=y; } }
   const model = { skeleton:{ getBounds(origin,size) {
     origin.set(-20,-100);
@@ -14,12 +14,22 @@ test('Sit aligns to the patrol baseline without accumulating offsets on reload o
   }}};
   for (const scale of [.465,.62,.31]) {
     const offset = seatedOffset(model,'Sit',Point);
-    const bottom = 396 - Math.ceil(offset*scale) + 91*scale;
-    assert.ok(bottom <= 396 && bottom > 395);
+    const bottom = 396 + 91*seatScale(scale,offset,48);
+    assert.ok(bottom > 420 && bottom < 444);
+    assert.equal(seatScale(scale,offset,120),scale);
+    assert.equal(seatScale(scale,0,48),scale);
   }
   for (const clip of ['Sleep','Relax',undefined]) assert.equal(seatedOffset(model,clip,Point),0);
   model.skeleton.getBounds = origin => origin.set(0,Infinity);
   assert.equal(seatedOffset(model,'sit',Point),0);
+});
+test('solo surface covers the taskbar but keeps the logical patrol band unchanged', () => {
+  const { surfaceBounds } = require('../src/main/petSurface');
+  const screen = {getDisplayNearestPoint:()=>({bounds:{y:-900,height:900}})};
+  const band = { x:0, y:-444, width:1440, height:420 };
+  assert.deepEqual(surfaceBounds(band,screen),{...band,height:444});
+  assert.equal(band.height,420);
+  assert.equal(surfaceBounds({...band,y:-800},screen).height,516);
 });
 test('independent daytime cycles and input reset', () => {
   const a = create(()=>0), b = create(()=>1);

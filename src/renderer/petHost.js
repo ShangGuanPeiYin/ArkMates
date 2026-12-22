@@ -72,7 +72,10 @@
     for (const { id, top, visible } of layout) {
       if (!actors.has(id)) actors.set(id, mount(id));
       const row = actors.get(id);
-      row.root.style.top = top + 'px';
+      if (row.root.style.top !== top + 'px') {
+        row.root.style.top = top + 'px';
+        row.actor.onBandMoved();
+      }
       row.root.hidden = !visible;
       row.actor.setSolo(solo);
     }

@@ -61,7 +61,7 @@ body {
   height: 420px;
   isolation: isolate;
   pointer-events: none;
-  overflow: hidden;
+  overflow: visible;
 }
 
 [data-part="pet-actor"] {
@@ -81,7 +81,7 @@ body {
 }
 
 [data-part="stage-wrap"].pet-land {
-  transform-origin: center bottom;
+  transform-origin: center 420px;
   animation: petLandSquash 150ms var(--ease-out);
 }
 

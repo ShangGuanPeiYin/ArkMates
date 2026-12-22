@@ -4,6 +4,16 @@ const { createPetBandWindow, showPetWindow } = require('./petWindow');
 const { createPetMouse } = require('./petMouse');
 const { createInputRepair } = require('./petInputWin');
 
+// Extend only the native drawing surface. The logical 420px patrol band
+// keeps its original origin, guide, drag coordinates and foot line.
+function surfaceBounds(rect, screen) {
+  const display = screen.getDisplayNearestPoint?.({
+    x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height * .8),
+  })?.bounds;
+  const extra = display ? Math.max(0, Math.min(96, display.y + display.height - rect.y - rect.height)) : 0;
+  return { ...rect, height: rect.height + extra };
+}
+
 // One transparent surface can contain several independently positioned bands.
 // Members retain their original local coordinates, including hit and guide rects.
 function createPetSurface({ BrowserWindow, screen, suspended = false, onSessionEnd }) {
@@ -54,6 +64,8 @@ function createPetSurface({ BrowserWindow, screen, suspended = false, onSessionE
         }).bounds;
         next.y = display.y;
         next.height = display.height;
+      } else {
+        next.height = surfaceBounds(next, screen).height;
       }
       if (Object.keys(next).some(k => bounds[k] !== next[k])) {
         bounds = next;
@@ -68,7 +80,7 @@ function createPetSurface({ BrowserWindow, screen, suspended = false, onSessionE
   function mount() {
     if (suspended || !members.size) return;
     const first = members.values().next().value;
-    bounds = first.bounds;
+    bounds = surfaceBounds(first.bounds, screen);
     ready = false;
     ignoring = true;
     const current = win = createPetBandWindow(BrowserWindow, bounds, anyVisible);
@@ -127,7 +139,8 @@ function createPetSurface({ BrowserWindow, screen, suspended = false, onSessionE
       isVisible: sample => !suspended && member.visible && (!sample ? win.isVisible() : snapshot(sample).visible),
       getContentBounds: sample => {
         const rect = sample ? (snapshot(sample).rect ??= win.getContentBounds()) : win.getContentBounds();
-        return { ...rect, y: rect.y + member.bounds.y - bounds.y, height: member.bounds.height };
+        const offset = member.bounds.y - bounds.y;
+        return { ...rect, y: rect.y + offset, height: Math.min(member.bounds.height + 96, rect.height - offset) };
       },
       setIgnoreMouseEvents(ignore) {
         member.hit = !ignore;
@@ -176,4 +189,4 @@ function createPetSurface({ BrowserWindow, screen, suspended = false, onSessionE
   return { attach, setSuspended, get suspended() { return suspended; } };
 }
 
-module.exports = { createPetSurface };
+module.exports = { createPetSurface, surfaceBounds };
