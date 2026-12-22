@@ -349,6 +349,8 @@ class PetManager {
     this.instances = new Map();
     this.screen = deps.screen;
     this.suspended = false;
+    this.shortcutHidden = false;
+    this.fullscreenHidden = false;
     this.fullscreenDisplays = new Set();
     // Windows logout/shutdown can skip app's before-quit event.
     const onSessionEnd = () => this.savePositions();
@@ -385,7 +387,10 @@ class PetManager {
     }
   }
 
-  setSuspended(value) {
+  setSuspended(hidden, reason = 'fullscreen') {
+    if (reason === 'shortcut') this.shortcutHidden = hidden;
+    else this.fullscreenHidden = hidden;
+    const value = this.shortcutHidden || this.fullscreenHidden;
     if (this.suspended === value) return;
     if (value) {
       this.active?.walkGuide.stop();
@@ -526,7 +531,10 @@ class PetManager {
   }
   setActivePet(id) { this.pet(id); return this.commit({ activePetId: id }); }
   togglePetVisible(id) { return this.updatePet(id, { visible: !this.pet(id).visible }); }
-  showAll() { return this.commit({ pets: this.store.data.pets.map(p => ({ ...p, visible: true })) }); }
+  showAll() {
+    this.setSuspended(false, 'shortcut');
+    return this.commit({ pets: this.store.data.pets.map(p => ({ ...p, visible: true })) });
+  }
   splitGroup(keep) {
     // Keep the native capture on the actor being dragged. Leave existing
     // independent windows alone, even when more than one monitor is added.

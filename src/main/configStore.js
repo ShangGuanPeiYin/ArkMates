@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { DEFAULT_KEY, validKey } = require('./petShortcut');
 
 const { ALERT_SOUND_PRESETS } = require('./audioCache');
 const { voiceLanguages } = require('../voiceLanguages');
@@ -48,6 +49,8 @@ const DEFAULT_CONFIG = {
   },
   openSettingsOnStart: true,
   hideOnFullscreen: false,
+  petShortcutEnabled: false,
+  petShortcut: DEFAULT_KEY,
   ignoredUpdateVersion: '',
   chatGuideSeen: false,
   monitors: Object.fromEntries(TOOL_IDS.map(id => [id, true])),
@@ -194,6 +197,8 @@ function normalizePet(raw, defaults) {
 function normalizeConfig(input) {
   const config = deepMerge(DEFAULT_CONFIG, input);
   config.hideOnFullscreen = config.hideOnFullscreen === true;
+  config.petShortcutEnabled = config.petShortcutEnabled === true && validKey(config.petShortcut);
+  if (!validKey(config.petShortcut)) config.petShortcut = DEFAULT_KEY;
   if (input?.walk?.enabled === undefined && typeof input?.randomWalk === 'boolean') {
     config.walk = { ...config.walk, enabled: input.randomWalk };
   }

@@ -41,6 +41,12 @@
   const cfgLockPos = document.getElementById('cfg-lock-pos');
   const cfgOpenSettings = document.getElementById('cfg-open-settings');
   const cfgHideFullscreen = document.getElementById('cfg-hide-fullscreen');
+  const petShortcut = document.getElementById('cfg-pet-shortcut');
+  const shortcutKey = document.getElementById('pet-shortcut-key');
+  const shortcutStatus = document.getElementById('pet-shortcut-status');
+  let shortcutHint;
+  let recording = false;
+  let savedKey, savedEnabled;
 
   const walkHorizonLine = document.getElementById('walk-horizon-line');
   const walkTrackFill = document.getElementById('walk-track-fill');
@@ -1067,6 +1073,9 @@
     cfgLockPos.checked = Boolean(cfg.lockPosition);
     cfgOpenSettings.checked = cfg.openSettingsOnStart !== false;
     cfgHideFullscreen.checked = cfg.hideOnFullscreen === true;
+    petShortcut.checked = savedEnabled = cfg.petShortcutEnabled;
+    savedKey = cfg.petShortcut;
+    if (!recording) shortcutKey.textContent = savedKey;
     renderWalkVisuals(cfg.walk || {}, cfg.scale || 0.75);
 
     for (const [el, key] of monitorSwitches) el.checked = cfg.monitors?.[key] !== false;
@@ -1233,6 +1242,52 @@
   cfgOpenSettings.addEventListener('change', async () => {
     await window.arkPet.updateConfig({ openSettingsOnStart: cfgOpenSettings.checked });
     flashSaved();
+  });
+  async function saveShortcut(enabled, key) {
+    recording = false;
+    petShortcut.disabled = shortcutKey.disabled = true;
+    try {
+      const cfg = await window.arkPet.updateConfig({ petShortcutEnabled: enabled, petShortcut: key });
+      savedEnabled = cfg.petShortcutEnabled;
+      savedKey = cfg.petShortcut;
+      shortcutStatus.textContent = enabled ? '已启用，再按一次恢复原先显示的干员。' : '已保存按键，打开开关后生效。';
+    } catch (error) {
+      shortcutStatus.textContent = error.message.includes('热键不可用')
+        ? '按键已被占用或系统不支持，请换一组。原设置已保留。' : '保存失败，请重试。';
+    } finally {
+      petShortcut.checked = savedEnabled;
+      shortcutKey.textContent = savedKey;
+      petShortcut.disabled = shortcutKey.disabled = false;
+    }
+  }
+  petShortcut.addEventListener('change', () => saveShortcut(petShortcut.checked, savedKey));
+  shortcutKey.addEventListener('click', () => {
+    shortcutKey.focus();
+    if (!recording) shortcutHint = shortcutStatus.textContent;
+    recording = true;
+    shortcutKey.textContent = '请按键…';
+    shortcutStatus.textContent = '按组合键或 F1–F24，Esc 取消。';
+  });
+  shortcutKey.addEventListener('blur', () => {
+    if (!recording) return;
+    recording = false;
+    shortcutKey.textContent = savedKey;
+    shortcutStatus.textContent = shortcutHint;
+  });
+  shortcutKey.addEventListener('keydown', event => {
+    if (!recording || event.key === 'Tab') return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === 'Escape') return shortcutKey.blur();
+    if (event.repeat || ['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) return;
+    const key = event.code.replace(/^(Key|Digit|Arrow)/, '');
+    const mods = [event.ctrlKey && 'Ctrl', event.altKey && 'Alt', event.shiftKey && 'Shift', event.metaKey && 'Super'].filter(Boolean);
+    if (!/^F(?:[1-9]|1[0-9]|2[0-4])$/.test(key) && (!event.ctrlKey && !event.altKey && !event.metaKey ||
+        !/^(?:[A-Z0-9]|Space|Enter|Backspace|Delete|Insert|Home|End|PageUp|PageDown|Left|Right|Up|Down)$/.test(key))) {
+      shortcutStatus.textContent = '请用 Ctrl、Alt 或系统键搭配字母、数字或方向键，也可单独使用功能键。';
+      return;
+    }
+    saveShortcut(savedEnabled, [...mods, key].join('+'));
   });
   cfgHideFullscreen.addEventListener('change', async () => {
     await window.arkPet.updateConfig({ hideOnFullscreen: cfgHideFullscreen.checked });
@@ -2010,6 +2065,9 @@
 
   (async () => {
     const cfg = await initialConfig;
+    if (cfg.shortcutUnavailable) {
+      shortcutStatus.textContent = '开关已开启，但本次启动未能注册热键。请换一组按键，或关闭后再开启。';
+    }
     syncForm(cfg);
     document.querySelector('.shell').inert = false;
     if (location.hash === '#memory') showMemory();

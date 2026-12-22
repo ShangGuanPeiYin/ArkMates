@@ -55,6 +55,27 @@ class Window extends EventEmitter {
   }
 }
 
+test('shortcut and fullscreen hiding preserve each other and individual visibility', t => {
+  const { manager, a, b } = setup(t);
+  manager.togglePetVisible('b');
+  manager.setSuspended(true, 'shortcut');
+  manager.setSuspended(true);
+  manager.setSuspended(false);
+  assert.equal(a.petWindow, null);
+  manager.setSuspended(false, 'shortcut');
+  a.petWindow.ready();
+  assert.equal(a.layer.isVisible(), true);
+  assert.equal(b.layer.isVisible(), false);
+  manager.setSuspended(true);
+  manager.setSuspended(true, 'shortcut');
+  manager.showAll();
+  assert.equal(manager.shortcutHidden, false);
+  assert.equal(a.petWindow, null);
+  manager.setSuspended(false);
+  a.petWindow.ready();
+  assert.equal(b.layer.isVisible(), true);
+});
+
 function setup(t, displays = 1, suspended = false) {
   const primary = {
     bounds: { x: 0, y: 0, width: 1400, height: 1040 },

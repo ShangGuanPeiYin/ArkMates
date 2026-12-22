@@ -8,6 +8,7 @@ const { createLoginStartup } = require('./loginStartup');
 const { createUpdateHost } = require('./updateHost');
 const { AudioCache, AUDIO_EXTENSIONS, audioRoot, cachePath, customAudioPath } = require('./audioCache');
 const { chatShortcutEnabled, syncChatShortcut, chatMenuLabel } = require('./chatShortcut');
+const { createPetShortcut } = require('./petShortcut');
 const {
   AssetCatalog,
   rewriteAtlasTextureUrls,
@@ -52,6 +53,8 @@ protocol.registerSchemesAsPrivileged([
 
 let manager;
 let fullscreenWatch;
+let configurePetShortcut;
+let shortcutUnavailable = false;
 let fullscreenDisplayWatch;
 let fullscreenDisplayProbe;
 let settingsWindow = null;
@@ -594,7 +597,11 @@ function registerIpc() {
     add: 'addPet', remove: 'removePet', duplicate: 'duplicatePet', select: 'setActivePet',
     update: 'updatePet', 'toggle-visible': 'togglePetVisible',
   })) ipcMain.handle('pets:' + channel, (_, ...args) => manager[method](...args));
-  ipcMain.handle('config:get', event => configStore.getAll(sender(event)?.id));
+  ipcMain.handle('config:get', event => {
+    const cfg = configStore.getAll(sender(event)?.id);
+    if (event.sender === settingsWindow?.webContents) cfg.shortcutUnavailable = shortcutUnavailable;
+    return cfg;
+  });
   for (const action of ['click', 'alert']) {
     ipcMain.handle('audio:resolve-' + action, (_event, options = {}, petId) => {
       const instance = sender(_event, petId);
@@ -617,6 +624,17 @@ function registerIpc() {
     return result.canceled ? null : customAudioPath(result.filePaths[0]);
   });
   ipcMain.handle('config:update', (_e, patch) => {
+    if ('petShortcut' in patch || 'petShortcutEnabled' in patch) {
+      if (_e.sender !== settingsWindow?.webContents) throw new Error('请在设置中心修改热键');
+      const { petShortcutEnabled: enabled, petShortcut: key } = patch;
+      let result;
+      const saved = configurePetShortcut(enabled, key, () => {
+        result = applyConfigPatch({ petShortcutEnabled: enabled, petShortcut: key });
+      });
+      if (!saved) throw new Error('热键不可用');
+      shortcutUnavailable = false;
+      return result;
+    }
     if (activeDownloadController && Object.hasOwn(patch, 'arkPetsRoot') &&
         patch.arkPetsRoot !== configStore.getAll().arkPetsRoot) {
       throw new Error('素材任务进行中，请稍后切换目录');
@@ -1030,6 +1048,11 @@ app.whenReady().then(async () => {
 
   manager = new PetManager({ BrowserWindow, screen, configStore, context,
     settings: () => settingsWindow, changed: publishConfig });
+  configurePetShortcut = createPetShortcut(globalShortcut, manager);
+  if (!isSmokeTest && cfg.petShortcutEnabled && !configurePetShortcut(true, cfg.petShortcut)) {
+    console.warn('桌宠显隐热键不可用', cfg.petShortcut);
+    shortcutUnavailable = true;
+  }
   registerAssetProtocol();
   daily=new Daily(path.join(path.dirname(cfgPath),'daily.json'),deliverDaily);
   ipcMain.handle('daily:action',(event,action,value,start,id,preview)=>{

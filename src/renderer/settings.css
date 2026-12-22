@@ -1314,6 +1314,7 @@ select.field-input option {
 }
 
 #tab-software .toggle-grid { grid-template-columns: 1fr; }
+#pet-shortcut-key { margin-left: auto; white-space: nowrap; font-family: var(--font-mono); }
 
 #update-panel .update-summary,
 #update-panel .update-tools {
