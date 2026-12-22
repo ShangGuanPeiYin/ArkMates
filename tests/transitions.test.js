@@ -32,3 +32,21 @@ test('Spine mixes use real seconds independently of playback speed', () => {
   assert.equal(mixSeconds(null, 'idle'), 0);
   assert.equal(mixSeconds('move', 'move'), 0);
 });
+
+test('seat fit reads the current frame, including a delayed frame', () => {
+  const { advancePetFrame, seatedOffset, seatScale } = require('../src/renderer/pet');
+  let drop = 0;
+  const model = {
+    lastTime: 1000,
+    update(dt) { drop += 500 * dt; },
+    skeleton: { getBounds(origin, size) { origin.y = -80; size.y = 80 + drop; } },
+  };
+  for (const now of [1033, 1066, 1100, 1200]) {
+    let scale;
+    advancePetFrame(model, () => {
+      scale = seatScale(1.24, seatedOffset(model, 'Sit', class {}), 48);
+    }, now);
+    assert.ok(scale * drop <= 47.00001);
+  }
+  assert.equal(drop, 100);
+});

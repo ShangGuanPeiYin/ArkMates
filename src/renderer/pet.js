@@ -48,6 +48,16 @@ function seatedOffset(model, clip, Point = PIXI.Point) {
   return size.y > 0 && Number.isFinite(bottom) ? bottom : 0;
 }
 
+// The scene computes the screen fit before PIXI updates world transforms.
+// Advance Spine here exactly once so the fit and the draw share a pose.
+function advancePetFrame(model, fit, now = Date.now()) {
+  if (!model) return;
+  const elapsed = model.lastTime ? Math.max(0, now - model.lastTime) / 1000 : 0;
+  model.lastTime = now;
+  model.update(elapsed);
+  fit();
+}
+
 function mixSeconds(from, to) {
   if (!from || from === to) return 0;
   if (to === 'sleep') return .60;
@@ -79,7 +89,7 @@ function measureSeat(model, name) {
 function seatScale(requested, drop, room) {
   return drop > 0 && room >= 24 ? Math.min(requested, (room - 1) / drop) : requested;
 }
-if (typeof module !== 'undefined') module.exports = { createIdleSpecial, advanceHiddenPose, statusPills, APPROVAL_LINE, seatedOffset, seatScale, mixSeconds, measureSeat };
+if (typeof module !== 'undefined') module.exports = { createIdleSpecial, advanceHiddenPose, statusPills, APPROVAL_LINE, seatedOffset, seatScale, mixSeconds, measureSeat, advancePetFrame };
 
 function createPetActor(root, petId, api, acquireModel) {
   const part = name => root.querySelector('[data-part="' + name + '"]');
@@ -125,7 +135,10 @@ function createPetActor(root, petId, api, acquireModel) {
       guide.dataset.mode !== 'off' || performance.now() < guideFadingUntil,
     overlayBounds,
     animating: () => gliding,
-    beforeRender: now => { if (gliding) glide(now); advancePosture(); },
+    beforeRender: now => {
+      if (gliding) glide(now);
+      advancePetFrame(spineObj, advancePosture);
+    },
   });
 
   let drawing = null;
@@ -451,6 +464,7 @@ function createPetActor(root, petId, api, acquireModel) {
       }
       renderQuality.applySpineTextureClarity(resource, PIXI);
       const replacement = new PIXI.spine.Spine(resource.spineData);
+      replacement.autoUpdate = false;
 
       releaseSpecial();
       if (spineObj) {
