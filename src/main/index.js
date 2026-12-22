@@ -1081,7 +1081,10 @@ app.whenReady().then(async () => {
   }
   manager.initFromConfig();
   powerMonitor.on('resume', () => {
-    for (const instance of manager.instances.values()) instance.send('audio:wake');
+    for (const instance of manager.instances.values()) {
+      instance.send('audio:wake');
+      instance.send('routine:resume');
+    }
     if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.webContents.send('audio:wake');
   });
   if (!isSmokeTest) setInterval(() => manager.savePositions(), 30000).unref();

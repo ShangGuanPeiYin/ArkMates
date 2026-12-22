@@ -203,6 +203,34 @@ function createPetActor(root, petId, api, acquireModel) {
   }
 
   const player = createAudioPlayer(api, () => config);
+  const routine = PetRoutine.create();
+  const sleepMark = part('sleep-mark');
+  let posture = 'active', routineTimer;
+  function tickRoutine(input = false) {
+    clearTimeout(routineTimer);
+    if (!config || lifecycle.signal.aborted) return;
+    const cfg = PetRoutine.clean(config.routine, config.routineDefaults || PetRoutine.defaults);
+    const next = routine.update(Date.now(), cfg, input || isDragging);
+    if (next !== posture) {
+      const track = spineObj?.state.tracks[0];
+      const finishing = next === 'sit' && posture === 'active' && track && !track.loop && !track.isComplete();
+      if (!finishing) {
+        posture = next;
+        api.setWalkPause('rest', posture !== 'active');
+        releaseSpecial();
+        resetSpecial();
+        currentAnimKind = null;
+        playAnim(posture === 'active' ? 'idle' : posture);
+        if (spineObj) {
+          spineObj.update(0);
+          refreshRestHeadY();
+          positionOverlay();
+        }
+      }
+    }
+    sleepMark.hidden = posture !== 'sleep' || !drawing;
+    routineTimer = setTimeout(tickRoutine, next !== posture ? 250 : routine.delay(Date.now()));
+  }
 
   let specialTrack;
   function releaseSpecial() {
@@ -224,14 +252,22 @@ function createPetActor(root, petId, api, acquireModel) {
   );
 
   function resetSpecial() {
-    scheduleSpecial(drawing && animMap.special && !isWorking && !isDragging, config?.idleSpecialSeconds);
+    scheduleSpecial(posture === 'active' && drawing && animMap.special && !isWorking && !isDragging, config?.idleSpecialSeconds);
   }
 
   function playAnim(kind, loop = true, fallbackToIdle = false, timeScale = 1.0) {
     if (!spineObj) return;
+    if (posture !== 'active' && kind !== posture) return;
     if (kind === 'interact') resetSpecial();
     const animName = animMap[kind] || animMap.idle;
-    if (!animName) return;
+    if (!animName) {
+      if (['idle','sit','sleep'].includes(kind)) {
+        spineObj.state.clearTrack(0);
+        spineObj.skeleton.setToSetupPose();
+        currentAnimKind = null;
+      }
+      return;
+    }
     try {
       if (drawing === false && (!loop || kind !== currentAnimKind)) advanceHiddenPose(spineObj);
       const targetScale = kind === 'move' ? timeScale : 1.0;
@@ -271,6 +307,8 @@ function createPetActor(root, petId, api, acquireModel) {
 
     // Anchor 10px directly above the operator's rest head height, without clipping past the top edge
     const desiredBottom = ACTOR_H - petTopY + 10;
+    sleepMark.style.bottom = Math.min(ACTOR_H - 40, desiredBottom - 15) + 'px';
+    sleepMark.style.fontSize = Math.min(32, Math.max(14, 24 * (config?.scale ?? .75))) + 'px';
     const maxBottom = Math.max(margin, ACTOR_H - overlayH - margin);
     const clampedBottom = Math.max(margin, Math.min(maxBottom, desiredBottom));
 
@@ -339,6 +377,9 @@ function createPetActor(root, petId, api, acquireModel) {
       next = null;
       spineObj = replacement;
       animMap = resolveAnimations(spineObj);
+      const clip = key => spineObj.skeleton.data.animations.find(a => a.name.toLowerCase() === key)?.name;
+      animMap.sit = clip('sit') || animMap.idle;
+      animMap.sleep = clip('sleep') || animMap.sit;
       resetSpecial();
       currentAnimKind = null;
       cachedPetTopY = null;
@@ -347,7 +388,7 @@ function createPetActor(root, petId, api, acquireModel) {
       if (drawing) app.start();
       applyVisualTransform(false);
       // Sample rest-pose head height once so status pills stay rock-steady while walking
-      playAnim('idle', true);
+      playAnim(posture === 'active' ? 'idle' : posture, true);
       try {
         spineObj.update(0);
       } catch {
@@ -573,6 +614,7 @@ function createPetActor(root, petId, api, acquireModel) {
     const visible = cfg.pets?.find(p => p.id === petId)?.visible !== false;
     if (visible === drawing) return;
     drawing = visible;
+    tickRoutine();
     resetSpecial();
     overlayReady = false;
     if (!visible) {
@@ -632,6 +674,7 @@ function createPetActor(root, petId, api, acquireModel) {
     if (e.button === 0 && isPointOverPet(e.clientX, e.clientY)) {
       stageWrap.classList.remove('pet-land');
       isDragging = true;
+      tickRoutine(true);
       resetSpecial();
       dragMoved = false;
       dragLastScreenX = e.screenX;
@@ -646,6 +689,7 @@ function createPetActor(root, petId, api, acquireModel) {
   listen('mouseup', (e) => {
     if (!isDragging) return;
     isDragging = false;
+    tickRoutine(true);
     resetSpecial();
     if (dragMoved && !gliding) applyActorTransform(true);
     publishHitRegions();
@@ -730,6 +774,7 @@ function createPetActor(root, petId, api, acquireModel) {
         config?.approvalSpeech !== nextCfg.approvalSpeech) player.cancelAlert();
     const delayChanged = config?.idleSpecialSeconds !== nextCfg.idleSpecialSeconds;
     config = nextCfg;
+    tickRoutine();
     if (delayChanged) resetSpecial();
     syncDrawing(config);
     if (opChanged || rootChanged) {
@@ -924,6 +969,7 @@ function createPetActor(root, petId, api, acquireModel) {
   });
 
   api.onPetReact(() => playAnim('interact', false, true));
+  api.onRoutineResume(() => tickRoutine());
 
   window.petSurface.boot(petId).then(data => {
     if (!data || lifecycle.signal.aborted || config) return;
@@ -945,6 +991,8 @@ function createPetActor(root, petId, api, acquireModel) {
       if (!solo && drawing && !root.hidden) publishHitRegions();
     },
     dispose() {
+      clearTimeout(routineTimer);
+      api.setWalkPause('rest', false);
       scheduleSpecial(false);
       releaseSpecial();
       lifecycle.abort();

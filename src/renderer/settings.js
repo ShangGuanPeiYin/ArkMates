@@ -1048,9 +1048,11 @@
       petList.scrollTop = row.offsetTop;
   }
 
+  const syncRoutine = setupRoutineSettings();
   function syncForm(cfg) {
     const previous = currentCfg;
     currentCfg = cfg;
+    syncRoutine(cfg);
     renderSquad();
     if (previous && (previous.activePetId !== cfg.activePetId || previous.pets?.length !== cfg.pets?.length)) {
       audioPreview.cancelClick();

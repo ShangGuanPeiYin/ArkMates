@@ -383,6 +383,13 @@
             </div>
           </div>
 
+          <details id="routine-panel">
+            <summary>作息与休息</summary>
+            <label>设置范围 <select id="routine-scope"><option value="global">全局默认</option><option value="pet">当前桌宠</option></select></label>
+            <div id="routine-fields"></div>
+            <button type="button" id="routine-reset" class="chip-btn">恢复默认</button>
+            <span id="routine-note" role="status"></span>
+          </details>
           <div class="toggle-row static-row">
             <div class="toggle-copy">
               <label class="toggle-title" for="cfg-idle-special">专属待机等待时间</label>
@@ -1109,6 +1116,8 @@
   <script src="./updateUI.js"></script>
   <script src="./noteLength.js"></script>
   <script src="./resolveAnimations.js"></script>
+  <script src="./routine.js"></script>
+  <script src="./routineSettings.js"></script>
   <script src="./settings.js"></script>
   <script src="./dailySettings.js"></script>
 </body>

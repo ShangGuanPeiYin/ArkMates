@@ -143,6 +143,7 @@ class PetInstance {
         walkController?.setPauseReason('interact', false);
         walkController?.setPauseReason('alert', false);
         walkController?.setPauseReason('special', false);
+        walkController?.setPauseReason('rest', false);
       };
       layer.on('render-process-gone', resetInput);
       layer.on('did-start-loading', resetInput);

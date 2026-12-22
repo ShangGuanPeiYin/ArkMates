@@ -1,3 +1,14 @@
+#routine-panel { padding: 14px 0; font-size: 13px; }
+#routine-panel summary { font-weight: 700; cursor:pointer; padding-bottom:10px; }
+#routine-panel :is(select,input) { font: inherit; color:inherit; background:transparent; border:1px solid #8899aa80; border-radius:6px; padding:5px; }
+#routine-panel option { color:#263345; background:white; }
+#routine-panel input[type=number] { width:68px; }
+#routine-fields > div { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 0; }
+#routine-fields .routine-range { order:1; flex:1 0 100%; display:flex; gap:10px; }
+#routine-fields .routine-range input { width:0; flex:1; accent-color:#168877; }
+#routine-fields span { margin-right:auto; }
+#routine-note { display:inline-block; margin-left:8px; }
+
 :root {
   color-scheme: light;
   --rhodes-canvas: #edf0f4;

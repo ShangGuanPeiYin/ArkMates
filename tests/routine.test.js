@@ -1,0 +1,59 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { ConfigStore } = require('../src/main/configStore');
+const { create, defaults, clean } = require('../src/renderer/routine');
+const time = (h,m=0) => +new Date(2026,10,11,h,m);
+test('independent daytime cycles and input reset', () => {
+  const a = create(()=>0), b = create(()=>1);
+  for (const pet of [a,b]) assert.equal(pet.update(time(10),defaults),'active');
+  assert.equal(a.update(time(10,3),defaults),'sit');
+  assert.equal(b.update(time(10,3),defaults),'active');
+  assert.equal(a.update(time(10,4),defaults),'active');
+  assert.equal(b.update(time(10,5),defaults),'sit');
+  assert.equal(b.update(time(10,6),defaults,true),'active');
+  assert.equal(b.update(time(10,10),defaults),'active');
+});
+test('cross midnight, wake on interaction, sleep again and wake at morning', () => {
+  const pet = create();
+  for (const [h,m,state,click] of [[23,25,'active'],[23,30,'active'],[23,32,'sit'],
+    [23,33,'sleep'],[24,0,'sleep'],[24,10,'active',true],[24,12,'sit'],
+    [24,13,'sleep'],[31,0,'active']]) assert.equal(pet.update(time(h,m),defaults,click),state);
+});
+test('morning resume clears rest and timers honor short remaining deadlines', () => {
+  const pet = create(()=>0);
+  pet.update(time(10),defaults);
+  pet.update(time(10,3)-500,defaults);
+  assert.equal(pet.delay(time(10,3)-500),500);
+  assert.equal(pet.update(time(23,40),defaults),'sleep');
+  assert.equal(pet.update(time(32),defaults),'active');
+});
+test('editing the sleep delay leaves a sleeping pet asleep', () => {
+  const pet = create();
+  pet.update(time(23,30),defaults);
+  assert.equal(pet.update(time(23,33),defaults),'sleep');
+  assert.equal(pet.update(time(23,34),{...defaults,before:9}),'sleep');
+});
+test('daytime switch does not suppress bedtime, night switch releases sleep', () => {
+  const pet = create(), cfg = {...defaults,sit:false};
+  pet.update(time(10),cfg);
+  assert.equal(pet.update(time(11),cfg),'active');
+  assert.equal(pet.update(time(23,32),cfg),'sit');
+  assert.equal(pet.update(time(23,33),cfg),'sleep');
+  assert.equal(pet.update(time(23,34),{...cfg,sleep:false}),'active');
+  assert.deepEqual(clean({active:[7,1],before:0,start:'26:00'}),{});
+});
+test('legacy settings inherit defaults, overrides persist and null restores inheritance', t => {
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(),'routine-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const file = path.join(dir,'config.json');
+  const store = new ConfigStore(file);
+  const id = store.getAll().activePetId;
+  store.updatePet(id,{routine:{start:'22:00',active:[4,6]}});
+  store.update({routineDefaults:{end:'08:00'}});
+  const reload = new ConfigStore(file);
+  assert.equal(reload.getAll().routine.start,'22:00');
+  assert.equal(reload.getAll().routineDefaults.end,'08:00');
+  assert.deepEqual(reload.updatePet(id,{routine:{start:null}}).routine,{active:[4,6]});
+});

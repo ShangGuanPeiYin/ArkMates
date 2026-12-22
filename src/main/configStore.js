@@ -1,4 +1,5 @@
 const fs = require('fs');
+const routineConfig = require('../renderer/routine');
 const path = require('path');
 const { DEFAULT_KEY, validKey } = require('./petShortcut');
 
@@ -31,6 +32,7 @@ const DEFAULT_CONFIG = {
   flipX: false,
   lockPosition: false,
   idleSpecialSeconds: 30,
+  routineDefaults: routineConfig.defaults,
   windowX: null,
   windowY: null,
   soundEnabled: true,
@@ -188,7 +190,7 @@ function normalizePet(raw, defaults) {
   if (!['hybrid','global','per-operator'].includes(ai.memoryScope)) ai.memoryScope = 'hybrid';
   const followGlobal = raw.audio?.followGlobal !== false;
   const audio = followGlobal ? defaults : normalizeAudio({ defaults: { ...defaults, ...raw.audio } }).defaults;
-  return { ...pet, walk, id: raw.id, name: typeof raw.name === 'string' ? raw.name : '',
+  return { ...pet, walk, routine: routineConfig.clean(raw.routine), id: raw.id, name: typeof raw.name === 'string' ? raw.name : '',
     visible: raw.visible !== false, audio: { ...audio, followGlobal }, ai,
     monitors: { receiveAlerts: raw.monitors?.receiveAlerts !== false, walkWhileWorking: raw.monitors?.walkWhileWorking !== false },
     reminders: { receiveReminders: raw.reminders?.receiveReminders !== false } };
@@ -196,6 +198,7 @@ function normalizePet(raw, defaults) {
 
 function normalizeConfig(input) {
   const config = deepMerge(DEFAULT_CONFIG, input);
+  config.routineDefaults = routineConfig.clean(input?.routineDefaults, DEFAULT_CONFIG.routineDefaults);
   config.hideOnFullscreen = config.hideOnFullscreen === true;
   config.petShortcutEnabled = config.petShortcutEnabled === true && validKey(config.petShortcut);
   if (!validKey(config.petShortcut)) config.petShortcut = DEFAULT_KEY;
@@ -271,7 +274,7 @@ class ConfigStore {
   getAll(id = this.data.activePetId) {
     const cfg = structuredClone(this.data);
     const pet = cfg.pets.find(p => p.id === id) || cfg.pets[0];
-    return { ...cfg, ...pick(pet, petFields), ai: { ...cfg.ai, ...pet.ai } };
+    return { ...cfg, ...pick(pet, petFields), routine: pet.routine, ai: { ...cfg.ai, ...pet.ai } };
   }
 
   updatePet(id, patch) {
