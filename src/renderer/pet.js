@@ -86,10 +86,11 @@ function measureSeat(model, name) {
   return drop;
 }
 
-function seatScale(requested, drop, room) {
-  return drop > 0 && room >= 24 ? Math.min(requested, (room - 1) / drop) : requested;
+function seatLift(scale, drop, room) {
+  // Only move up by the overflow, leaving one pixel for rounding.
+  return drop > 0 && room >= 0 ? Math.max(0, scale * drop - room + 1) : 0;
 }
-if (typeof module !== 'undefined') module.exports = { createIdleSpecial, advanceHiddenPose, statusPills, APPROVAL_LINE, seatedOffset, seatScale, mixSeconds, measureSeat, advancePetFrame };
+if (typeof module !== 'undefined') module.exports = { createIdleSpecial, advanceHiddenPose, statusPills, APPROVAL_LINE, seatedOffset, seatLift, mixSeconds, measureSeat, advancePetFrame };
 
 function createPetActor(root, petId, api, acquireModel) {
   const part = name => root.querySelector('[data-part="' + name + '"]');
@@ -464,14 +465,14 @@ function createPetActor(root, petId, api, acquireModel) {
 
   function applyVisualTransform(updateAnchor = false) {
     if (!spineObj || !config) return;
-    const requested = (Number(config.scale) || 0.75) * 0.62;
+    const baseScale = (Number(config.scale) || 0.75) * 0.62;
     const room = Math.min(DRAW_H, window.innerHeight - (parseFloat(root.style.top) || 0)) - GROUND;
-    const baseScale = seatScale(requested, seatOffset, room);
+    const lift = seatLift(baseScale, seatOffset, room);
     const dir = walkFacing !== null && (isWalkingNow || config.walk?.enabled !== false) ? walkFacing : (config.flipX ? -1 : 1);
     spineObj.scale.set(baseScale * dir, baseScale);
     spineObj.alpha = Math.max(0.25, Math.min(1, Number(config.opacity) || 1));
     spineObj.x = ACTOR_W / 2;
-    spineObj.y = GROUND;
+    spineObj.y = GROUND - lift;
     if (updateAnchor || !Number.isFinite(cachedPetTopY)) {
       requestAnimationFrame(() => {
         refreshRestHeadY();

@@ -5,8 +5,8 @@ const path = require('node:path');
 const { ConfigStore } = require('../src/main/configStore');
 const { create, defaults, clean } = require('../src/renderer/routine');
 const time = (h,m=0) => +new Date(2026,10,11,h,m);
-test('Sit keeps hips on the patrol line and displays feet below it inside the screen', () => {
-  const { seatedOffset, seatScale } = require('../src/renderer/pet');
+test('Sit lifts only the overflow without resizing the pet', () => {
+  const { seatedOffset, seatLift } = require('../src/renderer/pet');
   class Point { set(x,y) { this.x=x; this.y=y; } }
   const model = { skeleton:{ getBounds(origin,size) {
     origin.set(-20,-100);
@@ -14,11 +14,14 @@ test('Sit keeps hips on the patrol line and displays feet below it inside the sc
   }}};
   for (const scale of [.465,.62,.31]) {
     const offset = seatedOffset(model,'Sit',Point);
-    const bottom = 396 + 91*seatScale(scale,offset,48);
+    const bottom = 396 + 91*scale - seatLift(scale,offset,48);
     assert.ok(bottom > 420 && bottom < 444);
-    assert.equal(seatScale(scale,offset,120),scale);
-    assert.equal(seatScale(scale,0,48),scale);
+    assert.equal(seatLift(scale,offset,120),0);
+    assert.equal(seatLift(scale,0,48),0);
   }
+  // Nowell default and iteration#6 with 48 px below the patrol line.
+  assert.ok(Math.abs(seatLift(.372,138.868,48) - 4.658896) < 1e-6);
+  assert.equal(seatLift(.372,104.566,48),0);
   for (const clip of ['Sleep','Relax',undefined]) assert.equal(seatedOffset(model,clip,Point),0);
   model.skeleton.getBounds = origin => origin.set(0,Infinity);
   assert.equal(seatedOffset(model,'sit',Point),0);
