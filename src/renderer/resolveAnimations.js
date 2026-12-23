@@ -30,4 +30,20 @@ function resolveAnimations(spine) {
   };
 }
 
+// Menu capabilities exclude automatic fallback poses.
+resolveAnimations.available = function (model) {
+  const clips = model?.skeleton?.data?.animations || [];
+  const selected = resolveAnimations(model || {});
+  const has = (pattern, name) => clips.some(a =>
+    (name === undefined || name === a.name) && pattern.test(a.name) && a.duration > 0);
+  return [
+    has(/idle|relax|stand|default/i, selected.idle) && 'idle',
+    has(/move|walk|run/i, selected.move) && 'move',
+    has(/^sit$/i) && 'sit',
+    has(/^sleep$/i) && 'sleep',
+    has(/^interact$/i) && 'interact',
+    has(/^special$/i) && 'special',
+  ].filter(Boolean);
+};
+
 if (typeof module !== 'undefined') module.exports = resolveAnimations;

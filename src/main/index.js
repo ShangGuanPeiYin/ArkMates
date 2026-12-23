@@ -20,7 +20,7 @@ const { PetManager, MAX_PETS } = require('./petManager');
 const { createFullscreenWatch, createFullscreenDisplayWatch } = require('./fullscreenPets');
 const { isFullscreen } = require('./updateQuiet');
 const { createFullscreenDisplayProbe } = require('./fullscreenDisplayProbe');
-const { registerSurfaceIpc } = require('./surfaceIpc');
+const { registerSurfaceIpc, behaviorMenu } = require('./surfaceIpc');
 const { computeGroundOffsetFromWindowY } = require('./walkController');
 const { MonitorManager } = require('./monitors/monitorManager');
 const { approvalHook } = require('./monitors/approvalHooks');
@@ -266,13 +266,15 @@ function chatWith(id) {
   chatWindow.open();
 }
 
-function buildContextMenu(id) {
+function buildContextMenu(id, available = []) {
   const cfg = configStore.getAll(id);
   const edit = key => { manager.setActivePet(key); openSettingsWindow(); };
   const add = { label: '+ 添加新桌宠', enabled: cfg.pets.length < MAX_PETS,
     click: () => { manager.addPet(); openSettingsWindow(); } };
   if (id) return Menu.buildFromTemplate([
     ...(daily?.c.enabled ? [dailyMenu(id)] : []),
+    { label: '触发行为', submenu: behaviorMenu(available, kind =>
+      manager.instances.get(id)?.send('pet:behavior', kind)) },
     { label: chatMenuLabel(chatShortcutEnabled(cfg.ai)), enabled: cfg.ai.chatEnabled, click: () => chatWith(id) },
     { label: cfg.lockPosition ? '解锁此桌宠位置' : '锁定此桌宠位置',
       click: () => manager.updatePet(id, { lockPosition: !cfg.lockPosition }) },
@@ -581,7 +583,7 @@ function registerIpc() {
   });
   registerSurfaceIpc(ipcMain, manager, {
     chat: chatWith,
-    menu: pet => buildContextMenu(pet.id).popup({ window: pet.petWindow }),
+    menu: (pet, available) => buildContextMenu(pet.id, available).popup({ window: pet.petWindow }),
     settings: id => { manager.setActivePet(id); openSettingsWindow(); },
   });
   const startup = createLoginStartup(app);

@@ -266,6 +266,47 @@ function createPetActor(root, petId, api, acquireModel) {
   let posture = 'active', routineTimer;
   let seatOffset = 0;
   let seatDrop = 0, poseMix = null, pendingPat = false;
+  let queuedBehavior = null, behaviorTrack = null;
+
+  function releaseBehavior() {
+    queuedBehavior = null;
+    if (behaviorTrack) behaviorTrack.listener = null;
+    behaviorTrack = null;
+    api.setWalkPause('behavior', false);
+  }
+
+  function runBehavior() {
+    if (!queuedBehavior || poseMix) return;
+    const kind = queuedBehavior;
+    queuedBehavior = null;
+    if (kind === 'special' || kind === 'interact') {
+      behaviorTrack = playAnim(kind, false, true);
+      if (behaviorTrack) {
+        behaviorTrack.listener = { end: releaseBehavior };
+        return;
+      }
+    } else if (posture === 'active') {
+      playAnim('idle');
+    }
+    releaseBehavior();
+  }
+
+  api.onBehavior(kind => {
+    if (!drawing || !spineObj || (kind !== 'auto' && !resolveAnimations.available(spineObj).includes(kind))) return;
+    api.setWalkPause('behavior', true);
+    if (behaviorTrack) behaviorTrack.listener = null;
+    behaviorTrack = null;
+    pendingPat = false;
+    clearTimeout(interactPauseTimer);
+    api.setWalkPause('interact', false);
+    releaseSpecial();
+    api.manualWalk(kind === 'move');
+    queuedBehavior = kind;
+    if (!spineObj.state.tracks[0]?.loop) currentAnimKind = null;
+    tickRoutine(true, kind);
+    resetSpecial();
+    runBehavior();
+  });
   function alignPose(entry) {
     const target = animMap[posture]?.toLowerCase() === 'sit' ? seatDrop : 0;
     poseMix = { entry, from: seatOffset, target };
@@ -288,18 +329,22 @@ function createPetActor(root, petId, api, acquireModel) {
     positionOverlay();
     if (posture === 'active') {
       api.setWalkPause('rest', false);
-      if (pendingPat && !isDragging && drawing) playAnim('interact', false, true);
+      if (pendingPat && !isDragging && drawing) {
+        api.setWalkPause('behavior', true);
+        queuedBehavior = 'interact';
+      }
       pendingPat = false;
     }
+    runBehavior();
   }
-  function tickRoutine(input = false) {
+  function tickRoutine(input = false, command) {
     clearTimeout(routineTimer);
     if (!config || lifecycle.signal.aborted) return;
     const cfg = PetRoutine.clean(config.routine, config.routineDefaults || PetRoutine.defaults);
-    const next = routine.update(Date.now(), cfg, input || isDragging);
+    const next = routine.update(Date.now(), cfg, input || isDragging, command);
     if (next !== posture) {
       const track = spineObj?.state.tracks[0];
-      const finishing = next === 'sit' && posture === 'active' && track && !track.loop && !track.isComplete();
+      const finishing = !command && next === 'sit' && posture === 'active' && track && !track.loop && !track.isComplete();
       if (!finishing) {
         posture = next;
         if (posture !== 'active') api.setWalkPause('rest', true);
@@ -342,7 +387,7 @@ function createPetActor(root, petId, api, acquireModel) {
   }
 
   function playAnim(kind, loop = true, fallbackToIdle = false, timeScale = 1.0) {
-    if (!spineObj) return;
+    if (!spineObj || behaviorTrack) return;
     if (posture !== 'active' && kind !== posture) return;
     if (poseMix && posture === 'active') return;
     if (kind === 'interact') resetSpecial();
@@ -422,7 +467,7 @@ function createPetActor(root, petId, api, acquireModel) {
     const requested = (Number(config.scale) || 0.75) * 0.62;
     const room = Math.min(DRAW_H, window.innerHeight - (parseFloat(root.style.top) || 0)) - GROUND;
     const baseScale = seatScale(requested, seatOffset, room);
-    const dir = walkFacing !== null && config.walk?.enabled !== false ? walkFacing : (config.flipX ? -1 : 1);
+    const dir = walkFacing !== null && (isWalkingNow || config.walk?.enabled !== false) ? walkFacing : (config.flipX ? -1 : 1);
     spineObj.scale.set(baseScale * dir, baseScale);
     spineObj.alpha = Math.max(0.25, Math.min(1, Number(config.opacity) || 1));
     spineObj.x = ACTOR_W / 2;
@@ -466,6 +511,7 @@ function createPetActor(root, petId, api, acquireModel) {
       const replacement = new PIXI.spine.Spine(resource.spineData);
       replacement.autoUpdate = false;
 
+      releaseBehavior();
       releaseSpecial();
       if (spineObj) {
         app.stage.removeChild(spineObj);
@@ -730,6 +776,7 @@ function createPetActor(root, petId, api, acquireModel) {
       stopSampling?.();
       stopSampling = null;
       pendingPat = false;
+      releaseBehavior();
       advancePosture();
       app.stop();
       gliding = false;
@@ -783,6 +830,7 @@ function createPetActor(root, petId, api, acquireModel) {
     if (e.button === 0 && isPointOverPet(e.clientX, e.clientY)) {
       stageWrap.classList.remove('pet-land');
       isDragging = true;
+      if (queuedBehavior || behaviorTrack) releaseBehavior();
       tickRoutine(true);
       resetSpecial();
       dragMoved = false;
@@ -791,7 +839,7 @@ function createPetActor(root, petId, api, acquireModel) {
       api.setWalkPause('drag', true);
     } else if (e.button === 2 && isPointOverPet(e.clientX, e.clientY)) {
       resetSpecial();
-      api.showContextMenu();
+      api.showContextMenu(resolveAnimations.available(spineObj));
     }
   });
 
@@ -905,7 +953,7 @@ function createPetActor(root, petId, api, acquireModel) {
     applyVisualTransform(false);
     if (isWalkingNow) {
       playAnim('move', true, false, walkTimeScale);
-    } else if (!isWorking || config?.walk?.walkWhileWorking !== false) {
+    } else if (st.manual || !isWorking || config?.walk?.walkWhileWorking !== false) {
       playAnim('idle', true, false, 1.0);
     }
   });
@@ -1105,6 +1153,7 @@ function createPetActor(root, petId, api, acquireModel) {
     },
     dispose() {
       clearTimeout(routineTimer);
+      releaseBehavior();
       api.setWalkPause('rest', false);
       scheduleSpecial(false);
       releaseSpecial();

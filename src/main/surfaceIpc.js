@@ -32,7 +32,8 @@ function registerSurfaceIpc(ipc, manager, actions) {
       case 'save': return pet.save();
       case 'pause': return pet.pause(...args);
       case 'chat': return actions.chat(id);
-      case 'menu': return actions.menu(pet);
+      case 'menu': return actions.menu(pet, args[0]);
+      case 'manual-walk': return pet.walkController.requestManualWalk(args[0] === true);
       case 'settings': return actions.settings(id);
       case 'guide-stop': if (pet === manager.active) pet.walkGuide.stop(); break;
       case 'guide-update': if (pet === manager.active) pet.walkGuide.update(args[0], args[1] === true, true); break;
@@ -41,4 +42,17 @@ function registerSurfaceIpc(ipc, manager, actions) {
   });
 }
 
-module.exports = { registerSurfaceIpc };
+function behaviorMenu(available, dispatch) {
+  const enabled = new Set(Array.isArray(available) ? available : []);
+  const labels = { idle: '待机', move: '行走', sit: '坐下', sleep: '睡觉',
+    interact: '互动', special: '专属动作' };
+  return [
+    ...Object.entries(labels).map(([kind, label]) => ({
+      label, enabled: enabled.has(kind), click: () => dispatch(kind),
+    })),
+    { type: 'separator' },
+    { label: '恢复自动作息', click: () => dispatch('auto') },
+  ];
+}
+
+module.exports = { registerSurfaceIpc, behaviorMenu };

@@ -149,6 +149,7 @@ class PetInstance {
         walkGuide?.stop();
         cancelDrag();
         // Timers owned by the former page will no longer release these.
+        walkController?.setPauseReason('behavior', false);
         walkController?.setPauseReason('interact', false);
         walkController?.setPauseReason('alert', false);
         walkController?.setPauseReason('special', false);
@@ -319,7 +320,11 @@ class PetInstance {
         return;
       }
       const cfg = getConfig();
-      const { x, y } = placement(nextWorkArea, cfg, petActorScreenX, petBandY);
+      // A detached display invalidates both absolute endpoints of a menu trip.
+      const moved = nextWorkArea.x !== petBandWorkArea.x || nextWorkArea.width !== petBandWorkArea.width;
+      const anchor = moved ? walkController.trip?.home ?? petActorScreenX : petActorScreenX;
+      if (moved) walkController.cancelTripForDisplayChange();
+      const { x, y } = placement(nextWorkArea, cfg, anchor, petBandY);
       petActorScreenX = x;
       syncPetBandWindow(nextWorkArea, y);
       if (cfg.lockPosition || !cfg.walk.enabled) {
@@ -435,7 +440,7 @@ class PetManager {
       const instance = this.instances.get(pet.id);
       if (!instance || instance.petWindow?.isDestroyed()) return pet;
       const { x, y } = instance.coordinates();
-      const windowX = Math.round(x), windowY = Math.round(y);
+      const windowX = Math.round(instance.walkController?.trip?.home ?? x), windowY = Math.round(y);
       if (windowX === pet.windowX && windowY === pet.windowY) return pet;
       changed = true;
       return { ...pet, windowX, windowY };

@@ -181,6 +181,7 @@ class WalkController {
     this.returnTargetX = null;
     // null means no recovery, otherwise retain the persist flag across temporary pauses.
     this.pendingReturn = null;
+    this.trip = null;
     this.targetX = null;
     this.facing = 1; // +1 right, -1 left
     this.idleRemainingSec = 3.5;
@@ -239,15 +240,37 @@ class WalkController {
     if (!moving) this.stride = 0;
     const { animTimeScale } = this._kinematics();
     const ts = moving ? animTimeScale : 1.0;
-    const key = `${moving ? 1 : 0}:${this.facing}:${ts}`;
+    const key = `${moving ? 1 : 0}:${this.facing}:${ts}:${!!this.trip}`;
     if (key !== this.lastVisualKey) {
       this.lastVisualKey = key;
-      this.onVisualState({ moving, facing: this.facing, animTimeScale: ts });
+      this.onVisualState({ moving, facing: this.facing, animTimeScale: ts, ...(this.trip && { manual: true }) });
     }
   }
 
+  cancelTripForDisplayChange() {
+    if (!this.trip) return;
+    this.trip = null;
+    this._resetMotion();
+    this._emitVisual(false);
+  }
+
+  // A menu trip bypasses only the automatic walk and position switches.
+  // Preserve the original anchor even across repeated commands and rests.
+  requestManualWalk(start) {
+    if (!this.initialized) this._syncPositionFromWindow();
+    if (!this.initialized) return;
+    const home = this.trip?.home ?? (this.lockPosition ? this.posX : null);
+    const target = start ? this._pickNextTarget(this._getTrack()) : home;
+    this.trip = target == null || (!start && target === this.posX)
+      ? null : { home, target };
+    this._resetMotion();
+    this.idleRemainingSec = 3.5;
+    this._emitVisual(false);
+    this._emitPosition(false);
+  }
+
   isPaused() {
-    return this.lockPosition || this.pauseReasons.size > 0;
+    return (this.lockPosition && !this.trip) || this.pauseReasons.size > 0;
   }
 
   _resetMotion() {
@@ -318,6 +341,8 @@ class WalkController {
       prevCfg.snapToGround !== this.walkCfg.snapToGround ||
       prevCfg.enabled !== this.walkCfg.enabled;
 
+    if (wasLocked !== this.lockPosition) this.trip = null;
+    if (this.trip && !trackChanged) return;
     if (this.lockPosition) {
       if (!wasLocked) this._syncPositionFromWindow();
       this._resetMotion();
@@ -332,6 +357,7 @@ class WalkController {
   }
 
   releaseFromDrag(persist = true) {
+    if (!this.lockPosition) this.trip = null;
     this.pauseReasons.delete('drag');
     this._syncPositionFromWindow();
     if (!this.initialized) return;
@@ -465,11 +491,14 @@ class WalkController {
       this._stepFall(track, dt);
       return;
     }
-    if (!this.walkCfg.enabled) return;
+    if (this.trip) {
+      this.mode = 'walking';
+      this.targetX = this.trip.target;
+    } else if (!this.walkCfg.enabled) return;
     // Share a velocity envelope between displacement, prediction and Spine.
     if (this.mode === 'walking' || (this.isWorking && this.walkCfg.walkWhileWorking && this.mode !== 'returning')) {
       const speed = computeWalkKinematics(this.scale, this.walkCfg.speedMultiplier).speedPxPerSec;
-      const remaining = this.isWorking ? Infinity : Math.abs((this.targetX ?? this.posX) - this.posX);
+      const remaining = this.isWorking && !this.trip ? Infinity : Math.abs((this.targetX ?? this.posX) - this.posX);
       const brake = Math.sqrt(2 * remaining / (speed * .20));
       this.stride = Math.min(1, (this.stride ?? 0) + dt / .15, brake);
     }
@@ -491,7 +520,7 @@ class WalkController {
     }
 
     // Working patrol mode: walk back and forth across patrol bounds
-    if (this.isWorking) {
+    if (this.isWorking && !this.trip) {
       if (!this.walkCfg.walkWhileWorking) {
         if (this.mode !== 'idle') {
           this.mode = 'idle';
@@ -536,9 +565,9 @@ class WalkController {
     }
 
     // Actively walking toward targetX
-    const target = clamp(this.targetX ?? this.posX, track.minWinX, track.maxWinX);
+    const target = this.trip?.target ?? clamp(this.targetX ?? this.posX, track.minWinX, track.maxWinX);
     const diff = target - this.posX;
-    const nextY = this.walkCfg.snapToGround ? track.groundWinY : this.posY;
+    const nextY = !this.trip && this.walkCfg.snapToGround ? track.groundWinY : this.posY;
 
     if (Math.abs(diff) <= maxStep) {
       this.posX = target;
@@ -549,7 +578,9 @@ class WalkController {
       this.idleRemainingSec = 4 + this.random() * 6;
       this._emitPosition(false, track, false);
       this._emitVisual(false);
-      this.onPositionPersist(Math.round(this.posX), Math.round(this.posY));
+      const home = this.trip?.home;
+      this.trip = home != null && home !== target ? { home, target: home } : null;
+      if (home == null) this.onPositionPersist(Math.round(this.posX), Math.round(this.posY));
       return;
     }
 

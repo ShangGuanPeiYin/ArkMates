@@ -44,6 +44,7 @@
       focusTool: window.arkPet.focusTool,
       resolveClickAudio: options => bridge.clickAudio(id, options),
       resolveAlertAudio: options => bridge.alertAudio(id, options),
+      onBehavior: on('pet:behavior'), manualWalk: send('manual-walk'),
       onRoutineResume: on('routine:resume'),
       onAudioWake: on('audio:wake'), onActorPos: on('pet:actor-pos'),
       onPetLanded: on('pet:landed'), onConfigChanged: on('config:changed'),

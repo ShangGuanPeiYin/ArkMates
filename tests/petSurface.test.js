@@ -446,3 +446,40 @@ test('starting fullscreen defers even the first window and respects changes whil
   assert.equal(added.petWindow.isVisible(), true);
   assert.equal(manager.instances.size, 2);
 });
+
+test('menu trip targets its sender and temporary positions never replace a locked home', t => {
+  const { manager, a, b, win } = setup(t);
+  manager.updatePet('b', { lockPosition: true });
+  const channels = {};
+  registerSurfaceIpc({ handle() {}, on(key, fn) { channels[key] = fn; } }, manager, {});
+  const run = start => channels['surface:command']({ sender: win.webContents }, 'b', 'manual-walk', start);
+  const home = b.coordinates().x;
+  run(true);
+  b.walkController.step(.15);
+  assert.notEqual(b.coordinates().x, home);
+  assert.equal(a.walkController.trip, null);
+  manager.savePositions();
+  assert.equal(manager.pet('b').windowX, home);
+  b.pause('rest', true);
+  run(false);
+  manager.savePositions();
+  assert.equal(manager.pet('b').windowX, home);
+  b.pause('rest', false);
+  for (let i = 0; i < 100; i++) b.walkController.step(.05);
+  assert.equal(b.coordinates().x, home);
+});
+
+test('a detached display invalidates a locked trip and its old return point', t => {
+  const { manager, b } = setup(t);
+  manager.updatePet('b', { lockPosition: true });
+  b.walkController.requestManualWalk(true);
+  b.walkController.step(.2);
+  const display = { workArea: { x: -1100, y: 0, width: 1100, height: 800 } };
+  display.bounds = display.workArea;
+  manager.screen.getDisplayNearestPoint = () => display;
+  b.handleDisplayChange();
+  assert.equal(b.walkController.trip, null);
+  for (let i = 0; i < 100; i++) b.walkController.step(.1);
+  assert.ok(b.coordinates().x + 180 <= 0);
+  assert.equal(b.walkController.lockPosition, true);
+});

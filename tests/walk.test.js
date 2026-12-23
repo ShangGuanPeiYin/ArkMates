@@ -361,6 +361,56 @@ test('locked range changes wait until unlock and return without saving config-on
   assert.deepEqual(saved, []);
 });
 
+test('locked menu walk returns after an interrupted outing, even with automatic walking disabled', () => {
+  const { ctrl, win, saved, track } = dragFixture({ enabled: false });
+  ctrl.updateConfig({ lockPosition: true });
+  ctrl.setWorking(true);
+  const home = { ...win };
+  ctrl.random = () => .95;
+  ctrl.requestManualWalk(true);
+  assert.ok(ctrl.trip.target <= track.maxWinX);
+  ctrl.step(.15);
+  assert.ok(win.x > home.x);
+  ctrl.setPauseReason('behavior', true);
+  ctrl.requestManualWalk(false);
+  ctrl.setPauseReason('rest', true);
+  ctrl.setPauseReason('behavior', false);
+  const paused = win.x;
+  ctrl.step(.2);
+  assert.equal(win.x, paused);
+  ctrl.setPauseReason('interact', true);
+  ctrl.setPauseReason('rest', false);
+  ctrl.step(.2);
+  assert.equal(win.x, paused);
+  ctrl.setPauseReason('interact', false);
+  for (let i = 0; i < 100; i++) ctrl.step(.05);
+  assert.deepEqual(win, home);
+  assert.equal(ctrl.trip, null);
+  assert.equal(ctrl.lockPosition, true);
+  assert.equal(ctrl.walkCfg.enabled, false);
+  assert.deepEqual(saved, []);
+});
+
+for (const locked of [true, false]) {
+  test('manual walk completes with auto walking off, locked=' + locked, () => {
+    const { ctrl, win, saved } = dragFixture({ enabled: false });
+    ctrl.snapToTrack(false);
+    ctrl.updateConfig({ lockPosition: locked });
+    const home = win.x;
+    ctrl.requestManualWalk(true);
+    const goal = ctrl.trip.target;
+    let reached = false;
+    for (let i = 0; i < 600; i++) {
+      ctrl.step(.05);
+      if (win.x === goal) reached = true;
+    }
+    assert.ok(reached);
+    assert.equal(win.x, locked ? home : goal);
+    assert.equal(saved.length, locked ? 0 : 1);
+    assert.equal(ctrl.trip, null);
+  });
+}
+
 test('a planned stop slows both position and stride before arriving', () => {
   const { ctrl, track, updates } = dragFixture();
   ctrl.snapToTrack(false);

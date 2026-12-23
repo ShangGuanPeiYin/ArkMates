@@ -37,7 +37,20 @@ const PetRoutine = (() => {
 
   function create(random = Math.random) {
     let phase = 'active', since, lastInput, night, range, due, deadline;
-    function update(now, cfg, input = false) {
+    let manual, manualUntil;
+    function update(now, cfg, input = false, command) {
+      if (command === 'sit' || command === 'sleep') {
+        manual = command;
+        const [min, max] = cfg.seated;
+        manualUntil = command === 'sleep' ? Infinity : now + (min + random() * (max - min)) * 60000;
+      } else if (manual && (input || command || now >= manualUntil)) {
+        input = true;
+        manual = null;
+      }
+      if (manual) {
+        deadline = Math.min(manualUntil, now + 60000);
+        return manual;
+      }
       const start = nightStart(now, cfg);
       // Local schedule boundaries have minute precision. Recheck the wall clock
       // at the next minute even if a phase extends past midnight.
