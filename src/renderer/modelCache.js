@@ -1,3 +1,37 @@
+// This outfit's Move clip flattens both eye masks via the lash bones and
+// selects detached closed lashes. Reuse only the static open-eye keys.
+function repairWalkingEyes(url, data) {
+  if (!url.endsWith('/build_char_4102_threye_epoque%2342.skel')) return;
+  const idle = data.findAnimation('Default');
+  const move = data.findAnimation('Move');
+  if (!idle || !move) return;
+  const replacements = new Map();
+  for (const side of ['F_L_', 'F_R_']) {
+    const lash = side + 'Eyelash';
+    // Spine 3.8 stores the timeline type in the high byte (scale = 2).
+    const scale = clip => clip.timelines.find(t =>
+      data.bones[t.boneIndex]?.name === lash && (t.getPropertyId() >>> 24) === 2);
+    const flat = scale(move), open = scale(idle);
+    if (flat?.frames.length !== 3 || flat.frames[0] !== 0 || flat.frames[2] !== 0 ||
+        open?.frames.length !== 3 || open.frames[0] !== 0 || open.frames[2] !== 1 ||
+        flat.frames[1] !== open.frames[1]) return;
+    replacements.set(flat, open);
+    for (const suffix of ['', '_2', '_3', '_4']) {
+      const slot = lash + suffix;
+      const attachment = clip => clip.timelines.find(t =>
+        t.attachmentNames && data.slots[t.slotIndex]?.name === slot);
+      const from = attachment(move), to = attachment(idle);
+      if (from?.attachmentNames.length !== 1 || to?.attachmentNames.length !== 1 ||
+          from.frames[0] !== 0 || to.frames[0] !== 0 ||
+          from.attachmentNames[0] !== (suffix ? null : side + 'Eyeclose_2') ||
+          to.attachmentNames[0] !== slot) return;
+      replacements.set(from, to);
+    }
+  }
+  // Property IDs and ordering are unchanged, so mixing still uses the same tracks.
+  move.timelines = move.timelines.map(t => replacements.get(t) || t);
+}
+
 // Each pet / preview window owns one loader. A skeleton pulls its atlas and
 // textures into the Pixi loader under the same encoded operator directory.
 function createModelCache(assets, { idleMs = 45000, keep = 2, maximum = 32 } = {}) {
@@ -55,6 +89,7 @@ function createModelCache(assets, { idleMs = 45000, keep = 2, maximum = 32 } = {
     try {
       const resource = await entry.resource;
       if (!resource?.spineData) throw new Error('SpineData empty');
+      repairWalkingEyes(url, resource.spineData);
       schedule();
       return { url, resource, release() {
         if (released) return;
