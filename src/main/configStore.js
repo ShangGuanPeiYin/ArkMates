@@ -51,6 +51,7 @@ const DEFAULT_CONFIG = {
   },
   openSettingsOnStart: true,
   hideOnFullscreen: false,
+  includeMaximized: false,
   petShortcutEnabled: false,
   petShortcut: DEFAULT_KEY,
   ignoredUpdateVersion: '',
@@ -199,6 +200,7 @@ function normalizePet(raw, defaults) {
 function normalizeConfig(input) {
   const config = deepMerge(DEFAULT_CONFIG, input);
   config.routineDefaults = routineConfig.clean(input?.routineDefaults, DEFAULT_CONFIG.routineDefaults);
+  config.includeMaximized = config.includeMaximized === true;
   config.hideOnFullscreen = config.hideOnFullscreen === true;
   config.petShortcutEnabled = config.petShortcutEnabled === true && validKey(config.petShortcut);
   if (!validKey(config.petShortcut)) config.petShortcut = DEFAULT_KEY;

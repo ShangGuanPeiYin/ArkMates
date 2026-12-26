@@ -40,6 +40,11 @@
   const cfgIdleSpecial = document.getElementById('cfg-idle-special');
   const cfgLockPos = document.getElementById('cfg-lock-pos');
   const cfgOpenSettings = document.getElementById('cfg-open-settings');
+  const cfgMaximized = document.getElementById('cfg-maximized');
+  function showMaximizedOption() {
+    document.getElementById('maximized-row').style.display =
+      navigator.platform.startsWith('Win') && cfgHideFullscreen.checked ? '' : 'none';
+  }
   const cfgHideFullscreen = document.getElementById('cfg-hide-fullscreen');
   const petShortcut = document.getElementById('cfg-pet-shortcut');
   const shortcutKey = document.getElementById('pet-shortcut-key');
@@ -1075,6 +1080,8 @@
     cfgLockPos.checked = Boolean(cfg.lockPosition);
     cfgOpenSettings.checked = cfg.openSettingsOnStart !== false;
     cfgHideFullscreen.checked = cfg.hideOnFullscreen === true;
+    cfgMaximized.checked = cfg.includeMaximized === true;
+    showMaximizedOption();
     petShortcut.checked = savedEnabled = cfg.petShortcutEnabled;
     savedKey = cfg.petShortcut;
     if (!recording) shortcutKey.textContent = savedKey;
@@ -1291,7 +1298,11 @@
     }
     saveShortcut(savedEnabled, [...mods, key].join('+'));
   });
+  cfgMaximized.addEventListener('change', async () => {
+    await window.arkPet.updateConfig({ includeMaximized: cfgMaximized.checked });
+  });
   cfgHideFullscreen.addEventListener('change', async () => {
+    showMaximizedOption();
     await window.arkPet.updateConfig({ hideOnFullscreen: cfgHideFullscreen.checked });
     flashSaved();
   });

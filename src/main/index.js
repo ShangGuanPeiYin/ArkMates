@@ -1070,7 +1070,10 @@ app.whenReady().then(async () => {
   });
   registerIpc();
   if (!isSmokeTest) {
-    fullscreenWatch = createFullscreenWatch(hidden => manager.setSuspended(hidden), foregroundFullscreen);
+    fullscreenWatch = createFullscreenWatch(hidden => manager.setSuspended(hidden), () =>
+      process.platform === 'win32'
+        ? isFullscreen({ includeMaximized: configStore.data.includeMaximized === true })
+        : foregroundFullscreen());
     if (process.platform === 'darwin') {
       fullscreenDisplayProbe = createFullscreenDisplayProbe();
       fullscreenDisplayWatch = createFullscreenDisplayWatch(

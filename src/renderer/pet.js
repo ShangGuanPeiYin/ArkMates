@@ -86,7 +86,9 @@ function measureSeat(model, name) {
   return drop;
 }
 
-function seatLift(scale, drop, room) {
+function seatLift(scale, drop, room, bottomPadding = Infinity) {
+  // Keep the seat on a raised edge even when dangling accessories clip.
+  if (room >= bottomPadding) return 0;
   // Only move up by the overflow, leaving one pixel for rounding.
   return drop > 0 && room >= 0 ? Math.max(0, scale * drop - room + 1) : 0;
 }
@@ -467,7 +469,7 @@ function createPetActor(root, petId, api, acquireModel) {
     if (!spineObj || !config) return;
     const baseScale = (Number(config.scale) || 0.75) * 0.62;
     const room = Math.min(DRAW_H, window.innerHeight - (parseFloat(root.style.top) || 0)) - GROUND;
-    const lift = seatLift(baseScale, seatOffset, room);
+    const lift = seatLift(baseScale, seatOffset, room, ACTOR_H - GROUND);
     const dir = walkFacing !== null && (isWalkingNow || config.walk?.enabled !== false) ? walkFacing : (config.flipX ? -1 : 1);
     spineObj.scale.set(baseScale * dir, baseScale);
     spineObj.alpha = Math.max(0.25, Math.min(1, Number(config.opacity) || 1));

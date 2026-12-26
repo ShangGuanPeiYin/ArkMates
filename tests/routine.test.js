@@ -19,6 +19,10 @@ test('Sit lifts only the overflow without resizing the pet', () => {
     assert.equal(seatLift(scale,offset,120),0);
     assert.equal(seatLift(scale,0,48),0);
   }
+  for (const drop of [147, 370]) {
+    assert.equal(seatLift(.465, drop, 48, 24), 0);
+    assert.equal(seatLift(.465, drop, 24, 24), 0);
+  }
   // Nowell default and iteration#6 with 48 px below the patrol line.
   assert.ok(Math.abs(seatLift(.372,138.868,48) - 4.658896) < 1e-6);
   assert.equal(seatLift(.372,104.566,48),0);

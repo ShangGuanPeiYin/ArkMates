@@ -14,7 +14,7 @@ function windowsProbe() {
   const toScreen = user.func('int __stdcall ClientToScreen(uintptr_t, void *)');
   const monitor = user.func('uintptr_t __stdcall MonitorFromWindow(uintptr_t, uint32_t)');
   const monitorInfo = user.func('int __stdcall GetMonitorInfoW(uintptr_t, void *)');
-  return () => {
+  return (includeMaximized = false) => {
     const win = foreground();
     const pid = new Uint32Array(1);
     if (!win || minimized(win) || !owner(win, pid) || pid[0] === process.pid) return false;
@@ -23,6 +23,7 @@ function windowsProbe() {
     if (!length || /^(Progman|WorkerW|Shell_(Secondary)?TrayWnd)$/i.test(name.toString('utf16le', 0, length * 2))) {
       return false;
     }
+    if (includeMaximized && maximized(win)) return true;
     // A maximized framed window can extend past the monitor's edges.
     // Browsers can retain the zoom flag when switching to borderless F11.
     const WS_CAPTION = 0x00c00000;
@@ -164,9 +165,9 @@ function xprop(...args) {
   });
 }
 
-async function isFullscreen({ platform = process.platform, activeSpace = false } = {}) {
+async function isFullscreen({ platform = process.platform, activeSpace = false, includeMaximized = false } = {}) {
   try {
-    if (platform === 'win32') return (checkWindows ??= windowsProbe())();
+    if (platform === 'win32') return (checkWindows ??= windowsProbe())(includeMaximized);
     if (platform === 'darwin') return activeSpace || (checkMac ??= macProbe())();
     const { DISPLAY, WAYLAND_DISPLAY, XDG_SESSION_TYPE } = process.env;
     if (platform !== 'linux' || !DISPLAY || WAYLAND_DISPLAY || XDG_SESSION_TYPE?.toLowerCase() === 'wayland') {

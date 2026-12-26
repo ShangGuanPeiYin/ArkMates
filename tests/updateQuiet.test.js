@@ -40,6 +40,8 @@ test('Windows compares the native client and full monitor, including negative or
   assert.equal(await check(), false);
   Object.assign(win, { h: 1440, zoomed: true, style: 0x00cf0000 });
   assert.equal(await check(), false);
+  assert.equal(await check({ includeMaximized: true }), true);
+  assert.equal(await check(), false);
   win.style = 0x80000000; // Borderless F11
   assert.equal(await check(), true);
   win.iconic = true;
