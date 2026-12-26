@@ -1,7 +1,38 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { mixSeconds } = require('../src/renderer/pet');
+const { mixSeconds, sleepingHead } = require('../src/renderer/pet');
 const { Animation, AnimationState, AnimationStateData, SkeletonData, Skeleton } = require('@pixi-spine/runtime-3.8');
+
+test('sleep marker uses the visible face and nearby hair, including uninitialized sprite offsets', () => {
+  const slot = (name, x, y, alpha = 1) => ({
+    color: { a: alpha }, bone: {},
+    getAttachment: () => ({
+      name, type: 2, worldVerticesLength: 4,
+      computeWorldVertices(_, start, count, out) { out.splice(0, count, x, y, x + 40, y + 40); },
+    }),
+  });
+  const face = slot('F_Head');
+  const region = {
+    name: 'F_Head', type: 0, offset: new Float32Array(8),
+    updateOffset() { this.offset.set([80, -90, 80, -50, 140, -50, 140, -90]); },
+    computeWorldVertices(s, out) { assert.equal(s, face); out.splice(0, 8, ...this.offset); },
+  };
+  face.getAttachment = () => region;
+  const slots = [slot('B_Head', -150, -300, 0), slot('Weapon', 90, -500)];
+  assert.equal(sleepingHead({ slots }, []), null);
+  for (const name of ['F_Ani_Head', 'F_R_TouShi', 'F_Headwear_V']) {
+    const extra = slot(name);
+    const part = extra.getAttachment();
+    part.computeWorldVertices = (_, start, count, out) => out.splice(0, count, -300, -220, -100, -20);
+    extra.getAttachment = () => part;
+    slots.push(extra);
+  }
+  slots.push(face, slot('F_Hair', 85, -125), slot('Hair', -80, -200));
+  for (const name of ['F_Head', 'F_Face', 'F_Head_II']) {
+    region.name = name;
+    assert.deepEqual(sleepingHead({ slots }, []), { x: 110, y: -125 });
+  }
+});
 
 const pairs = [
   ['idle', 'move', .15], ['move', 'idle', .20],

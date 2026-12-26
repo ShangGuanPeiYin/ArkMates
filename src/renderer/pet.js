@@ -157,6 +157,56 @@ function prepareSleepPose(model, idle, sleep) {
   };
 }
 
+// Measure in skeleton space so the same anchor works with either facing.
+// Use the visible attachments: some outfits switch to a separate back view.
+function sleepingHead(skeleton, vertices) {
+  let center, best = 0;
+  const edges = [];
+  for (const slot of skeleton.slots) {
+    const part = slot.getAttachment();
+    if (!part || slot.color.a <= 0 || part.color?.a <= 0 || slot.bone.active === false) continue;
+    const name = part.name;
+    const primary = /^(?:[FB]_)?(?:head|face|lian|tou)(?:_?(?:\d+|[IVX]+))?$/i.test(name);
+    const face = /(?:^|_)(?:head|face|lian|tou(?!fa))/i.test(name);
+    const eyes = /eye|mouth|zui/i.test(name);
+    if (!face && !eyes && !/hair|bangs|ahoge|toufa|hat|hood|(?:^|_)ear|horn|helmet|cap(?:_|$)/i.test(name)) continue;
+    let count;
+    if (part.type === 2) {
+      count = part.worldVerticesLength;
+      part.computeWorldVertices(slot, 0, count, vertices, 0, 2);
+    } else if (part.type === 0) {
+      count = 8;
+      // Pixi draws sprites without initializing Spine's region offsets.
+      if (!part.offset.some(Boolean)) {
+        if (part.updateOffset) part.updateOffset();
+        else part.updateRegion();
+      }
+      part.computeWorldVertices(slot, vertices, 0, 2);
+    } else continue;
+    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+    for (let i = 0; i < count; i += 2) {
+      left = Math.min(left, vertices[i]);
+      right = Math.max(right, vertices[i]);
+      top = Math.min(top, vertices[i + 1]);
+      bottom = Math.max(bottom, vertices[i + 1]);
+    }
+    if (!(right > left && bottom > top)) continue;
+    const area = (right - left) * (bottom - top);
+    const score = (primary ? 4 : face ? 3 : eyes ? 2 : 1) + area / (area + 10000);
+    if (score > best) {
+      best = score;
+      center = (left + right) / 2;
+    }
+    edges.push({ left, right, top });
+  }
+  if (!best) return null;
+  let y = Infinity;
+  for (const edge of edges) {
+    if (center >= edge.left - 25 && center <= edge.right + 25) y = Math.min(y, edge.top);
+  }
+  return { x: center, y };
+}
+
 function mixSeconds(from, to) {
   if (!from || from === to) return 0;
   if (to === 'sleep') return .60;
@@ -191,7 +241,7 @@ function seatLift(scale, drop, room, bottomPadding = Infinity) {
   // Only move up by the overflow, leaving one pixel for rounding.
   return drop > 0 && room >= 0 ? Math.max(0, scale * drop - room + 1) : 0;
 }
-if (typeof module !== 'undefined') module.exports = { prepareSleepPose, createIdleSpecial, advanceHiddenPose, statusPills, APPROVAL_LINE, seatedOffset, seatLift, mixSeconds, measureSeat, advancePetFrame };
+if (typeof module !== 'undefined') module.exports = { sleepingHead, prepareSleepPose, createIdleSpecial, advanceHiddenPose, statusPills, APPROVAL_LINE, seatedOffset, seatLift, mixSeconds, measureSeat, advancePetFrame };
 
 function createPetActor(root, petId, api, acquireModel) {
   const part = name => root.querySelector('[data-part="' + name + '"]');
@@ -240,6 +290,9 @@ function createPetActor(root, petId, api, acquireModel) {
     beforeRender: now => {
       if (gliding) glide(now);
       advancePetFrame(spineObj, advancePosture);
+      if (posture === 'sleep' && spineObj && (poseMix || now >= nextHeadSample)) {
+        positionSleepMark(now);
+      }
     },
   });
 
@@ -460,7 +513,8 @@ function createPetActor(root, petId, api, acquireModel) {
         } else if (posture === 'active') api.setWalkPause('rest', false);
       }
     }
-    sleepMark.hidden = !drawing;
+    sleepMark.hidden = !drawing || posture !== 'sleep';
+    nextHeadSample = 0;
     sleepMark.classList.toggle('asleep', posture === 'sleep');
     routineTimer = setTimeout(tickRoutine, next !== posture ? 250 : routine.delay(Date.now()));
   }
@@ -542,6 +596,19 @@ function createPetActor(root, petId, api, acquireModel) {
     }
   }
 
+  let nextHeadSample = 0;
+  const headVertices = [];
+  function positionSleepMark(now) {
+    nextHeadSample = now + 100;
+    const head = sleepingHead(spineObj.skeleton, headVertices);
+    const x = head ? spineObj.x + head.x * spineObj.scale.x : ACTOR_W / 2;
+    const y = head ? spineObj.y + head.y * spineObj.scale.y : cachedPetTopY ?? GROUND;
+    const margin = 32;
+    const left = clampNum(x, margin - renderActorX, viewportWidth - renderActorX - margin);
+    sleepMark.style.left = Math.round(left) + 'px';
+    sleepMark.style.bottom = Math.round(Math.min(ACTOR_H - 48, ACTOR_H - y + 5)) + 'px';
+  }
+
   function positionOverlay() {
     if (!topOverlay) return;
     const petTopY = Number.isFinite(cachedPetTopY) ? cachedPetTopY : ACTOR_H - 180;
@@ -550,9 +617,13 @@ function createPetActor(root, petId, api, acquireModel) {
     const margin = 8;
 
     // Anchor 10px directly above the operator's rest head height, without clipping past the top edge
-    const desiredBottom = ACTOR_H - petTopY + 10;
-    sleepMark.style.bottom = Math.min(ACTOR_H - 40, desiredBottom - 15) + 'px';
-    sleepMark.style.fontSize = Math.min(32, Math.max(14, 24 * (config?.scale ?? .75))) + 'px';
+    let desiredBottom = ACTOR_H - petTopY + 10;
+    const fontSize = Math.min(32, Math.max(14, 24 * (config?.scale ?? .75)));
+    sleepMark.style.fontSize = fontSize + 'px';
+    if (posture === 'sleep' && spineObj) {
+      positionSleepMark(performance.now());
+      desiredBottom = Math.max(desiredBottom, parseFloat(sleepMark.style.bottom) + fontSize * 1.4 + 20);
+    }
     const maxBottom = Math.max(margin, ACTOR_H - overlayH - margin);
     const clampedBottom = Math.max(margin, Math.min(maxBottom, desiredBottom));
 
