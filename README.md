@@ -3,24 +3,24 @@
   <h1>ArkMates</h1>
   <p><strong>AI 等待审批或完成任务时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.10.12 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.10.13 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
 </div>
 
 ### 睡眠标记
 
-让 Zzz 显示在干员头顶，随睡姿、缩放和左右翻转移动。通过 Spine 的头部附件定位，避免武器或背包改变标记的位置。
+将 Zzz 改为纯黑色并移除蓝色阴影。标记显示在干员头顶，随睡姿、缩放和左右翻转移动。通过 Spine 的头部附件定位，避免武器或背包改变标记的位置。
 
 ```text
-已完成  核对固定位置偏差
+已完成  确认睡眠标记样式
             │
             ↓
-已完成  按睡姿计算头顶位置
+已完成  修改字色并移除阴影
             │
             ↓
 已完成  录像复核入睡与点击唤醒
             │
             ↓
-已完成  生成 v1.10.12 睡眠标记修复代码
+已完成  生成 v1.10.13 修复代码
 ```
 
 ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT、Claude Code、MiniMax Code、Kimi Code 和 MiMo Code 的运行状态。收到权限请求时，干员会说「博士，这里有个权限需要你审批。」点击气泡可尝试切回对应工具。Codex、Claude Code 和 MiMo Code 的审批提醒需要先[安装本地 Hook](#03-ai-工具监测)。播放视频或玩游戏时，可在[软件设置](#05-软件设置)开启全屏自动隐藏，释放桌宠渲染资源。
