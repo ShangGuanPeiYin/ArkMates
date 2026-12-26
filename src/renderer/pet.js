@@ -58,56 +58,103 @@ function advancePetFrame(model, fit, now = Date.now()) {
   fit();
 }
 
-function sleepDirection(model, idle, sleep) {
-  if (!idle || sleep?.toLowerCase() !== 'sleep') return 1;
-  const pose = name => {
-    const skeleton = new model.skeleton.constructor(model.skeleton.data);
-    const state = new model.state.constructor(model.state.data);
-    const entry = state.setAnimation(0, name, true);
-    state.update(entry.animation.duration / 2);
-    state.apply(skeleton);
-    skeleton.updateWorldTransform();
-    return skeleton.bones;
-  };
-  const lying = pose(sleep);
-  // Prefer the torso axis so long weapons and secondary characters do not vote.
-  const find = pattern => lying.find(b => pattern.test(b.data?.name));
-  const head = find(/^F_(Mouth|Zui)$/i) || find(/^F_(Face|Tou)$/i) || find(/^F_Head$/i);
-  // Some rigs place the hip controller beyond both feet.
-  const hip = find(/^F_Waist$/i) || find(/^F_(Hip|Kua)$/i) || find(/^F_(Hip|Waist)_(X|01|I)$/i);
-  // A curled torso or a prop's face can point toward the feet. Prefer both
-  // legs when they extend together well beyond the hip.
-  const left = find(/^F_L_Foot$/i), right = find(/^F_R_Foot$/i);
-  if (hip && left && right) {
-    const leg = foot => {
-      const x = foot.worldX - hip.worldX;
-      return Math.abs(x) > Math.abs(foot.worldY - hip.worldY) ? Math.sign(x) : 0;
-    };
-    const side = leg(left);
-    if (side && side === leg(right)) return -side;
+function prepareSleepPose(model, idle, sleep) {
+  if (!idle || sleep?.toLowerCase() !== 'sleep') return;
+  const { skeleton, state } = model;
+  function sample(name) {
+    const pose = new skeleton.constructor(skeleton.data);
+    const player = new state.constructor(state.data);
+    const entry = player.setAnimation(0, name, true);
+    player.apply(pose);
+    pose.updateWorldTransform();
+    return { bones: pose.bones, player, pose, entry };
   }
-  if (head && hip) {
-    const dx = head.worldX - hip.worldX;
-    const dy = head.worldY - hip.worldY;
-    if (Math.abs(dx) > Math.abs(dy) * .25) return dx < 0 ? -1 : 1;
-    if (Math.abs(dy) > 0) return 1;
-  }
-  // For nonstandard rigs track the upper and lower quartiles across poses.
-  const standing = pose(idle);
-  const body = standing.map((bone, i) => ({ y: bone.worldY, x: lying[i].worldX }))
-    .filter(p => Number.isFinite(p.x) && Number.isFinite(p.y))
-    .sort((a, b) => a.y - b.y);
-  const count = Math.floor(body.length / 4);
-  if (!count) return 1;
-  const medianX = group => group.sort((a, b) => a.x - b.x)[Math.floor(count / 2)].x;
-  const dx = medianX(body.slice(0, count)) - medianX(body.slice(-count));
-  // Ignore slight sideways lean in upright sleeping poses.
-  const height = body[body.length - count].y - body[count - 1].y;
-  return dx < -height * .15 ? -1 : 1;
-}
+  const rest = sample(idle).bones;
+  const target = sample(sleep);
+  const face = rest.find(b => /^F_(Mouth|Zui)$/i.test(b.data.name))
+    || rest.find(b => /^F_(Head|Face|Tou)(_|$)/i.test(b.data.name));
 
-function poseFacing(direction, sleepSign, sleepWeight) {
-  return direction * (sleepWeight > 0 ? sleepSign : 1);
+  // Only compensate a reflection inherited by the head. Lying to the left
+  // or right by itself says nothing about which way the character faces.
+  const parity = ({ matrix: m }) => Math.sign(m.a * m.d - m.b * m.c);
+  const mirrored = new Set(rest.filter((b, i) => parity(b) * parity(target.bones[i]) < 0));
+  const upper = face ? null : rest.slice().sort((a, b) => a.worldY - b.worldY).slice(0, Math.ceil(rest.length / 3));
+  const reverse = face ? mirrored.has(face) : upper.filter(b => mirrored.has(b)).length > upper.length / 2;
+  if (!reverse) {
+    // Two nested reflections can cancel at the head but still throw the
+    // parent joint across the body as the animation changes.
+    let ancestor = face?.parent;
+    while (ancestor && !mirrored.has(ancestor)) ancestor = ancestor.parent;
+    if (!ancestor) return;
+  }
+  const vertical = new Set(rest.filter(b => Math.abs(b.matrix.b) > Math.abs(b.matrix.a)));
+  // Precompute the reflection axes once. A nearly vertical bone needs
+  // its local Y axis reflected to mirror horizontal screen coordinates.
+  const axes = rest.map(base => {
+    const parent = reverse !== mirrored.has(base.parent);
+    const child = reverse !== mirrored.has(base);
+    // OnlyTranslation, NoRotationOrReflection and NoScaleOrReflection.
+    const world = [1, 2, 4].includes(base.data.transformMode);
+    const rotate = world ? reverse : parent;
+    const parentX = rotate && (world || !vertical.has(base.parent));
+    const childX = child && !vertical.has(base);
+    return { parent, child, rotate, invert: parentX !== childX,
+      y: vertical.has(base.parent), hand: /hand|shou/i.test(base.data.name) };
+  });
+  let lastTrack, start = 0, weight = 0;
+  const apply = state.apply.bind(state);
+  state.apply = sk => {
+    const result = apply(sk);
+    const track = state.tracks[0];
+    const entering = track?.animation.name === sleep;
+    const source = entering ? track : track?.mixingFrom;
+    if (source?.animation.name !== sleep) {
+      weight = 0;
+      lastTrack = null;
+      return result;
+    }
+    // A click can interrupt Sleep at any frame. Continue from the displayed
+    // weight, including when the same transition is reversed repeatedly.
+    if (track !== lastTrack) {
+      start = weight;
+      lastTrack = track;
+    }
+    const mix = track.mixingFrom && track.mixDuration ? Math.min(1, track.mixTime / track.mixDuration) : 1;
+    weight = start + ((entering ? 1 : 0) - start) * mix;
+    target.entry.trackTime = source.trackTime;
+    target.player.apply(target.pose);
+    for (let i = 0; i < rest.length; i++) {
+      const base = rest[i], b = sk.bones[i], t = target.bones[i];
+      const { parent, child, rotate, invert, y } = axes[i];
+      // An unused hand variant can be parked far offscreen in Sleep.
+      // Its attachment becomes visible immediately on waking, before its
+      // translation timeline has mixed back into place.
+      if (!entering && axes[i].hand && Math.hypot(t.x - base.x, t.y - base.y) > 120 &&
+          !target.pose.slots.some(slot => slot.bone === t && slot.getAttachment()) &&
+          sk.slots.some(slot => slot.bone === b && slot.getAttachment())) {
+        b.x = base.x;
+        b.y = base.y;
+      }
+      if (!parent && !child && !rotate) continue;
+      // A 180 degree shear reverses an axis just like a negative scale.
+      const xTurns = Math.round((t.shearX - base.shearX) / 180);
+      const yTurns = Math.round((t.shearY - base.shearY) / 180);
+      const flipX = (t.scaleX * base.scaleX < 0) !== (Math.abs(xTurns) % 2 === 1);
+      const angle = (rotate ? -t.rotation : t.rotation) + (invert !== flipX ? 180 : 0);
+      const delta = angle - base.rotation;
+      b.rotation = base.rotation + weight * (delta - 360 * Math.round(delta / 360));
+      if (parent) {
+        if (y) b.y = base.y - weight * (t.y + base.y);
+        else b.x = base.x - weight * (t.x + base.x);
+      }
+      const sign = rotate ? -1 : 1;
+      b.shearX = base.shearX + weight * (sign * (t.shearX - 180 * xTurns) - base.shearX);
+      b.shearY = base.shearY + weight * (sign * (t.shearY - 180 * yTurns) - base.shearY);
+      if (t.scaleX * base.scaleX < 0) b.scaleX = Math.sign(base.scaleX) * Math.abs(b.scaleX);
+      if (t.scaleY * base.scaleY < 0) b.scaleY = Math.sign(base.scaleY) * Math.abs(b.scaleY);
+    }
+    return result;
+  };
 }
 
 function mixSeconds(from, to) {
@@ -144,7 +191,7 @@ function seatLift(scale, drop, room, bottomPadding = Infinity) {
   // Only move up by the overflow, leaving one pixel for rounding.
   return drop > 0 && room >= 0 ? Math.max(0, scale * drop - room + 1) : 0;
 }
-if (typeof module !== 'undefined') module.exports = { sleepDirection, poseFacing, createIdleSpecial, advanceHiddenPose, statusPills, APPROVAL_LINE, seatedOffset, seatLift, mixSeconds, measureSeat, advancePetFrame };
+if (typeof module !== 'undefined') module.exports = { prepareSleepPose, createIdleSpecial, advanceHiddenPose, statusPills, APPROVAL_LINE, seatedOffset, seatLift, mixSeconds, measureSeat, advancePetFrame };
 
 function createPetActor(root, petId, api, acquireModel) {
   const part = name => root.querySelector('[data-part="' + name + '"]');
@@ -320,7 +367,6 @@ function createPetActor(root, petId, api, acquireModel) {
   const sleepMark = part('sleep-mark');
   let posture = 'active', routineTimer;
   let seatOffset = 0;
-  let sleepSign = 1, sleepWeight = 0;
   let seatDrop = 0, poseMix = null, pendingPat = false;
   let queuedBehavior = null, behaviorTrack = null;
 
@@ -365,8 +411,7 @@ function createPetActor(root, petId, api, acquireModel) {
   });
   function alignPose(entry) {
     const target = animMap[posture]?.toLowerCase() === 'sit' ? seatDrop : 0;
-    poseMix = { entry, from: seatOffset, target, startWeight: sleepWeight,
-      endWeight: posture === 'sleep' ? 1 : 0 };
+    poseMix = { entry, from: seatOffset, target };
     advancePosture();
   }
 
@@ -375,7 +420,6 @@ function createPetActor(root, petId, api, acquireModel) {
     const { entry, from, target } = poseMix;
     const t = drawing && entry && entry === spineObj.state.tracks[0] && entry.mixingFrom && entry.mixDuration
       ? Math.min(1, entry.mixTime / entry.mixDuration) : 1;
-    sleepWeight = poseMix.startWeight + (poseMix.endWeight - poseMix.startWeight) * t;
     const interpolated = from + (target - from) * t;
     // Bone rotation can extend a foot below the interpolated end points.
     seatOffset = t < 1 && (from || target)
@@ -526,7 +570,7 @@ function createPetActor(root, petId, api, acquireModel) {
     const room = Math.min(DRAW_H, window.innerHeight - (parseFloat(root.style.top) || 0)) - GROUND;
     const lift = seatLift(baseScale, seatOffset, room, ACTOR_H - GROUND);
     const dir = walkFacing !== null && (isWalkingNow || config.walk?.enabled !== false) ? walkFacing : (config.flipX ? -1 : 1);
-    spineObj.scale.set(baseScale * poseFacing(dir, sleepSign, sleepWeight), baseScale);
+    spineObj.scale.set(baseScale * dir, baseScale);
     spineObj.alpha = Math.max(0.25, Math.min(1, Number(config.opacity) || 1));
     spineObj.x = ACTOR_W / 2;
     spineObj.y = GROUND - lift;
@@ -588,8 +632,7 @@ function createPetActor(root, petId, api, acquireModel) {
       const clip = key => spineObj.skeleton.data.animations.find(a => a.name.toLowerCase() === key)?.name;
       animMap.sit = clip('sit') || animMap.idle;
       animMap.sleep = clip('sleep') || animMap.sit;
-      sleepSign = sleepDirection(spineObj, animMap.idle, animMap.sleep);
-      sleepWeight = posture === 'sleep' ? 1 : 0;
+      prepareSleepPose(spineObj, animMap.idle, animMap.sleep);
       seatDrop = measureSeat(spineObj, animMap.sit);
       resetSpecial();
       currentAnimKind = null;

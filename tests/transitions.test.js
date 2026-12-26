@@ -51,47 +51,52 @@ test('seat fit reads the current frame, including a delayed frame', () => {
   assert.equal(drop, 100);
 });
 
-test('sleep follows facing without mirroring upright poses or fallback clips', () => {
-  const { sleepDirection, poseFacing } = require('../src/renderer/pet');
-  class Rig {
-    constructor(data) { this.data = data; }
-    updateWorldTransform() {}
-  }
-  class State {
-    setAnimation(track, name) {
-      this.name = name;
-      return { animation: { duration: 1 } };
-    }
-    update() {}
-    apply(skeleton) {
-      if (Array.isArray(skeleton.data)) {
-        skeleton.bones = skeleton.data;
-        return;
+test('keep face orientation through sleep and wake without changing shared clips', () => {
+  const { prepareSleepPose } = require('../src/renderer/pet');
+  const { BoneData, RotateTimeline, ScaleTimeline, ShearTimeline } = require('@pixi-spine/runtime-3.8');
+  for (const [Type, x, y] of [[ScaleTimeline, 1, -1], [ScaleTimeline, -1, 1],
+    [ShearTimeline, 180, 0], [ShearTimeline, 0, -180], [ScaleTimeline, 1, 1]]) {
+    const data = new SkeletonData();
+    const root = new BoneData(0, 'root', null);
+    const hip = new BoneData(1, 'F_Hip', root);
+    const face = new BoneData(2, 'F_Head', hip);
+    face.y = 100;
+    data.bones.push(root, hip, face);
+    const timeline = new Type(1);
+    timeline.boneIndex = 1;
+    timeline.setFrame(0, 0, x, y);
+    const tilt = new RotateTimeline(1);
+    tilt.boneIndex = 1;
+    tilt.setFrame(0, 0, -85);
+    data.animations.push(new Animation('Relax', [], 1), new Animation('Sleep', [timeline, tilt], 1));
+    const skeleton = new Skeleton(data);
+    const state = new AnimationState(new AnimationStateData(data));
+    const original = state.apply;
+    prepareSleepPose({ skeleton, state }, 'Relax', 'Sit');
+    assert.equal(state.apply, original);
+    prepareSleepPose({ skeleton, state }, 'Relax', 'Sleep');
+    if (x === 1 && y === 1) assert.equal(state.apply, original);
+    for (const name of ['Relax', 'Sleep', 'Relax']) {
+      const entry = state.setAnimation(0, name, true);
+      entry.mixDuration = .5;
+      for (let frame = 0; frame <= 33; frame++) {
+        state.update(1 / 60);
+        state.apply(skeleton);
+        skeleton.updateWorldTransform();
+        const m = skeleton.bones[2].matrix;
+        assert.ok(m.a * m.d - m.b * m.c < -.99);
       }
-      skeleton.bones = Array.from({ length: 8 }, (_, i) => ({
-        worldY: -140 + 20 * i,
-        worldX: this.name === 'Sleep' && i < 4 ? skeleton.data : 0,
-      }));
     }
-  }
-  const sign = (x, clip = 'Sleep') =>
-    sleepDirection({ skeleton: new Rig(x), state: new State() }, 'Relax', clip);
-  const bone = (name, worldX, worldY) => ({ data: { name }, worldX, worldY });
-  assert.equal(sign([bone('F_Hip', -8, -23), bone('F_Head', 468, -92),
-    bone('F_Mouth', -84, -60)]), -1);
-  assert.equal(sign([bone('F_Hip', -3, -37), bone('F_Face', -34, -121)]), -1);
-  assert.equal(sign([bone('F_Hip', 0, 0), bone('F_Face', 5, -100)]), 1);
-  assert.equal(sign([bone('F_Hip', 2, -40), bone('F_Face', 74, -93),
-    bone('F_L_Foot', 115, -28), bone('F_R_Foot', 132, -33)]), -1);
-  assert.equal(sign([bone('F_Hip', 218, -41), bone('F_Waist', -5, -34),
-    bone('F_L_Foot', 109, -23), bone('F_R_Foot', 140, -28)]), -1);
-  assert.equal(sign(-90), -1);
-  assert.equal(sign(90), 1);
-  assert.equal(sign(-4), 1);
-  assert.equal(sign(-90, 'Sit'), 1);
-  for (const dir of [-1, 1]) {
-    assert.deepEqual([0, .3, .7, 1, .6, .2, 0].map(w => poseFacing(dir, -1, w)),
-      [dir, -dir, -dir, -dir, -dir, -dir, dir]);
-    assert.equal(poseFacing(dir, 1, 1), dir);
+    state.setAnimation(0, 'Sleep', true).mixDuration = .6;
+    state.update(.12);
+    state.apply(skeleton);
+    skeleton.updateWorldTransform();
+    const before = skeleton.bones[2].worldX;
+    state.setAnimation(0, 'Relax', true).mixDuration = .5;
+    state.update(.001);
+    state.apply(skeleton);
+    skeleton.updateWorldTransform();
+    assert.ok(Math.abs(skeleton.bones[2].worldX - before) < 1);
+    assert.deepEqual(Array.from(timeline.frames), [0, x, y]);
   }
 });
