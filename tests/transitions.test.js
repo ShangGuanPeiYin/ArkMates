@@ -50,3 +50,48 @@ test('seat fit reads the current frame, including a delayed frame', () => {
   }
   assert.equal(drop, 100);
 });
+
+test('sleep follows facing without mirroring upright poses or fallback clips', () => {
+  const { sleepDirection, poseFacing } = require('../src/renderer/pet');
+  class Rig {
+    constructor(data) { this.data = data; }
+    updateWorldTransform() {}
+  }
+  class State {
+    setAnimation(track, name) {
+      this.name = name;
+      return { animation: { duration: 1 } };
+    }
+    update() {}
+    apply(skeleton) {
+      if (Array.isArray(skeleton.data)) {
+        skeleton.bones = skeleton.data;
+        return;
+      }
+      skeleton.bones = Array.from({ length: 8 }, (_, i) => ({
+        worldY: -140 + 20 * i,
+        worldX: this.name === 'Sleep' && i < 4 ? skeleton.data : 0,
+      }));
+    }
+  }
+  const sign = (x, clip = 'Sleep') =>
+    sleepDirection({ skeleton: new Rig(x), state: new State() }, 'Relax', clip);
+  const bone = (name, worldX, worldY) => ({ data: { name }, worldX, worldY });
+  assert.equal(sign([bone('F_Hip', -8, -23), bone('F_Head', 468, -92),
+    bone('F_Mouth', -84, -60)]), -1);
+  assert.equal(sign([bone('F_Hip', -3, -37), bone('F_Face', -34, -121)]), -1);
+  assert.equal(sign([bone('F_Hip', 0, 0), bone('F_Face', 5, -100)]), 1);
+  assert.equal(sign([bone('F_Hip', 2, -40), bone('F_Face', 74, -93),
+    bone('F_L_Foot', 115, -28), bone('F_R_Foot', 132, -33)]), -1);
+  assert.equal(sign([bone('F_Hip', 218, -41), bone('F_Waist', -5, -34),
+    bone('F_L_Foot', 109, -23), bone('F_R_Foot', 140, -28)]), -1);
+  assert.equal(sign(-90), -1);
+  assert.equal(sign(90), 1);
+  assert.equal(sign(-4), 1);
+  assert.equal(sign(-90, 'Sit'), 1);
+  for (const dir of [-1, 1]) {
+    assert.deepEqual([0, .3, .7, 1, .6, .2, 0].map(w => poseFacing(dir, -1, w)),
+      [dir, -dir, -dir, -dir, -dir, -dir, dir]);
+    assert.equal(poseFacing(dir, 1, 1), dir);
+  }
+});
