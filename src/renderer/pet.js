@@ -58,6 +58,61 @@ function advancePetFrame(model, fit, now = Date.now()) {
   fit();
 }
 
+// The model cache is shared. Give only this rig a private Sleep clip so
+// Spine still handles blending, interruption and mirroring on either side.
+const WANG_SLEEP_SHIFT = 55;
+function wangSleepData(data, id) {
+  if (id !== '2027_wang' || data.hash !== 'xy1jhLGYAzFdcGQnVFsPNwbq1mU') return data;
+  const sleep = data.findAnimation('Sleep');
+  if (!sleep) return data;
+  // Local degrees relative to the authored keys. Keep the legs and cat
+  // grounded, counter-rotate the wrist and spread the loose hair and coat.
+  const angles = {
+    F_Waist: 65, F_Belt_L_II: 65, F_Face: 5,
+    F_L_Arm_A: 25, F_L_HandHold: -90,
+    F_L_Coat: 41, F_L_Coat_IIII: 42,
+    F_Hair_TopII: -86, F_Hair_B_I: -94, F_Hair_IN_II: 78, F_L_Hair_B: 9,
+  };
+  const copy = (source, changes) => Object.assign(Object.create(Object.getPrototypeOf(source)), source, changes);
+  const timelines = sleep.timelines.map(t => {
+    if (t.attachmentNames) {
+      const name = data.slots[t.slotIndex].name;
+      if (/^F_[LR]_Eye(Closed(_lash)?|White|Lash(_D)?|ball(_IN)?)$/.test(name)) {
+        const closed = name.includes('Closed') ? name : null;
+        return copy(t, { attachmentNames: t.attachmentNames.map(() => closed) });
+      }
+    }
+    if (t.boneIndex == null) return t;
+    const bone = data.bones[t.boneIndex].name;
+    // Spine 3.8 stores the timeline type in the upper byte.
+    const type = t.getPropertyId() >>> 24;
+    if (type === 0 && angles[bone]) {
+      const frames = t.frames.slice();
+      for (let i = 1; i < frames.length; i += 2) frames[i] += angles[bone];
+      return copy(t, { frames });
+    }
+    // Center the horns and companion, which span [-332, 222] in rig units.
+    if (bone === 'root' && type === 1) {
+      const frames = t.frames.slice();
+      frames[1] = WANG_SLEEP_SHIFT;
+      return copy(t, { frames });
+    }
+    return t;
+  });
+  return copy(data, { animations: data.animations.map(a => a === sleep ? copy(a, { timelines }) : a) });
+}
+
+// Only Sleep translates the root on this rig. Read its blended value so
+// interrupted transitions follow the displayed pose in both directions.
+function wangSleepFit(rootX, baseScale) {
+  const t = Math.max(0, Math.min(1, rootX / WANG_SLEEP_SHIFT));
+  // Scale the whole model. The tail and wrists ignore parent bone scale.
+  const scale = baseScale - Math.max(0, baseScale - .62) * t * (2 - t);
+  // The hanging trouser leg swings about 40 units below the floor halfway.
+  const swing = 156 * t * (1 - t) * Math.min(1, 2.2 * t);
+  return { scale, lift: scale * (8 * t + swing) };
+}
+
 function prepareSleepPose(model, idle, sleep) {
   if (!idle || sleep?.toLowerCase() !== 'sleep') return;
   const { skeleton, state } = model;
@@ -241,7 +296,7 @@ function seatLift(scale, drop, room, bottomPadding = Infinity) {
   // Only move up by the overflow, leaving one pixel for rounding.
   return drop > 0 && room >= 0 ? Math.max(0, scale * drop - room + 1) : 0;
 }
-if (typeof module !== 'undefined') module.exports = { sleepingHead, prepareSleepPose, createIdleSpecial, advanceHiddenPose, statusPills, APPROVAL_LINE, seatedOffset, seatLift, mixSeconds, measureSeat, advancePetFrame };
+if (typeof module !== 'undefined') module.exports = { wangSleepData, wangSleepFit, sleepingHead, prepareSleepPose, createIdleSpecial, advanceHiddenPose, statusPills, APPROVAL_LINE, seatedOffset, seatLift, mixSeconds, measureSeat, advancePetFrame };
 
 function createPetActor(root, petId, api, acquireModel) {
   const part = name => root.querySelector('[data-part="' + name + '"]');
@@ -420,6 +475,7 @@ function createPetActor(root, petId, api, acquireModel) {
   const sleepMark = part('sleep-mark');
   let posture = 'active', routineTimer;
   let seatOffset = 0;
+  let wangRoot, fittedRootX;
   let seatDrop = 0, poseMix = null, pendingPat = false;
   let queuedBehavior = null, behaviorTrack = null;
 
@@ -469,7 +525,13 @@ function createPetActor(root, petId, api, acquireModel) {
   }
 
   function advancePosture() {
-    if (!poseMix || !spineObj) return;
+    if (!spineObj) return;
+    // A hidden actor may resume halfway through a Spine mix after the
+    // posture timer has finished. Keep following its actual root position.
+    if (!poseMix) {
+      if (wangRoot && wangRoot.x !== fittedRootX) applyVisualTransform();
+      return;
+    }
     const { entry, from, target } = poseMix;
     const t = drawing && entry && entry === spineObj.state.tracks[0] && entry.mixingFrom && entry.mixDuration
       ? Math.min(1, entry.mixTime / entry.mixDuration) : 1;
@@ -641,10 +703,14 @@ function createPetActor(root, petId, api, acquireModel) {
     const room = Math.min(DRAW_H, window.innerHeight - (parseFloat(root.style.top) || 0)) - GROUND;
     const lift = seatLift(baseScale, seatOffset, room, ACTOR_H - GROUND);
     const dir = walkFacing !== null && (isWalkingNow || config.walk?.enabled !== false) ? walkFacing : (config.flipX ? -1 : 1);
-    spineObj.scale.set(baseScale * dir, baseScale);
+    fittedRootX = wangRoot?.x;
+    const fit = wangRoot && wangSleepFit(fittedRootX, baseScale);
+    const scale = fit ? fit.scale : baseScale;
+    spineObj.scale.set(scale * dir, scale);
     spineObj.alpha = Math.max(0.25, Math.min(1, Number(config.opacity) || 1));
     spineObj.x = ACTOR_W / 2;
-    spineObj.y = GROUND - lift;
+    // A sit transition already measures the dangling legs.
+    spineObj.y = GROUND - (fit && !seatOffset ? fit.lift : lift);
     if (updateAnchor || !Number.isFinite(cachedPetTopY)) {
       requestAnimationFrame(() => {
         refreshRestHeadY();
@@ -681,7 +747,8 @@ function createPetActor(root, petId, api, acquireModel) {
         throw new Error('SpineData empty');
       }
       renderQuality.applySpineTextureClarity(resource, PIXI);
-      const replacement = new PIXI.spine.Spine(resource.spineData);
+      const data = wangSleepData(resource.spineData, assets.id);
+      const replacement = new PIXI.spine.Spine(data);
       replacement.autoUpdate = false;
 
       releaseBehavior();
@@ -698,6 +765,7 @@ function createPetActor(root, petId, api, acquireModel) {
       poseMix = null;
       pendingPat = false;
       spineObj = replacement;
+      wangRoot = data !== resource.spineData ? replacement.skeleton.bones[0] : null;
       seatOffset = 0;
       animMap = resolveAnimations(spineObj);
       const clip = key => spineObj.skeleton.data.animations.find(a => a.name.toLowerCase() === key)?.name;
