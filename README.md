@@ -6,6 +6,20 @@
   <p>v1.10.15 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
 </div>
 
+### 开发环境与自动验证
+
+为了让新工作树能复用本地检查和 GitHub Actions 验证流程，将工作流、验证脚本、Codex 钩子和协作说明一并纳入版本管理。每次修改后按[协作约定](./AGENTS.md)验证并推送到对应分支。模型包、运行日志和构建产物留在本地。
+
+```text
+已完成  核对主分支和待提交文件
+              │
+              ↓
+已完成  检查配置与自动验证脚本
+              │
+              ↓
+已完成  配置分支推送和远端核验规则
+```
+
 ### 独立动作补丁
 
 把自定义动作放在 [assets/animation-patches](./assets/animation-patches) 中，每个干员或时装使用独立的 JSON 文件。程序加载模型时核对编号和骨骼版本，只修改当前实例的动作副本。未匹配时沿用原动作，重新下载素材不会覆盖补丁。可参考[望的平躺睡姿](./assets/animation-patches/2027_wang.json)和[补丁编写说明](./assets/animation-patches/README.md)。

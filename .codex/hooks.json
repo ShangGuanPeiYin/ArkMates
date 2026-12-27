@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/scripts/verification-state.mjs\" --stop",
+            "commandWindows": "node \"$(git rev-parse --show-toplevel)/scripts/verification-state.mjs\" --stop",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}
