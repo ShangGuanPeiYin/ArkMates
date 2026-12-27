@@ -2,6 +2,7 @@ const { app, BrowserWindow, Tray, Menu, ipcMain, protocol, net, globalShortcut, 
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
+const { readAnimationPatch } = require('./animationPatches');
 const { ConfigStore } = require('./configStore');
 const { defaultAssetRoot, resolveAssetRoot, confirmAssetRoot, targetCatalog } = require('./assetRoot');
 const { createLoginStartup } = require('./loginStartup');
@@ -813,12 +814,13 @@ function registerIpc() {
     await catalog.prepareModels();
     return catalog.search(query, 180, tagFilter);
   });
-  ipcMain.handle('catalog:get', (_e, id) => {
+  ipcMain.handle('catalog:get', async (_e, id) => {
     const item = catalog.getOperatorAssets(id);
     if (!item) return null;
     const virtualSkelFile = resolveVirtualSkeletonFile(item.skelFile, item.skelPath);
     return {
       ...item,
+      animationPatch: await readAnimationPatch(item.id, app.isPackaged ? process.resourcesPath : undefined),
       skelUrl: catalog.modelUrl(item.id, virtualSkelFile),
       atlasUrl: catalog.modelUrl(item.id, item.atlasFile),
       pngUrl: catalog.modelUrl(item.id, item.pngFile),

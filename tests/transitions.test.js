@@ -34,15 +34,20 @@ test('sleep marker uses the visible face and nearby hair, including uninitialize
   }
 });
 
-test('Wang lies down only in his own Sleep clip and fits the actor at large scales', () => {
-  const { wangSleepData, wangSleepFit } = require('../src/renderer/pet');
+test('Wang lies down only in his own Sleep clip and fits the actor at large scales', async () => {
+  const { readAnimationPatch } = require('../src/main/animationPatches');
+  const { apply, fitPose } = require('../src/renderer/animationPatches');
+  const patch = await readAnimationPatch('2027_wang');
+  assert.ok(patch);
   const { BoneData, TranslateTimeline, RotateTimeline, ScaleTimeline, AttachmentTimeline, SlotData } = require('@pixi-spine/runtime-3.8');
   const data = new SkeletonData();
+  data.version = '3.8.99';
   data.hash = 'xy1jhLGYAzFdcGQnVFsPNwbq1mU';
   const root = new BoneData(0, 'root', null);
   const waist = new BoneData(1, 'F_Waist', root);
   data.bones.push(root, waist);
   data.slots.push(new SlotData(0, 'F_L_EyeClosed', waist));
+  data.defaultSkin = { getAttachment: (index, name) => index === 0 && name === 'F_L_EyeClosed' };
   const move = new TranslateTimeline(1);
   const scale = new ScaleTimeline(1);
   scale.boneIndex = move.boneIndex = 0;
@@ -58,8 +63,9 @@ test('Wang lies down only in his own Sleep clip and fits the actor at large scal
   const idle = new Animation('Relax', [], 1);
   const sleep = new Animation('Sleep', [move, scale, tilt, blink], 2);
   data.animations.push(idle, sleep);
-  assert.equal(wangSleepData(data, 'other'), data);
-  const local = wangSleepData(data, '2027_wang');
+  assert.equal(apply(data, 'other', patch).data, data);
+  assert.equal(apply(data, '2027_wang', null).data, data);
+  const { data: local, fit: layout } = apply(data, '2027_wang', patch);
   assert.equal(local.findAnimation('Relax'), idle);
   const clip = local.findAnimation('Sleep');
   assert.deepEqual(clip.timelines[3].attachmentNames, ['F_L_EyeClosed']);
@@ -71,14 +77,14 @@ test('Wang lies down only in his own Sleep clip and fits the actor at large scal
   assert.equal(pose.bones[1].rotation, 66);
   assert.equal(pose.bones[0].scaleX, 1);
   assert.equal(pose.bones[0].x, 55);
-  const fit = wangSleepFit(pose.bones[0].x, 1.6 * .62);
+  const fit = fitPose(layout, pose.bones[0].x, 1.6 * .62);
   assert.equal(fit.scale, .62);
-  assert.equal(wangSleepFit(pose.bones[0].x, .75 * .62).scale, .75 * .62);
-  assert.deepEqual(wangSleepFit(0, .9), { scale: .9, lift: 0 });
+  assert.equal(fitPose(layout, pose.bones[0].x, .75 * .62).scale, .75 * .62);
+  assert.deepEqual(fitPose(layout, 0, .9), { scale: .9, lift: 0 });
   state.setAnimation(0, 'Relax', true).mixDuration = .5;
   state.update(.25);
   state.apply(pose);
-  const mid = wangSleepFit(pose.bones[0].x, .9);
+  const mid = fitPose(layout, pose.bones[0].x, .9);
   assert.ok(mid.scale > fit.scale && mid.scale < .9);
   assert.ok(mid.lift > fit.lift);
   assert.deepEqual([...tilt.frames], [0, 0, 1, 2]);
@@ -86,7 +92,7 @@ test('Wang lies down only in his own Sleep clip and fits the actor at large scal
   assert.equal(scale.frames[1], 1);
   assert.equal(move.frames[1], 0);
   data.hash = 'another rig';
-  assert.equal(wangSleepData(data, '2027_wang'), data);
+  assert.equal(apply(data, '2027_wang', patch).data, data);
 });
 
 const pairs = [

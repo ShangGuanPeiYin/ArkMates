@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "operatorId": "2027_wang",
+  "skeletonHash": "xy1jhLGYAzFdcGQnVFsPNwbq1mU",
+  "animations": {
+    "Sleep": {
+      "rotationOffsets": {
+        "F_Waist": 65,
+        "F_Belt_L_II": 65,
+        "F_Face": 5,
+        "F_L_Arm_A": 25,
+        "F_L_HandHold": -90,
+        "F_L_Coat": 41,
+        "F_L_Coat_IIII": 42,
+        "F_Hair_TopII": -86,
+        "F_Hair_B_I": -94,
+        "F_Hair_IN_II": 78,
+        "F_L_Hair_B": 9
+      },
+      "attachments": {
+        "F_L_EyeClosed": "F_L_EyeClosed",
+        "F_L_EyeClosed_lash": "F_L_EyeClosed_lash",
+        "F_L_EyeWhite": null,
+        "F_L_EyeLash": null,
+        "F_L_EyeLash_D": null,
+        "F_L_Eyeball": null,
+        "F_R_EyeClosed": "F_R_EyeClosed",
+        "F_R_EyeClosed_lash": "F_R_EyeClosed_lash",
+        "F_R_EyeWhite": null,
+        "F_R_EyeLash": null,
+        "F_R_EyeLash_D": null,
+        "F_R_Eyeball": null,
+        "F_R_Eyeball_IN": null
+      },
+      "fit": {
+        "rootShiftX": 55,
+        "maxScale": 0.62,
+        "lift": 8,
+        "swing": 156,
+        "ramp": 2.2
+      }
+    }
+  }
+}

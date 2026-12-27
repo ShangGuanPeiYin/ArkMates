@@ -3,24 +3,24 @@
   <h1>ArkMates</h1>
   <p><strong>AI 等待审批或完成任务时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v1.10.14 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v1.10.15 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
 </div>
 
-### 望的平躺睡姿
+### 独立动作补丁
 
-望现在会闭眼平躺，黑色 Zzz 仍跟随头部，点击即可起身。程序只在加载匹配的望模型时复制并调整睡眠动作。尺寸超过 100% 时，躺下过程中会自动缩小以适应窗口，起身后恢复设置的尺寸。原模型包保持不变。
+把自定义动作放在 [assets/animation-patches](./assets/animation-patches) 中，每个干员或时装使用独立的 JSON 文件。程序加载模型时核对编号和骨骼版本，只修改当前实例的动作副本。未匹配时沿用原动作，重新下载素材不会覆盖补丁。可参考[望的平躺睡姿](./assets/animation-patches/2027_wang.json)和[补丁编写说明](./assets/animation-patches/README.md)。
 
 ```text
-已完成  核对图集、骨骼和贴图
-            │
-            ↓
-已完成  调整睡姿与地面接触
-            │
-            ↓
-已完成  录像复核双向入睡、唤醒和中断
-            │
-            ↓
-已完成  生成 v1.10.14 平躺睡姿代码
+已完成  核对望的平躺动作和打包配置
+              │
+              ↓
+已完成  提取补丁并按模型编号读取
+              │
+              ↓
+已完成  验证原动作回退与录屏效果
+              │
+              ↓
+已完成  将补丁和加载逻辑纳入安装包
 ```
 
 ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT、Claude Code、MiniMax Code、Kimi Code 和 MiMo Code 的运行状态。收到权限请求时，干员会说「博士，这里有个权限需要你审批。」点击气泡可尝试切回对应工具。Codex、Claude Code 和 MiMo Code 的审批提醒需要先[安装本地 Hook](#03-ai-工具监测)。播放视频或玩游戏时，可在[软件设置](#05-软件设置)开启全屏自动隐藏，释放桌宠渲染资源。
@@ -367,7 +367,7 @@ npm start
 ArkMates/
 ├── .github/workflows/release.yml   # 测试、构建并发布三平台安装包，核对报告服务版本
 ├── .interface-design/system.md     # 界面设计规范
-├── assets/                         # 应用和托盘图标、README 截图
+├── assets/                         # 动作补丁、应用和托盘图标、README 截图
 ├── CHANGELOG.md                    # 版本记录与发布说明来源
 ├── reports/                        # 错误报告接收、正式版同步和私有仓库汇总
 ├── scripts/installer.nsh           # Windows 更新和卸载时保留素材库
