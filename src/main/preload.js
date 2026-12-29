@@ -123,6 +123,7 @@ contextBridge.exposeInMainWorld('arkPet', {
 });
 
 contextBridge.exposeInMainWorld('petSurface', {
+  contextLost: lost => ipcRenderer.send('surface:context-lost', lost),
   boot: id => ipcRenderer.invoke('surface:boot', id),
   onLayout: cb => subscribe('surface:layout', cb),
   regions: rows => ipcRenderer.send('surface:regions', rows),

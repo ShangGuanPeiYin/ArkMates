@@ -55,6 +55,125 @@ class Window extends EventEmitter {
   }
 }
 
+test('unexpected renderer loss remounts one surface, preserving members and bounding retries', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { manager, a, b } = setup(t);
+  manager.togglePetVisible('b');
+  const initial = a.petWindow;
+  const crash = win => win.webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+  crash(initial);
+  t.mock.timers.tick(999);
+  assert.equal(a.petWindow, initial);
+  t.mock.timers.tick(1);
+  const fresh = a.petWindow;
+  assert.ok(initial.dead);
+  assert.notEqual(fresh, initial);
+  assert.deepEqual(fresh.bounds, initial.bounds);
+  assert.equal(fresh, b.petWindow);
+  fresh.ready();
+  assert.ok(a.layer.isVisible());
+  assert.equal(b.layer.isVisible(), false);
+  crash(initial);
+  t.mock.timers.tick(1000);
+  assert.equal(a.petWindow, fresh);
+  crash(fresh);
+  t.mock.timers.tick(1000);
+  const last = a.petWindow;
+  assert.notEqual(last, fresh);
+  last.ready();
+  crash(last);
+  t.mock.timers.tick(30000);
+  assert.equal(a.petWindow, last);
+});
+
+test('WebGL recovery waits for native restoration and ignores stale windows and suspension', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { manager, a } = setup(t);
+  const win = a.petWindow;
+  const signal = lost => win.webContents.emit('ipc-message', {}, 'surface:context-lost', lost);
+  signal(true);
+  t.mock.timers.tick(9000);
+  signal(false);
+  t.mock.timers.tick(2000);
+  assert.equal(a.petWindow, win);
+  signal(true);
+  t.mock.timers.tick(10000);
+  assert.notEqual(a.petWindow, win);
+  a.petWindow.ready();
+  signal(true);
+  const fresh = a.petWindow;
+  t.mock.timers.tick(10000);
+  assert.equal(a.petWindow, fresh);
+  fresh.webContents.emit('ipc-message', {}, 'surface:context-lost', true);
+  manager.setSuspended(true);
+  t.mock.timers.tick(10000);
+  assert.equal(a.petWindow, null);
+});
+
+test('clean exit, hidden members and destruction never force a window open', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { manager, a } = setup(t);
+  const win = a.petWindow;
+  win.webContents.emit('render-process-gone', {}, { reason: 'clean-exit' });
+  t.mock.timers.tick(2000);
+  assert.equal(a.petWindow, win);
+  manager.togglePetVisible('a');
+  manager.togglePetVisible('b');
+  win.webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+  t.mock.timers.tick(2000);
+  assert.equal(a.petWindow, win);
+  assert.equal(win.isVisible(), false);
+  manager.togglePetVisible('a');
+  t.mock.timers.tick(1000);
+  assert.notEqual(a.petWindow, win);
+  const fresh = a.petWindow;
+  fresh.webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+  manager.destroyAll();
+  t.mock.timers.tick(2000);
+  assert.ok(fresh.dead);
+  assert.equal(a.petWindow, fresh);
+});
+
+test('failed window construction leaves safe member access and uses the remaining recovery attempt', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let count = 0;
+  class FlakyWindow extends Window {
+    constructor(options) {
+      if (++count === 2) throw Error('test construction failure');
+      super(options);
+    }
+  }
+  const { a } = setup(t, 1, false, FlakyWindow);
+  a.petWindow.webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+  t.mock.timers.tick(1000);
+  assert.equal(a.petWindow, null);
+  assert.equal(a.layer.isVisible(), false);
+  assert.deepEqual(a.layer.getContentBounds(), a.layer.bounds);
+  assert.equal(a.layer.webContents.getZoomFactor(), 1);
+  t.mock.timers.tick(1000);
+  assert.equal(count, 3);
+  a.petWindow.ready();
+  assert.ok(a.layer.isVisible());
+});
+
+test('loadFile rejections after navigation share the bounded renderer restart budget', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let loads = 0;
+  class FailedPage extends Window {
+    async loadFile() {
+      this.webContents.emit('did-start-loading');
+      if (++loads > 1) throw Error('test navigation failure');
+    }
+  }
+  const { a } = setup(t, 1, false, FailedPage);
+  a.petWindow.webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+  for (let i = 0; i < 5; i++) {
+    t.mock.timers.tick(1000);
+    await Promise.resolve();
+  }
+  assert.equal(loads, 3);
+});
+
 test('shortcut and fullscreen hiding preserve each other and individual visibility', t => {
   const { manager, a, b } = setup(t);
   manager.togglePetVisible('b');
@@ -76,7 +195,7 @@ test('shortcut and fullscreen hiding preserve each other and individual visibili
   assert.equal(b.layer.isVisible(), true);
 });
 
-function setup(t, displays = 1, suspended = false) {
+function setup(t, displays = 1, suspended = false, BrowserWindow = Window) {
   const primary = {
     bounds: { x: 0, y: 0, width: 1400, height: 1040 },
     workArea: { x: 0, y: 0, width: 1400, height: 1000 },
@@ -107,7 +226,7 @@ function setup(t, displays = 1, suspended = false) {
     return this.getAll();
   };
   const manager = new PetManager({
-    BrowserWindow: Window,
+    BrowserWindow,
     screen,
     configStore,
     settings: () => null,

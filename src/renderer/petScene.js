@@ -466,6 +466,7 @@ function createPetScene(width, height) {
     // Detach old per-context texture slots while the old UID is still valid.
     event.preventDefault();
     lost = true;
+    window.petSurface?.contextLost?.(true);
     window.arkPet?.contextFailure?.();
     cancelAnimationFrame(frame);
     frame = null;
@@ -477,6 +478,7 @@ function createPetScene(width, height) {
     limits();
     dirty = true;
     schedule();
+    window.petSurface?.contextLost?.(false);
   }, listener);
 
   function add({ root, stageWrap, separate, overlayBounds, beforeRender, animating }) {
@@ -500,6 +502,7 @@ function createPetScene(width, height) {
         }
         cancelAnimationFrame(frame);
         clearTimeout(releaseTimer);
+        if (lost) window.petSurface?.contextLost?.(false);
         events.abort();
         releaseAtlas();
         output.destroy();

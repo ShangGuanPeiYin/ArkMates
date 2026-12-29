@@ -33,6 +33,28 @@ function createPetSurface({ BrowserWindow, screen, suspended = false, onSessionE
     return state;
   }
   const anyVisible = () => [...members.values()].some(m => m.visible);
+  // Keep the budget across remounts: did-finish-load can precede a GPU crash.
+  let failure, retry;
+  const attempts = [];
+  function clearRecovery() {
+    clearTimeout(retry);
+    retry = failure = null;
+  }
+  function scheduleRecovery() {
+    if (!failure || retry || suspended || !anyVisible()) return;
+    const current = win;
+    retry = setTimeout(() => {
+      retry = null;
+      if (current !== win || current?.isDestroyed() || suspended || !anyVisible()) return;
+      const now = Date.now();
+      while (attempts.length && now - attempts[0] >= 60000) attempts.shift();
+      if (attempts.length >= 2) return;
+      attempts.push(now);
+      // Reuse the fullscreen lifecycle so member positions and visibility survive.
+      setSuspended(true);
+      setSuspended(false);
+    }, failure === 'webgl' ? 10000 : 1000);
+  }
   function updateInput() {
     const next = ![...members.values()].some(m => m.visible && m.hit);
     if (next !== ignoring && win && !win.isDestroyed()) {
@@ -48,7 +70,9 @@ function createPetSurface({ BrowserWindow, screen, suspended = false, onSessionE
     }
   }
   function layout() {
-    if (!members.size || !win || win.isDestroyed()) return;
+    if (!members.size || suspended) return;
+    if (!win) return scheduleRecovery();
+    if (win.isDestroyed()) return;
     const active = [...members.values()].filter(m => m.visible);
     if (!active.length) {
       win.hide();
@@ -76,11 +100,34 @@ function createPetSurface({ BrowserWindow, screen, suspended = false, onSessionE
     }
     publish();
     updateInput();
-    if (active.length) showPetWindow(win);
+    if (active.length) {
+      showPetWindow(win);
+      scheduleRecovery();
+    }
   }
 
   function mount() {
     if (suspended || !members.size) return;
+    clearRecovery();
+    try {
+      openWindow();
+    } catch (error) {
+      const old = win;
+      win = repairInput = null;
+      ready = false;
+      for (const m of members.values()) m.win = null;
+      if (old && !old.isDestroyed()) old.destroy();
+      loadingFailed(error);
+    }
+  }
+
+  function loadingFailed(error) {
+    console.warn('桌宠加载失败', error?.message);
+    failure = 'renderer';
+    scheduleRecovery();
+  }
+
+  function openWindow() {
     const first = members.values().next().value;
     bounds = surfaceBounds(first.bounds, screen);
     ready = false;
@@ -97,21 +144,36 @@ function createPetSurface({ BrowserWindow, screen, suspended = false, onSessionE
       publish();
       for (const m of members.values()) m.emit('ready');
     });
+    current.webContents.on('ipc-message', (_event, channel, lost) => {
+      if (current !== win || channel !== 'surface:context-lost' || failure === 'renderer') return;
+      if (lost === true) {
+        failure = 'webgl';
+        scheduleRecovery();
+      } else if (lost === false) clearRecovery();
+    });
     for (const event of ['did-start-loading', 'render-process-gone']) {
-      win.webContents.on(event, () => {
+      win.webContents.on(event, (_event, details) => {
         if (win !== current) return;
+        clearRecovery();
         ready = false;
         for (const m of members.values()) m.emit(event);
+        if (event === 'render-process-gone' && details?.reason !== 'clean-exit') {
+          failure = 'renderer';
+          scheduleRecovery();
+        }
       });
     }
     win.once('closed', () => {
       if (win !== current) return;
+      clearRecovery();
       for (const m of members.values()) m.emit('closed');
       members.clear();
     });
     if (members.size > 1) layout();
     win.loadFile(path.join(__dirname, '..', 'renderer', 'pet.html'), { query: { petId: first.id } })
-      ?.catch(error => { if (current === win && !current.isDestroyed()) console.warn('桌宠加载失败', error.message); });
+      ?.catch(error => {
+        if (current === win && !current.isDestroyed() && !ready) loadingFailed(error);
+      });
   }
 
   // Keep the logical bands and their coordinates, but release Chromium and
@@ -120,6 +182,7 @@ function createPetSurface({ BrowserWindow, screen, suspended = false, onSessionE
     if (suspended === value) return;
     suspended = value;
     if (suspended) {
+      clearRecovery();
       const old = win;
       win = repairInput = null;
       ready = false;
@@ -132,7 +195,7 @@ function createPetSurface({ BrowserWindow, screen, suspended = false, onSessionE
       if (old && !old.isDestroyed()) old.destroy();
     } else {
       mount();
-      for (const m of members.values()) if (m.visible) m.emit('show');
+      if (win) for (const m of members.values()) if (m.visible) m.emit('show');
     }
   }
 
@@ -140,8 +203,10 @@ function createPetSurface({ BrowserWindow, screen, suspended = false, onSessionE
     const member = Object.assign(new EventEmitter(), {
       id, bounds: rect, visible, hit: false,
       isDestroyed: () => members.get(id) !== member || !!win?.isDestroyed(),
-      isVisible: sample => !suspended && member.visible && (!sample ? win.isVisible() : snapshot(sample).visible),
+      isVisible: sample => !suspended && member.visible && !!win && !win.isDestroyed() &&
+        (!sample ? win.isVisible() : snapshot(sample).visible),
       getContentBounds: sample => {
+        if (!win || win.isDestroyed()) return { ...member.bounds };
         const rect = sample ? (snapshot(sample).rect ??= win.getContentBounds()) : win.getContentBounds();
         const offset = member.bounds.y - bounds.y;
         return { ...rect, y: rect.y + offset, height: Math.min(member.bounds.height + 96, rect.height - offset) };
@@ -170,14 +235,19 @@ function createPetSurface({ BrowserWindow, screen, suspended = false, onSessionE
         if (!members.delete(id)) return;
         member.emit('closed');
         if (members.size) layout();
-        else if (win && !win.isDestroyed()) win.destroy();
+        else {
+          clearRecovery();
+          if (win && !win.isDestroyed()) win.destroy();
+        }
       },
       win,
     });
     member.webContents = {
       on: member.on.bind(member),
-      getZoomFactor: sample => sample ? (snapshot(sample).zoom ??= win.webContents.getZoomFactor())
-        : win.webContents.getZoomFactor(),
+      getZoomFactor: sample => {
+        if (!win || win.isDestroyed()) return 1;
+        return sample ? (snapshot(sample).zoom ??= win.webContents.getZoomFactor()) : win.webContents.getZoomFactor();
+      },
     };
     members.set(id, member);
     member.mouse = createPetMouse(member, screen, sample => {
