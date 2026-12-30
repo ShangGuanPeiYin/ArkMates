@@ -20,7 +20,7 @@ function computeChatBounds({ petRect: pet, workArea: area, width = 380, height =
   return { x: clamp(x, left, right - width), y: clamp(y, top, bottom - height), width, height };
 }
 
-function createChatWindow(BrowserWindow, { configStore, getAnchor, setPaused, resizeDelay = 250 }) {
+function createChatWindow(BrowserWindow, { configStore, getAnchor, setPaused, onHide = () => {}, resizeDelay = 250 }) {
   let win, timer, pendingSize;
   let quitting = false;
   let paused = false;
@@ -46,6 +46,7 @@ function createChatWindow(BrowserWindow, { configStore, getAnchor, setPaused, re
   function hide() {
     pause(false);
     flushSize();
+    onHide();
   }
   function close() {
     if (isVisible()) win.hide();
@@ -130,6 +131,7 @@ function createChatWindow(BrowserWindow, { configStore, getAnchor, setPaused, re
     hide();
   }
   return { open, close, redock, setAlwaysOnTop, getState, isVisible, send, quit,
+    getContents: () => alive() ? win.webContents : null,
     toggle: () => isVisible() ? close() : open() };
 }
 

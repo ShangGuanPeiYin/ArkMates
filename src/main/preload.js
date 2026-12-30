@@ -108,6 +108,12 @@ contextBridge.exposeInMainWorld('arkPet', {
   },
 
   testAiConnection: (draft) => ipcRenderer.invoke('ai:test-connection', draft),
+  testTtsConnection: draft => ipcRenderer.invoke('tts:test', draft),
+  readMessage: payload => ipcRenderer.invoke('tts:read-message', payload),
+  stopSpeech: () => ipcRenderer.invoke('tts:stop'),
+  acknowledgeSpeech: payload => ipcRenderer.invoke('tts:acknowledge', payload),
+  onSpeechState: cb => subscribe('tts:state', cb),
+  onSpeechAudio: cb => subscribe('tts:audio', cb),
   onShowLore: cb => subscribe('settings:lore', cb),
   onShowAiSetup: cb => subscribe('settings:ai-setup', cb),
   sendMessage: payload => ipcRenderer.invoke('chat:send', payload),

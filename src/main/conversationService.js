@@ -5,8 +5,8 @@ const { resolveOperatorBaseId } = require('./loreStore');
 const { resolveThreadKey } = require('./memoryStore');
 
 class ConversationService {
-  constructor({ memory, memoryId, config, entry, prepare, describe, emit, updated, react, consolidate, stream = streamChatCompletion }) {
-    Object.assign(this, { memory, memoryId, config, entry, prepare, describe, emit, updated, react, consolidate, stream });
+  constructor({ memory, memoryId, config, entry, prepare, describe, emit, updated, react, consolidate, completed, stream = streamChatCompletion }) {
+    Object.assign(this, { memory, memoryId, config, entry, prepare, describe, emit, updated, react, consolidate, completed, stream });
   }
 
   sendMessage(payload) { return this.startMessage(payload, false); }
@@ -63,6 +63,9 @@ class ConversationService {
     this.updated();
     if (reason !== 'cancelled') {
       this.react();
+      // Optional output such as speech must not delay or fail a committed turn.
+      Promise.resolve().then(() => this.completed?.({ ...task.token, text,
+        messageId: messages.at(-1).id, config: task.cfg })).catch(error => console.warn('对话朗读启动失败', error.message));
       if (!task.previous && task.cfg.ai.autoMemory !== false && this.config().ai.autoMemory !== false) {
         void this.consolidate(task.key, task.cfg);
       }

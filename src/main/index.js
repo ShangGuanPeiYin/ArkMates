@@ -29,11 +29,13 @@ const { isToolFocused, focusToolWindow } = require('./windowHelper');
 const { createChatWindow } = require('./chatWindow');
 const { createCompanionNoteWindows } = require('./companionNoteWindow');
 const { ConversationService } = require('./conversationService');
+const { TtsService, resolveTtsSettings } = require('./ttsService');
 const { CompanionContext } = require('./companionContext');
 const { LoreStore, resolveOperatorBaseId } = require('./loreStore');
 const { VoiceCatalog } = require('./voiceCatalog');
 const context = new CompanionContext();
 let conversations;
+let speech;
 const { consolidateMemory, testConnection } = require('./llmClient');
 const { MemoryStore, resolveThreadKey } = require('./memoryStore');
 
@@ -351,6 +353,10 @@ function applyConfigPatch(patch, id) {
 function publishConfig(prev, next, patch) {
   if (prev.hideOnFullscreen !== next.hideOnFullscreen) fullscreenWatch?.enable(next.hideOnFullscreen);
   const switched = prev.activePetId !== next.activePetId;
+  if (switched || prev.operatorId !== next.operatorId || prev.ai.memoryScope !== next.ai.memoryScope ||
+      prev.ai.chatEnabled !== next.ai.chatEnabled || JSON.stringify(resolveTtsSettings(prev)) !== JSON.stringify(resolveTtsSettings(next))) {
+    speech?.cancel();
+  }
   if (switched) {
     context.reset('interaction');
     manager.active.walkGuide.publish();
@@ -916,6 +922,7 @@ function registerIpc() {
     broadcastMemoryUpdate();
   });
   ipcMain.handle('memory:clear', (_e, opts) => {
+    speech.cancel();
     conversations.cancelRequest(null, false);
     memoryStore.clearMessages(getActiveThreadKey(), { keepFacts: opts?.keepFacts !== false });
     broadcastMemoryUpdate();
@@ -938,6 +945,25 @@ function registerIpc() {
       return { ok: false, error: err.message };
     }
   });
+  const speechSender = sender => sender === settingsWindow?.webContents || sender === chatWindow?.getContents();
+  ipcMain.handle('tts:test', (event, draft) => {
+    if (event.sender !== settingsWindow?.webContents) return { ok: false, error: '请从设置页试听。' };
+    return speech.read({ text: '（轻轻点头）博士，语音连接成功。',
+      settings: { ...draft, enabled: true }, owner: event.sender });
+  });
+  ipcMain.handle('tts:stop', event => speechSender(event.sender) && speech.cancel(event.sender));
+  ipcMain.handle('tts:acknowledge', (event, payload) => speechSender(event.sender) && speech.acknowledge(event.sender, payload));
+  ipcMain.handle('tts:read-message', (event, payload = {}) => {
+    if (event.sender !== chatWindow?.getContents()) return { ok: false, error: '请从对话窗口朗读。' };
+    const cfg = configStore.getAll();
+    const snapshot = getActiveMemory();
+    if (payload.conversationId !== snapshot.conversationId || payload.operatorBaseId !== snapshot.operatorBaseId) {
+      return { ok: false, error: '干员或会话已变更。' };
+    }
+    const message = snapshot.messages.find(item => item.id === payload.messageId && item.role === 'assistant');
+    if (!message) return { ok: false, error: '这条回复已不在当前会话中。' };
+    return speech.read({ text: message.content, settings: resolveTtsSettings(cfg), owner: event.sender, metadata: payload });
+  });
 
   ipcMain.handle('lore:get-status', loreStatus);
   ipcMain.handle('lore:sync', async () => {
@@ -954,9 +980,9 @@ function registerIpc() {
     broadcastLore();
   });
 
-  ipcMain.handle('chat:send', (_, payload) => conversations.sendMessage(payload));
-  ipcMain.handle('chat:regenerate', (_, payload) => conversations.regenerateLast(payload));
-  ipcMain.handle('chat:cancel', (_, requestId) => conversations.cancelRequest(requestId));
+  ipcMain.handle('chat:send', (_, payload) => { speech.cancel(); return conversations.sendMessage(payload); });
+  ipcMain.handle('chat:regenerate', (_, payload) => { speech.cancel(); return conversations.regenerateLast(payload); });
+  ipcMain.handle('chat:cancel', (_, requestId) => { speech.cancel(); return conversations.cancelRequest(requestId); });
   for (const [channel, method] of Object.entries({
     'list-sessions': 'listConversations', 'new-session': 'createConversation',
     'switch-session': 'switchConversation', 'delete-session': 'deleteConversation',
@@ -964,6 +990,7 @@ function registerIpc() {
     ipcMain.handle('chat:' + channel, (_, id) => {
       const cfg = configStore.getAll();
       if (method === 'listConversations') return memoryStore.listConversations(cfg.ai.memoryScope, memoryId(cfg));
+      speech.cancel();
       conversations.cancelRequest(null, false);
       memoryStore[method](cfg.ai.memoryScope, memoryId(cfg), id);
       broadcastMemoryUpdate();
@@ -1027,6 +1054,9 @@ app.whenReady().then(async () => {
   }
   memoryStore = new MemoryStore(path.join(userDataDir, 'companion-memory.json'), name =>
     catalog.getAllEntries().find(item => item.type === 'Operator' && item.name === name)?.id);
+  speech = new TtsService({ emit: (owner, channel, payload) => {
+    if (owner && !owner.isDestroyed()) owner.send(channel, payload);
+  } });
   conversations = new ConversationService({
     config: () => configStore.getAll(), memoryId, memory: memoryStore, entry: id => catalog.getEntry(id),
     prepare: (id, type) => getLoreStore().prepareLore(id, type, syncLore),
@@ -1034,6 +1064,15 @@ app.whenReady().then(async () => {
     emit: (channel, payload) => chatWindow?.send(channel, payload),
     updated: broadcastMemoryUpdate, consolidate: runConsolidation,
     react: () => manager.active.send('pet:react'),
+    completed: ({ text, config: turnConfig, ...metadata }) => {
+      const cfg = configStore.getAll();
+      const settings = resolveTtsSettings(cfg);
+      const owner = chatWindow?.getContents();
+      if (!settings.enabled || !settings.autoRead || !settings.volume || !owner || !chatWindow.isVisible() ||
+          cfg.activePetId !== turnConfig.activePetId || cfg.operatorId !== turnConfig.operatorId || conversations.active ||
+          getActiveMemory().conversationId !== metadata.conversationId) return;
+      return speech.read({ text, settings, owner, metadata });
+    },
   });
   monitorManager = new MonitorManager(cfg.monitors);
 
@@ -1098,6 +1137,7 @@ app.whenReady().then(async () => {
   chatWindow = createChatWindow(BrowserWindow, {
     configStore, getAnchor: () => manager.active.getChatAnchor(),
     setPaused: active => manager.active?.walkController.setPauseReason('chat', active),
+    onHide: () => speech?.cancel(chatWindow?.getContents()),
   });
   const handleDisplayChange = () => manager.handleDisplayChange();
   screen.on('display-metrics-changed', handleDisplayChange);
@@ -1185,6 +1225,7 @@ app.on('before-quit', event => {
   fullscreenDisplayWatch?.stop();
   fullscreenDisplayProbe?.stop();
   conversations?.cancelRequest(null, false);
+  speech?.dispose();
   chatWindow?.quit();
   manager?.active?.walkGuide.stop();
   manager?.savePositions();

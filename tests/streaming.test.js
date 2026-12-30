@@ -191,3 +191,18 @@ test('disabled chat refuses new and regenerated turns before contacting the mode
   assert.throws(() => service.regenerateLast(), /快捷对话已关闭/);
   assert.deepEqual(thread().messages, []);
 });
+
+test('optional speech runs after text is committed and never holds up the reply', async t => {
+  const { service, thread } = setup(t, async () => ({ text: '（点头）你好。', finishReason: 'stop' }));
+  const calls = [];
+  service.completed = payload => {
+    assert.equal(thread().messages.at(-1).content, payload.text);
+    calls.push(payload);
+    return new Promise(() => {});
+  };
+  await service.sendMessage({ message: '你好' });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].messageId, thread().messages.at(-1).id);
+  assert.equal(thread().messages.at(-1).content, '（点头）你好。');
+  assert.equal(service.active, null);
+});
