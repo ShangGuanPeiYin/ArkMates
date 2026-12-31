@@ -71,6 +71,20 @@ test('broken art releases the reservation and falls back, including decoder reje
   }
 });
 
+test('a late chat retry only applies to the matching request and expires on wake even after a timeout', async () => {
+  const sent = [], arrivals = [];
+  const seats = requests(async payload => { sent.push(payload); return null; });
+  await seats.start({ phase: 'sleep' }, (plan, code) => arrivals.push(code));
+  const timedOut = sent[0].version;
+  assert.deepEqual(arrivals, ['rest']);
+  assert.ok(seats.isCurrent(timedOut));
+  seats.cancel();
+  assert.ok(!seats.isCurrent(timedOut));
+  await seats.start({ phase: 'sit' }, () => {});
+  assert.ok(!seats.isCurrent(timedOut));
+  assert.ok(seats.isCurrent(sent.at(-1).version));
+});
+
 test('measurement initializes the visible sprite without changing a shared rig or including hidden props', () => {
   const { Animation, AnimationState, AnimationStateData, SkeletonData, Skeleton,
     BoneData, SlotData, Skin, RegionAttachment } = require('@pixi-spine/runtime-3.8');
@@ -194,4 +208,84 @@ test('one backdrop and foreground survive owner changes, follow the correct acto
   room.layout('two', [fixed]);
   room.clear('two');
   assert.equal(back.images.size + front.images.size, 0);
+  room.hint('one', { x: 320, y: 720, phase: 'sit' });
+  const marker = [...front.images][0];
+  assert.equal(marker.textContent, '松手坐下');
+  assert.deepEqual(marker.style, { left: '320px', top: '720px' });
+  room.hint('one', { x: 210, y: 730, phase: 'sleep' });
+  assert.equal(front.images.size, 1);
+  assert.equal(marker.textContent, '松手躺下');
+  room.clear('one');
+  assert.equal(front.images.size, 0);
+});
+
+test('reusing a model, cancelling a late load and a failed lookup all preserve the current actions', async () => {
+  const fs = require('node:fs');
+  const vm = require('node:vm');
+  const { Animation, AnimationState, AnimationStateData, SkeletonData, Skeleton, BoneData } = require('@pixi-spine/runtime-3.8');
+  const { Point } = require('pixi.js');
+  const data = new SkeletonData();
+  data.bones.push(new BoneData(0, 'root', null));
+  for (const name of ['Relax', 'Sit', 'Move']) data.animations.push(new Animation(name, [], 1));
+  data.animations.push(new Animation('Sleep', [], 0));
+  const noop = () => {};
+  class Spine {
+    constructor() {
+      this.scale = new Point();
+      this.skeleton = new Skeleton(data);
+      this.state = new AnimationState(new AnimationStateData(data));
+    }
+    getBounds() { return { height: 100, y: 50 }; }
+    update() {}
+    destroy() {}
+  }
+  const root = {
+    dataset: {}, style: { setProperty: noop }, classList: { remove: noop, toggle: noop, contains: () => false },
+    querySelector: () => root, querySelectorAll: () => [], addEventListener: noop, append: noop, replaceChildren: noop,
+  };
+  const handlers = {}, actions = [], replies = [];
+  const held = Promise.withResolvers();
+  const api = new Proxy({
+    furnitureActions: row => actions.push(row),
+    furnitureResult: (...args) => replies.push(args),
+    async getOperatorAssets(id) {
+      if (id === 'missing') return null;
+      if (id === 'error') throw new Error('lookup failed');
+      if (id === 'delayed') return held.promise;
+      return { id: 'same', skelUrl: 'local' };
+    },
+  }, { get: (target, key) => target[key] || (key.startsWith('on') ? fn => { handlers[key] = fn; } : noop) });
+  const env = {
+    performance, AbortController, document: { createElement: () => root, querySelector: () => null },
+    window: { addEventListener: noop, petSurface: { boot: async () => null } },
+    setTimeout: noop, clearTimeout: noop, requestAnimationFrame: noop, cancelAnimationFrame: noop,
+    ResizeObserver: class { observe() {} disconnect() {} },
+    FurnitureView: require('../src/renderer/furnitureView'), Furniture: require('../src/furniture'),
+    PetRoutine: require('../src/renderer/routine'), resolveAnimations: require('../src/renderer/resolveAnimations'),
+    PIXI: { Point, spine: { Spine } }, PetAnimationPatches: { apply: () => ({ data }) },
+    prepareSleepPose: noop, renderQuality: { applySpineTextureClarity: noop, watchDisplayDpr: () => noop, snapToPhysicalPixel: x => x },
+    createPetLayer: () => ({ stage: { resetBuffer: noop, addChild: noop }, start: noop, destroy: noop }),
+    createAudioPlayer: () => ({ cancelClick: noop, cancelAlert: noop, cancelDaily: noop, dispose: noop }),
+  };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../src/renderer/pet'), 'utf8'), env);
+  const actor = env.createPetActor(root, 'a', api, async () => ({ resource: { spineData: data }, release: noop }));
+  const change = operatorId => handlers.onConfigChanged({ operatorId, scale: 1, audio: {}, routine: { sleep: false } });
+  await change('same');
+  assert.equal(root.dataset.error, undefined);
+  const delayed = change('delayed');
+  for (const id of ['same', 'missing', 'error']) {
+    await change(id);
+    assert.equal(actions.at(-2), null);
+    assert.deepEqual(actions.at(-1), ['idle', 'move', 'sit']);
+    handlers.onBehavior('sleep', id);
+    assert.deepEqual(replies.at(-1), [id, 'missing']);
+    handlers.onBehavior('sit', id);
+    assert.deepEqual(replies.at(-1), [id, 'rest']);
+  }
+  const count = actions.length;
+  held.reject(new Error('stale'));
+  await delayed;
+  assert.equal(actions.length, count);
+  assert.equal(root.dataset.error, 'lookup failed');
+  actor.dispose();
 });

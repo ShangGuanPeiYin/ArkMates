@@ -42,10 +42,13 @@
     const on = channel => listener => listeners.set(channel, listener);
     const send = action => (...args) => bridge.command(id, action, ...args);
     listeners.set('furniture:layout', rows => room.layout(id, rows));
+    listeners.set('furniture:hint', point => room.hint(id, point));
     const api = {
       requestFurniture: payload => bridge.furniture(id, payload),
       showFurniture: (plan, x, y) => room.follow(id, plan, x, y),
       onFurnitureReload: on('furniture:reload'),
+      onFurnitureRetry: on('furniture:retry'),
+      furnitureActions: send('furniture-actions'), furnitureResult: send('furniture-result'),
       getOperatorAssets: window.arkPet.getOperatorAssets,
       focusTool: window.arkPet.focusTool,
       resolveClickAudio: options => bridge.clickAudio(id, options),

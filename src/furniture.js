@@ -2,13 +2,21 @@
 // A catalog row contains only metadata. Image URLs always come from the local library.
 const Furniture = (() => {
   const defaults = Object.freeze({
-    enabled: false, mode: 'follow', sit: 'random', sleep: 'random', scale: 1, opacity: 1, mirror: true,
+    enabled: false, mode: 'follow', sit: 'random', sleep: 'random', fixedSit: true, fixedSleep: true,
+    scale: 1, opacity: 1, mirror: true,
   });
+
+  function fixedEnabled(pref, phase) {
+    if (phase !== 'sit' && phase !== 'sleep') return false;
+    const flag = phase === 'sit' ? pref?.fixedSit : pref?.fixedSleep;
+    return typeof flag === 'boolean' ? flag : pref?.[phase] !== 'none';
+  }
 
   function preferences(config, petId = config.activePetId) {
     const pet = config.pets?.find(p => p.id === petId);
     const local = pet?.furniture ?? (petId === config.activePetId ? config.furniture : null);
-    return { ...defaults, ...config.furnitureDefaults, ...local };
+    const saved = { ...config.furnitureDefaults, ...local };
+    return { ...defaults, ...saved, fixedSit: fixedEnabled(saved, 'sit'), fixedSleep: fixedEnabled(saved, 'sleep') };
   }
 
   // Grid size is useful for an initial estimate only. Users calibrate against their
@@ -21,7 +29,7 @@ const Furniture = (() => {
       width: chair ? Math.min(186, 96 + 14 * row.cols) : Math.min(380, 90 + row.cols * 30),
       seat: chair ? 0.56 : 0.52, bed: 0.46, pillow: 0.22,
       seats: !bed && !chair && wide ? 2 : 1,
-      sit: true, sleep: bed || (!chair && wide),
+      sit: true, sleep: bed || (!chair && wide), verified: false,
     };
   }
 
@@ -40,6 +48,6 @@ const Furniture = (() => {
     return row.seats === 2 ? [0.28, 0.72] : [0.5];
   }
 
-  return { defaults, preferences, profile, item, dimensions, slots };
+  return { defaults, fixedEnabled, preferences, profile, item, dimensions, slots };
 })();
 if (typeof module !== 'undefined') module.exports = Furniture;

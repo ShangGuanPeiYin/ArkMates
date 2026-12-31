@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="./settings.css" />
   <link rel="stylesheet" href="./daily.css">
   <link rel="stylesheet" href="./furnitureSettings.css">
+  <link rel="stylesheet" href="./furniturePreview.css">
 </head>
 <body>
   <div class="shell" inert>
@@ -244,91 +245,13 @@
           </div>
         </header>
 
-        <details id="furniture-panel" class="panel">
-          <summary>
-            <span class="panel-title">宿舍家具</span>
-            <span id="furniture-state">随身休息与桌面摆放</span>
-          </summary>
-          <div class="f-row f-section">
-            <label>设置范围 <select id="furniture-scope"><option value="global">全局默认</option><option value="pet">当前桌宠</option></select></label>
-            <button type="button" class="chip-btn" id="furniture-reset">恢复默认</button>
-            <span id="furniture-status" role="status"></span>
+        <section id="furniture-panel" class="panel" hidden>
+          <div>
+            <h2 class="panel-title">宿舍家具 <span id="furniture-state"></span></h2>
+            <p id="furniture-summary" class="toggle-sub"></p>
           </div>
-          <div id="furniture-fields" class="f-fields"></div>
-          <p id="furniture-hint"></p>
-
-          <div class="f-row f-section">
-            <h3>家具目录 <span class="scope shared">全局共享</span></h3>
-            <span id="furniture-count"></span>
-            <button type="button" class="btn-ghost" id="furniture-folder">批量导入</button>
-            <button type="button" class="chip-btn" id="furniture-refresh">刷新</button>
-          </div>
-          <p>请导入有权使用的原图。单件可任选文件名，批量按游戏 ID 匹配 <code>ID.png</code> 或 <code>ID.back.png</code>，前层用 <code>ID.front.png</code>。也支持 WebP。</p>
-          <div class="f-filters">
-            <input id="furniture-search" type="search" placeholder="名称、主题或游戏 ID" aria-label="搜索家具" />
-            <select id="furniture-theme" aria-label="家具主题"><option value="">全部主题</option></select>
-            <select id="furniture-kind" aria-label="家具分类">
-              <option value="">全部分类</option><option value="chair">靠背椅</option><option value="sofa">沙发</option><option value="bed">卧类</option>
-            </select>
-            <select id="furniture-filter" aria-label="筛选范围">
-              <option value="">全部家具</option><option value="favorites">我的收藏</option><option value="imported">已导入</option><option value="missing">待导入</option>
-            </select>
-          </div>
-          <div class="f-browser">
-            <div id="furniture-list" role="group" aria-label="家具列表"></div>
-            <div class="f-detail" id="furniture-detail" hidden>
-              <div class="f-row">
-                <h3 id="furniture-name"></h3>
-                <button type="button" class="chip-btn" id="furniture-star" aria-pressed="false">☆ 收藏</button>
-              </div>
-              <p id="furniture-meta"></p>
-              <code id="furniture-id"></code>
-              <div id="furniture-stage"></div>
-              <div class="f-row">
-                <button type="button" class="btn-primary" id="furniture-back">导入原图</button>
-                <button type="button" class="btn-ghost" id="furniture-front">导入前层</button>
-                <button type="button" class="chip-btn" id="furniture-clear-front">移除前层</button>
-                <button type="button" class="chip-btn" id="furniture-clear-back">移除整图</button>
-              </div>
-              <p>前层可遮住腿部，用于扶手、床沿等。更换底图时，尺寸不匹配的旧前层会从本地库移除。</p>
-              <div class="f-row" id="furniture-use">
-                <button type="button" class="chip-btn" id="furniture-use-sit">选为坐具</button>
-                <button type="button" class="chip-btn" id="furniture-use-sleep">选为睡具</button>
-              </div>
-            </div>
-            <div id="furniture-empty" hidden>没有匹配的家具<button type="button" id="furniture-clear" class="chip-btn">清空筛选</button></div>
-          </div>
-          <details id="furniture-calibration" hidden>
-            <summary>校准坐卧点与尺寸 · 所有桌宠共用</summary>
-            <p>座面和床垫从图顶往下量，枕心从左往右量。双座可坐两只桌宠，躺下时独占整件。</p>
-            <div id="furniture-tuning" class="f-fields"></div>
-            <button type="button" class="chip-btn" id="furniture-untune">恢复本件建议值</button>
-          </details>
-
-          <div id="furniture-room" hidden>
-            <div class="f-row f-section">
-              <h3>固定摆放 <span class="scope shared">全局共享</span></h3>
-              <select id="furniture-display" aria-label="摆放屏幕"></select>
-              <button type="button" class="btn-primary" id="furniture-add">＋ 摆放所选家具</button>
-            </div>
-            <p>沿工作区底部拖动摆件，或用方向键微调。把桌宠拖近空位并松手，即可尝试入座。</p>
-            <div id="furniture-board" role="group" aria-label="屏幕底边摆放示意图"></div>
-            <div class="f-row" id="furniture-instance" hidden>
-              <select id="furniture-key" aria-label="选择摆件"></select>
-              <label><input type="checkbox" id="furniture-flip" /> 水平翻转</label>
-              <button type="button" class="chip-btn" id="furniture-remove">撤下摆件</button>
-            </div>
-            <div class="f-fields" id="furniture-position"></div>
-          </div>
-          <div class="f-row f-section">
-            <h3>桌面试用 <span class="scope pet-scope"></span></h3>
-            <button type="button" class="chip-btn" id="furniture-preview-sit">试坐</button>
-            <button type="button" class="chip-btn" id="furniture-preview-sleep">试躺</button>
-            <button type="button" class="chip-btn" id="furniture-preview-auto">恢复自动作息</button>
-          </div>
-          <p id="furniture-preview-hint"></p>
-          <div id="furniture-result" role="status"></div>
-        </details>
+          <button type="button" id="furniture-open" class="btn-ghost">管理宿舍家具 →</button>
+        </section>
 
         <div class="panel">
           <div class="walk-preview-head">
@@ -1060,6 +983,204 @@
     </main>
   </div>
 
+  <main id="furniture-desk" hidden aria-labelledby="furniture-title">
+    <header class="f-mast">
+      <div class="f-wrap f-line">
+        <strong translate="no">ArkMates</strong>
+        <button id="furniture-return">‹ 返回行为与巡逻</button>
+        <span id="furniture-status" role="status"></span>
+        <select id="furniture-pet" aria-label="当前桌宠"></select>
+      </div>
+    </header>
+    <div class="f-wrap f-body">
+      <div class="f-line f-titles">
+        <div>
+          <h1 id="furniture-title">宿舍家具</h1>
+          <p id="furniture-description"></p>
+        </div>
+        <div class="f-line">
+          <select id="furniture-scope" aria-label="设置范围">
+            <option value="global">全局默认</option><option value="pet">当前桌宠</option>
+          </select>
+          <label class="f-check"><input id="furniture-fields-enabled" type="checkbox">启用家具</label>
+          <span id="furniture-enable-follow"></span>
+        </div>
+      </div>
+      <div class="f-tabs f-line">
+        <div role="tablist" aria-label="家具管理">
+          <button id="furniture-tab-prefs" role="tab" aria-controls="furniture-prefs"><small>01</small>休息偏好</button>
+          <button id="furniture-tab-gallery" role="tab" aria-controls="furniture-gallery"><small>02</small>家具图鉴</button>
+          <button id="furniture-tab-room" role="tab" aria-controls="furniture-room"><small>03</small>桌面布置</button>
+          <button id="furniture-tab-calibration" role="tab" aria-controls="furniture-calibration"><small>04</small>坐卧校准</button>
+        </div>
+        <button id="furniture-folder" class="f-link">＋ 导入素材</button>
+      </div>
+
+      <section id="furniture-prefs" class="f-split" role="tabpanel" aria-labelledby="furniture-tab-prefs">
+        <div class="f-stack">
+          <div class="f-scene">
+            <div class="f-cap"><strong id="furniture-view-name"></strong><small id="furniture-view-mode"></small></div>
+            <div id="furniture-view" class="f-canvas"></div>
+            <p id="furniture-view-status" class="f-foot"></p>
+          </div>
+          <div class="f-actions">
+            <button id="furniture-preview-sit">按偏好试坐</button>
+            <button id="furniture-preview-sleep">按偏好试躺</button>
+            <button id="furniture-preview-auto">恢复自动作息</button>
+          </div>
+          <p id="furniture-result" role="status" class="f-callout"></p>
+          <section class="f-box f-stack">
+            <div class="f-line"><h2>作息联动</h2><small class="f-tag">当前桌宠</small></div>
+            <div class="f-times" id="furniture-times"></div>
+          </section>
+        </div>
+        <div class="f-box f-stack">
+          <div class="f-line"><h2>使用方式</h2><button class="f-link" id="furniture-reset"></button></div>
+          <div class="f-actions">
+            <button id="furniture-follow">随休息出现</button>
+            <button id="furniture-fixed">固定在桌面</button>
+          </div>
+          <div class="f-stack" id="furniture-fields"></div>
+          <p id="furniture-hint" class="f-callout"></p>
+          <button id="furniture-manage" class="f-main"></button>
+        </div>
+      </section>
+
+      <section id="furniture-gallery" class="f-split" role="tabpanel" aria-labelledby="furniture-tab-gallery" hidden>
+        <div class="f-box f-stack">
+          <div class="f-line"><h2>家具目录</h2><span id="furniture-count"></span><button id="furniture-refresh" class="f-link">刷新</button></div>
+          <div class="f-filters">
+            <input id="furniture-search" type="search" placeholder="名称、主题或 ID" aria-label="搜索家具">
+            <select id="furniture-theme" aria-label="按主题筛选"></select>
+            <select id="furniture-filter" aria-label="按状态筛选">
+              <option value="">全部状态</option><option value="favorites">我的收藏</option>
+              <option value="imported">已导入</option><option value="missing">缺底图</option>
+              <option value="verified">已校准</option><option value="review">待复核</option>
+            </select>
+          </div>
+          <div class="f-line f-categories">
+            <div id="furniture-kind" role="group" aria-label="按分类筛选" class="f-line">
+              <button value="">全部</button><button value="bed">卧类</button>
+              <button value="sofa">沙发</button><button value="chair">靠背椅</button>
+            </div>
+            <select id="furniture-ability" aria-label="按能力筛选">
+              <option value="">全部能力</option><option value="sit">可坐</option>
+              <option value="sleep">建议试躺</option><option value="double">双座</option>
+            </select>
+            <button id="furniture-clear" class="f-link">清空条件</button>
+          </div>
+          <div id="furniture-list" role="group" aria-label="家具列表"></div>
+          <div id="furniture-empty" hidden>没有匹配的家具 <button class="f-link" id="furniture-empty-clear">清空筛选</button></div>
+        </div>
+        <div class="f-box f-stack" id="furniture-detail" hidden>
+          <div class="f-line"><h2>条目详情</h2><button id="furniture-star">☆ 收藏</button></div>
+          <div id="furniture-stage" class="f-art"></div>
+          <div><h2 id="furniture-name"></h2><p id="furniture-meta"></p><code id="furniture-id"></code></div>
+          <div id="furniture-tags" class="f-line"></div>
+          <div class="f-actions">
+            <button id="furniture-back">导入原图</button>
+            <button id="furniture-front">导入前层</button>
+          </div>
+          <div id="furniture-removal" class="f-actions">
+            <button class="f-link f-danger" id="furniture-clear-back">移除整图</button>
+            <button class="f-link f-danger" id="furniture-clear-front">移除前层</button>
+          </div>
+          <p id="furniture-use-hint" class="f-callout"></p>
+          <div class="f-actions">
+            <button id="furniture-use-sit">设为坐具</button>
+            <button id="furniture-use-sleep">设为睡具</button>
+          </div>
+          <div class="f-actions">
+            <button id="furniture-place">去布置</button>
+            <button id="furniture-try" class="f-main">试当前件</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="furniture-room" class="f-split" role="tabpanel" aria-labelledby="furniture-tab-room" hidden>
+        <div class="f-stack">
+          <div class="f-scene">
+            <div class="f-cap"><strong id="furniture-screen-name"></strong><small id="furniture-screen-size"></small></div>
+            <div id="furniture-board" role="group" aria-label="屏幕底边摆放示意图"></div>
+            <p class="f-foot">沿底边拖动　 /　 方向键微调 1%　 /　 Shift 加速至 5%</p>
+          </div>
+          <section class="f-box f-stack">
+            <div class="f-line"><h2>添加摆件</h2><small class="f-tag" id="furniture-total"></small></div>
+            <div class="f-line">
+              <select id="furniture-new" aria-label="选择要添加的家具"></select>
+              <button class="f-main" id="furniture-add">＋ 加到此屏</button>
+            </div>
+            <p id="furniture-warning" class="f-callout"></p>
+          </section>
+        </div>
+        <div class="f-box f-stack">
+          <div class="f-line"><h2>显示器</h2><small class="f-tag">全局共享</small><button class="f-link" id="furniture-reload">刷新</button></div>
+          <select id="furniture-display" aria-label="摆放屏幕"></select>
+          <div id="furniture-instance" class="f-stack" hidden>
+            <label>当前摆件<select id="furniture-key"></select></label>
+            <div id="furniture-occupancy" class="f-line"></div>
+            <p id="furniture-reason"></p>
+            <div class="f-stack" id="furniture-position"></div>
+            <div class="f-actions">
+              <button id="furniture-flip">水平翻转</button>
+              <button id="furniture-remove" class="f-danger">撤下摆件</button>
+            </div>
+            <div id="furniture-transfer" class="f-line">
+              <select id="furniture-destination" aria-label="迁移目标屏幕"></select><button id="furniture-move">迁移</button>
+            </div>
+          </div>
+          <p class="f-callout">布置由所有桌宠共享。同屏有可见桌宠启用固定模式时才会显示，使用全局不透明度。</p>
+          <button id="furniture-to-fixed" class="f-main">查看固定偏好 →</button>
+        </div>
+      </section>
+
+      <section id="furniture-calibration" class="f-split" role="tabpanel" aria-labelledby="furniture-tab-calibration" hidden>
+        <div class="f-stack">
+          <div class="f-scene">
+            <div class="f-cap"><strong id="furniture-fit-name"></strong><small>FIT　/　独立预览</small></div>
+            <div id="furniture-fit" class="f-canvas"></div>
+            <p id="furniture-fit-status" class="f-foot"></p>
+          </div>
+          <div class="f-actions">
+            <button id="furniture-fit-sit">试坐</button>
+            <button id="furniture-fit-sleep">试躺</button>
+            <button id="furniture-fit-flip">水平翻转</button>
+          </div>
+          <div class="f-box f-stack">
+            <label class="f-line">预览造型<select id="furniture-outfit"></select></label>
+            <div class="f-line">
+              <label><input type="checkbox" id="furniture-debug" checked>标出接触点</label>
+              <label><input type="checkbox" id="furniture-top" checked>显示前层</label>
+              <label><input type="checkbox" id="furniture-pair">双人并坐</label>
+            </div>
+            <p>试当前件只在此处预览，不改变桌面占用或日常偏好。座面和床面从图顶向下量，枕心从左向右量。</p>
+          </div>
+        </div>
+        <section class="f-box f-stack">
+          <div class="f-line"><h2>校准当前件</h2><button id="furniture-untune" class="f-link">恢复建议值</button></div>
+          <label>已导入的家具<select id="furniture-fit-item"></select></label>
+          <div id="furniture-tuning" class="f-stack"></div>
+          <p class="f-callout" id="furniture-draft"></p>
+          <div class="f-actions">
+            <button id="furniture-discard">取消修改</button>
+            <button id="furniture-save" class="f-main">保存并返回图鉴</button>
+          </div>
+        </section>
+      </section>
+    </div>
+    <dialog id="furniture-modal" aria-labelledby="furniture-modal-title"></dialog>
+    <dialog id="furniture-question" aria-labelledby="furniture-question-title">
+      <form class="f-stack" method="dialog">
+        <h2 id="furniture-question-title"></h2>
+        <p id="furniture-question-detail"></p>
+        <div class="f-actions">
+          <button value="cancel" autofocus>取消</button>
+          <button id="furniture-confirm" value="yes" class="f-main"></button>
+        </div>
+      </form>
+    </dialog>
+  </main>
+
   <dialog id="advanced" aria-labelledby="advanced-title">
     <div class="lore-sheet">
       <header class="dialog-head">
@@ -1213,8 +1334,15 @@
   <script src="./routine.js"></script>
   <script src="./routineSettings.js"></script>
   <script src="../furniture.js"></script>
+  <script src="./animationPatches.js"></script>
+  <script src="./furnitureView.js"></script>
+  <script src="./restPose.js"></script>
+  <script src="./furniturePreview.js"></script>
+  <script src="./furnitureCalibration.js"></script>
+  <script src="./furnitureImport.js"></script>
+  <script src="./furnitureLayout.js"></script>
   <script src="./furnitureSettings.js"></script>
-  <script src="./settings.js"></script>
   <script src="./dailySettings.js"></script>
+  <script src="./settings.js"></script>
 </body>
 </html>

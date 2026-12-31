@@ -92,6 +92,11 @@ function createPetSurface({ BrowserWindow, screen, suspended = false, onSessionE
         next.height = display.height;
       } else {
         next.height = surfaceBounds(next, screen).height;
+        // A different window can own the fixed prop. A high drag can put
+        // its snap point below this actor's usual transparent band.
+        if (Number.isFinite(active[0].hintY)) {
+          next.height = Math.max(next.height, Math.ceil(active[0].hintY - next.y + 14));
+        }
       }
       if (Object.keys(next).some(k => bounds[k] !== next[k])) {
         bounds = next;
@@ -216,6 +221,13 @@ function createPetSurface({ BrowserWindow, screen, suspended = false, onSessionE
         updateInput();
       },
       setBounds(next) { member.bounds = next; layout(); },
+      setFurnitureHint(y) {
+        if (member.hintY !== y) {
+          member.hintY = y;
+          if (!member.isDestroyed()) layout();
+        }
+        return bounds?.y ?? member.bounds.y;
+      },
       // Fixed props stay on the screen, independently of their owner's band.
       // Keep hit-testing in band coordinates and don't add any prop hit areas.
       setFixedFurniture(value) {

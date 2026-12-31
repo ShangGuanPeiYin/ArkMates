@@ -172,7 +172,7 @@ const petFields = ['operatorId','scale','opacity','flipX','lockPosition','idleSp
 const aiFields = ['chatEnabled','doubleClickChat','userNickname','companionNote','memoryScope'];
 const pick = (obj, keys) => Object.fromEntries(keys.filter(k => obj?.[k] !== undefined).map(k => [k, obj[k]]));
 
-function normalizePet(raw, defaults) {
+function normalizePet(raw, defaults, savedFurnitureDefaults) {
   const base = pick(DEFAULT_CONFIG, petFields);
   const pet = deepMerge(base, pick(raw, petFields));
   for (const key of petFields) {
@@ -195,7 +195,7 @@ function normalizePet(raw, defaults) {
   const followGlobal = raw.audio?.followGlobal !== false;
   const audio = followGlobal ? defaults : normalizeAudio({ defaults: { ...defaults, ...raw.audio } }).defaults;
   return { ...pet, walk, routine: routineConfig.clean(raw.routine), id: raw.id, name: typeof raw.name === 'string' ? raw.name : '',
-    furniture: furniture.preferences(raw.furniture),
+    furniture: furniture.preferences(raw.furniture, false, savedFurnitureDefaults),
     visible: raw.visible !== false, audio: { ...audio, followGlobal }, ai,
     monitors: { receiveAlerts: raw.monitors?.receiveAlerts !== false, walkWhileWorking: raw.monitors?.walkWhileWorking !== false },
     reminders: { receiveReminders: raw.reminders?.receiveReminders !== false } };
@@ -244,7 +244,7 @@ function normalizeConfig(input) {
   for (const raw of Array.isArray(config.pets) ? config.pets : []) {
     if (typeof raw?.id !== 'string' || !raw.id || ids.has(raw.id)) continue;
     ids.add(raw.id);
-    pets.push(normalizePet(raw, audio.defaults));
+    pets.push(normalizePet(raw, audio.defaults, input?.furnitureDefaults ?? {}));
   }
   if (!pets.length) {
     const override = audio.perOperator[resolveOperatorBaseId(config.operatorId)];

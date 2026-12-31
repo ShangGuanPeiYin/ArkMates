@@ -207,7 +207,10 @@ test('library IPC restricts file pickers to the settings main frame and preview 
   await assert.rejects(ipc({},'list'));
   await assert.rejects(ipc({...event,senderFrame:{}},'import',chair,'back'));
   await assert.rejects(ipc(event,'preview','other','sit'));
-  const result=await ipc(event,'import',chair,'back');
+  const checked=await ipc(event,'import',chair,'back');
+  assert.equal(checked.items.find(i=>i.id===chair).back,'');
+  assert.equal(checked.review.rows[0].file,'local.png');
+  const result=await ipc(event,'confirm',checked.review.token,[checked.review.rows[0].key]);
   assert.ok(result.items.find(i=>i.id===chair).back);
   assert.equal(result.displays[0].id,'12');
   assert.ok(result.displays[0].primary);

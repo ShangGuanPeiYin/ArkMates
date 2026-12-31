@@ -164,6 +164,7 @@ class WalkController {
     this.onPositionUpdate = typeof options.onPositionUpdate === 'function' ? options.onPositionUpdate : null;
     this.onPositionPersist = typeof options.onPositionPersist === 'function' ? options.onPositionPersist : () => {};
     this.onLanded = typeof options.onLanded === 'function' ? options.onLanded : () => {};
+    this.onConversationEnd = options.onConversationEnd;
     this.random = typeof options.random === 'function' ? options.random : Math.random;
 
     this.walkCfg = normalizeWalkConfig(options.walkCfg);
@@ -283,7 +284,7 @@ class WalkController {
 
   // An explicit drop can interrupt the fall started by releaseFromDrag. Keep
   // the ordinary position persistence path, but land exactly on the anchor.
-  dropOnFurniture(x, y) {
+  dropOnFurniture(x, y, realign = false) {
     if (this.lockPosition || !Number.isFinite(x) || !Number.isFinite(y)) return false;
     const track = this._getTrack();
     if (x < track.minWinX || x > track.maxWinX) return false;
@@ -294,8 +295,10 @@ class WalkController {
     this.initialized = true;
     this.setWindowBounds(x, y, this.winW, this.winH);
     this._emitVisual(false);
-    this._emitPosition(false, track, true);
-    this.onPositionPersist(x, y);
+    // The same sofa can change from one cushion to a full-length bed. Let
+    // the renderer glide to its centre while blending the two poses.
+    this._emitPosition(false, track, !realign);
+    if (!realign) this.onPositionPersist(x, y);
     return true;
   }
 
@@ -329,6 +332,7 @@ class WalkController {
 
   setPauseReason(reason, active) {
     if (active && ['hidden', 'drag', 'track-edit'].includes(reason)) this.cancelFurnitureWalk();
+    const ending = !active && (reason === 'chat' || reason === 'alert') && this.pauseReasons.has(reason);
     const wasPaused = this.isPaused();
     const wasHidden = this.pauseReasons.has('hidden');
     if (active) {
@@ -349,6 +353,11 @@ class WalkController {
       this._syncPositionFromWindow();
       if (this.pendingReturn !== null) this.returnToTrack(this.pendingReturn);
     }
+    if (ending && !this.conversationOpen()) this.onConversationEnd?.();
+  }
+
+  conversationOpen() {
+    return this.pauseReasons.has('chat') || this.pauseReasons.has('alert');
   }
 
   setWorking(working) {

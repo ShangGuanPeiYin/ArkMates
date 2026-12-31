@@ -54,6 +54,22 @@ test('cross midnight, wake on interaction, sleep again and wake at morning', () 
     [23,33,'sleep'],[24,0,'sleep'],[24,10,'active',true],[24,12,'sit'],
     [24,13,'sleep'],[31,0,'active']]) assert.equal(pet.update(time(h,m),defaults,click),state);
 });
+test('a late actual seat arrival gets a short mix window without moving the next night or manual commands', () => {
+  const pet = create();
+  const sleep = time(23,33);
+  pet.update(time(23,30), defaults);
+  assert.equal(pet.update(time(23,32), defaults), 'sit');
+  pet.seated(sleep - 500);
+  pet.seated(sleep - 100);
+  assert.equal(pet.update(sleep, defaults), 'sit');
+  assert.equal(pet.delay(sleep), 2000);
+  assert.equal(pet.update(sleep + 2000, defaults), 'sleep');
+  assert.equal(pet.update(sleep + 3000, defaults, true), 'active');
+  assert.equal(pet.update(sleep + 123000, defaults), 'sit');
+  pet.seated(sleep + 123000);
+  assert.equal(pet.update(sleep + 123100, defaults, true, 'sleep'), 'sleep');
+  assert.equal(pet.update(sleep + 123200, defaults, true, 'auto'), 'active');
+});
 test('morning resume clears rest and timers honor short remaining deadlines', () => {
   const pet = create(()=>0);
   pet.update(time(10),defaults);

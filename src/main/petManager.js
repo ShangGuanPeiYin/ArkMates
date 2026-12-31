@@ -207,9 +207,11 @@ class PetInstance {
       syncPetBandWindow(area, Math.max(minY, Math.min(maxY, dragPosition.y)));
       sendPetActorPos({ x: petActorScreenX, vx: 0, immediate: true });
       if (crossed) deps.furniture?.displayChanged(instance);
+      deps.furniture?.dragHint(instance);
     }
     function cancelDrag() {
       if (!walkController?.pauseReasons.has('drag')) return;
+      deps.furniture?.clearHint(instance);
       petMouse?.setDragging(false);
       if (dragPosition) walkController.releaseFromDrag(true);
       else walkController.setPauseReason('drag', false);
@@ -217,6 +219,7 @@ class PetInstance {
     }
 
     function save() {
+      deps.furniture?.clearHint(instance);
       petMouse.setDragging(false);
       dragPosition = null;
       if (isActive()) context.record('landed', getConfig().ai.context);
@@ -239,7 +242,7 @@ class PetInstance {
         if (active) {
           walkGuide?.stop();
           deps.furniture?.release(instance);
-        }
+        } else deps.furniture?.clearHint(instance);
         petMouse.setDragging(Boolean(active));
         dragPosition = null;
       }
@@ -255,6 +258,7 @@ class PetInstance {
       walkCfg: cfg.walk,
       scale: cfg.scale,
       lockPosition: cfg.lockPosition,
+      onConversationEnd: () => deps.furniture?.resume(instance),
       getWorkArea: () => getPetBandWorkArea(),
       getWindowPos: () => {
         if (layer.isDestroyed()) return null;

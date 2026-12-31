@@ -46,6 +46,33 @@ body { isolation: isolate; }
   z-index: -1;
 }
 #furniture-front { z-index: 2; }
+.furniture-drop {
+  position: absolute;
+  translate: -50% calc(-100% - 14px);
+  pointer-events: none;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: #142c3e;
+  color: white;
+  border: 1px solid #78def8;
+  box-shadow: 0 2px 6px #0004;
+}
+.furniture-drop::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 14px);
+  translate: -50% -50%;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #008dbb;
+  box-shadow: 0 0 0 4px #58dcffa6;
+}
 :is(#furniture-back, #furniture-front) img {
   position: absolute;
   left: 0;

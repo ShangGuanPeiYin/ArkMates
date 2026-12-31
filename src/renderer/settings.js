@@ -365,7 +365,7 @@
     previewSpine = replacement;
     previewAnimMap = resolveAnimations(previewSpine);
     previewApp.stage.addChild(previewSpine);
-    previewApp.start();
+    if (!document.querySelector('.shell').hidden) previewApp.start();
     // Measure one idle pose so animated attachments cannot make the preview jitter.
     playPreviewAnim('idle');
     previewSpine.update(0);
@@ -1054,7 +1054,19 @@
   }
 
   const syncRoutine = setupRoutineSettings();
-  const syncFurniture = setupFurnitureSettings(petLabel);
+  const syncFurniture = setupFurnitureSettings(petLabel, acquirePreview, open => {
+    if (open) {
+      finishTrack();
+      window.arkPet.setGuide('off');
+      previewApp.stop();
+    } else if (previewSpine) previewApp.start();
+  });
+  async function showFurniture() {
+    await initialConfig;
+    if (document.getElementById('furniture-desk').hidden) selectTab('behavior');
+    await syncFurniture.open(true);
+  }
+  window.arkPet.onShowFurniture?.(showFurniture);
   function syncForm(cfg) {
     const previous = currentCfg;
     currentCfg = cfg;
@@ -1669,6 +1681,7 @@
     if (!loreDialog.open) loreOpen.click();
   }
   window.arkPet.onShowLore(async () => {
+    if (!await syncFurniture.close()) return;
     await chatGuide.close();
     showLore();
   });
@@ -2036,6 +2049,7 @@
   }
 
   window.arkPet.onShowMemory(async () => {
+    if (!await syncFurniture.close()) return;
     await chatGuide.close();
     showMemory();
   });
@@ -2054,6 +2068,7 @@
   chatHelp.addEventListener('click', async () => chatGuide.show(currentCfg || await initialConfig, true));
 
   async function showAiSetup() {
+    if (!await syncFurniture.close()) return;
     await chatGuide.close();
     if (advanced.open) advanced.close();
     if (loreDialog.open) loreDialog.close();
@@ -2074,6 +2089,7 @@
     flashSaved('已关闭 AI 对话入口');
   });
 
+  setupDailySettings(syncFurniture.close);
   window.arkPet.onShowAiSetup(showAiSetup);
   window.arkPet.onConfigChanged(syncForm);
   window.arkPet.onPomodoroTick((st) => updatePomoUI(st));
@@ -2085,6 +2101,8 @@
     }
     syncForm(cfg);
     document.querySelector('.shell').inert = false;
+    if (location.hash === '#furniture') await showFurniture();
+    else if (cfg.furnitureDefaults && window.arkPet.furniture) syncFurniture.refresh();
     if (location.hash === '#memory') showMemory();
     if (location.hash === '#lore') showLore();
     await refreshCatalogMeta();

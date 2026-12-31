@@ -1,9 +1,24 @@
 // The settings window receives catalog rows and local image URLs from the main
 // process. Only IDs, preferences and numeric corrections go back into config.
-function matchingFurniture(items, { query, kind, theme, filter }, favorites) {
+function completeThemes(items) {
+  const kinds = new Map();
+  for (const { theme, kind } of items) {
+    if (!theme || theme === '未分主题') continue;
+    if (!kinds.has(theme)) kinds.set(theme, new Set());
+    kinds.get(theme).add(kind);
+  }
+  return new Set([...kinds.keys()].filter(theme => kinds.get(theme).size === 3));
+}
+
+function matchingFurniture(items, { query, kind, theme, filter, ability }, favorites) {
+  const complete = theme === 'complete' && completeThemes(items);
   const words = query.toLowerCase().trim().split(/\s+/);
   return items.filter(row => {
-    if ((kind && row.kind !== kind) || (theme && row.theme !== theme)) return false;
+    if (kind && row.kind !== kind) return false;
+    if (complete ? !complete.has(row.theme) : theme && (row.theme || '未分主题') !== theme) return false;
+    if (ability === 'double' ? !row.sit || row.seats !== 2 : ability && !row[ability]) return false;
+    if (filter === 'verified' && !row.verified) return false;
+    if (filter === 'review' && (!row.back || row.verified)) return false;
     if (filter === 'favorites' && !favorites.includes(row.id)) return false;
     if ((filter === 'imported' && !row.back) || (filter === 'missing' && row.back)) return false;
     const text = [row.id, row.name, row.theme].join(' ').toLowerCase();
@@ -23,92 +38,28 @@ function furnitureChoices(items, posture, value, fixed) {
   return choices;
 }
 
-function furniturePosition(x, width, screenWidth, delta = 0) {
-  const edge = Math.min(0.5, width / screenWidth / 2);
-  const clamp = value => Math.max(edge, Math.min(1 - edge, value));
-  // A saved ratio may predate a resize. Nudge from the displayed center.
-  return clamp(clamp(x) + delta);
-}
-
-function furnitureRange(width, screenWidth) {
-  const min = Math.round(100 * furniturePosition(0, width, screenWidth));
-  return { min, max: 100 - min };
-}
-
-// Space a new instance in the largest available gap on this screen.
-function furnitureGap(occupied) {
-  const points = [0, ...occupied.map(p => p.x), 1].sort((a, b) => a - b);
-  let best = 0, x = 0.5;
-  for (let i = 1; i < points.length; i++) {
-    const gap = points[i] - points[i - 1];
-    if (gap > best) {
-      best = gap;
-      x = points[i - 1] + gap / 2;
-    }
-  }
-  return x;
-}
-
-function setupFurnitureSettings(petLabel) {
+function setupFurnitureSettings(petLabel, acquire, onVisibility) {
   const api = window.arkPet;
   const el = id => document.getElementById('furniture-' + id);
-  const panel = el('panel');
-  const kindNames = { chair: '靠背椅', sofa: '沙发', bed: '卧类' };
-  const local = () => el('scope').value === 'pet';
-  let cfg, signature, current, placement;
-  let catalog = [], items = [], displays = [];
-  let queue = Promise.resolve();
+  const shell = document.querySelector('.shell');
+  const desk = el('desk');
+  const kindNames = { chair:'靠背椅', sofa:'沙发', bed:'卧类' };
+  const tabs = {
+    prefs:'为桌宠安排坐下与入睡时使用的家具。',
+    gallery:'查找原版条目，管理共享的本地图片和收藏。',
+    room:'沿显示器工作区底边布置家具，所有桌宠共用。',
+    calibration:'调整家具与姿势的接触点，保存后所有桌宠共用。',
+  };
+  const scene = FurniturePreview.create(acquire);
   const room = () => cfg.furnitureRoom;
+  const local = () => el('scope').value === 'pet';
   const preferences = () => local() ? Furniture.preferences(cfg) : cfg.furnitureDefaults;
-
-  function write(message, failed = false) {
-    el('status').textContent = message;
-    el('status').classList.toggle('f-error', failed);
-  }
-
-  // Resolve array edits against the last committed config, even for fast key
-  // repeats. Capture IDs at input time so a squad change cannot redirect a save.
-  function commit(operation) {
-    queue = queue.then(async () => {
-      const saved = await operation();
-      render(saved);
-      write('已保存');
-    }).catch(err => {
-      write(err.message, true);
-      render(cfg, true);
-    });
-  }
-
-  function save(patch) {
-    const pet = local() && cfg.activePetId;
-    commit(() => pet ? api.updatePet(pet, { furniture: patch }) : api.updateConfig({ furnitureDefaults: patch }));
-  }
-
-  function editRoom(key, change) {
-    commit(() => api.updateConfig({ furnitureRoom: { [key]: change(room()[key]) } }));
-  }
-
-  async function library(action, ...args) {
-    if (panel.getAttribute('aria-busy') === 'true') return;
-    panel.setAttribute('aria-busy', 'true');
-    write(action === 'list' ? '正在读取目录…' : '正在处理原图…');
-    try {
-      const result = await api.furniture(action, ...args);
-      catalog = result.items;
-      displays = result.displays;
-      const theme = el('theme');
-      const previous = theme.value;
-      const themes = [...new Set(catalog.map(row => row.theme).filter(Boolean))];
-      theme.replaceChildren(new Option('全部主题', ''), ...themes.map(t => new Option(t, t)));
-      if (themes.includes(previous)) theme.value = previous;
-      render(cfg, true);
-      write(result.message || '');
-    } catch (err) {
-      write(err.message, true);
-    } finally {
-      panel.removeAttribute('aria-busy');
-    }
-  }
+  const activePet = () => cfg.pets.find(p => p.id === cfg.activePetId);
+  const find = id => items.find(i => i.id === id);
+  let cfg, signature, current, live, trial, statusTimer, savedScroll;
+  let catalog = [], items = [], displays = [];
+  let page = 'prefs', kind = '', queue = Promise.resolve(true), busy = false;
+  let trialVersion = 0, statusVersion = 0;
 
   function node(tag, text, className) {
     const n = document.createElement(tag);
@@ -117,46 +68,178 @@ function setupFurnitureSettings(petLabel) {
     return n;
   }
 
-  // A field accepts a boolean, a menu of pairs or a range in display units.
+  function tag(text, style = '') {
+    return node('small', text, 'f-tag f-' + style);
+  }
+
+  function menu(target, options, value) {
+    target.replaceChildren(...options.map(([id, title]) => new Option(title, id)));
+    if (options.some(([id]) => String(id) === String(value))) target.value = value;
+  }
+
+  function write(message, failed = false) {
+    const status = el('status');
+    status.textContent = status.title = message;
+    status.classList.toggle('f-error', failed);
+  }
+
+  function question(title, detail, confirm) {
+    const modal = el('question');
+    if (modal.open) return false;
+    el('question-title').textContent = title;
+    el('question-detail').textContent = detail;
+    el('confirm').textContent = confirm;
+    modal.returnValue = '';
+    modal.showModal();
+    return new Promise(resolve => { modal.onclose = () => resolve(modal.returnValue === 'yes'); });
+  }
+
+  // Capture the target pet immediately, but resolve array edits against the
+  // newest committed room. A failed write never masquerades as a saved preview.
+  function commit(operation) {
+    queue = queue.then(async () => {
+      const saved = await operation();
+      render(saved);
+      write('已保存');
+      return true;
+    }).catch(err => {
+      write('保存失败 · ' + err.message, true);
+      render(cfg, true);
+      return false;
+    });
+    return queue;
+  }
+
+  function save(patch, pet = local() && cfg.activePetId) {
+    return commit(() => pet ? api.updatePet(pet, { furniture:patch }) :
+      api.updateConfig({ furnitureDefaults:patch }));
+  }
+
+  function editRoom(key, change) {
+    return commit(() => api.updateConfig({ furnitureRoom:{ [key]:change(room()[key]) } }));
+  }
+
+  function follow(key, label) {
+    if (!local()) return [];
+    const own = cfg.furniture?.[key] != null;
+    const button = node('button', own ? '恢复跟随' : '跟随全局', 'f-link');
+    button.id = 'furniture-inherit-' + key;
+    button.disabled = !own;
+    button.setAttribute('aria-label', label + ' · ' + button.textContent);
+    button.onclick = () => save({ [key]:null });
+    return [button];
+  }
+
+  // One control renderer keeps keyboard, labels and units consistent across
+  // preference overrides, the fixed layout and the separate calibration draft.
   function field(group, key, label, value, spec, change, input) {
     const row = node('div', null, 'f-field');
-    const menu = Array.isArray(spec);
-    const control = node(menu ? 'select' : 'input');
+    const control = node(Array.isArray(spec) ? 'select' : 'input');
     control.id = 'furniture-' + group + '-' + key;
     const caption = node('label', label);
     caption.htmlFor = control.id;
-    row.append(caption, control);
+    const head = node('div', null, 'f-line');
+    head.append(caption);
+    row.append(head);
     let read;
-    if (menu) {
-      for (const [id, title] of spec) control.add(new Option(title, id));
-      control.value = String(value);
+    if (Array.isArray(spec)) {
+      menu(control, spec, value);
+      row.append(control);
       read = () => typeof value === 'number' ? Number(control.value) : control.value;
     } else if (spec) {
       const factor = spec.px ? 1 : 100;
-      Object.assign(control, { type: 'range', min: spec.min, max: spec.max, value: Math.round(value * factor) });
+      Object.assign(control, { type:'range', min:spec.min, max:spec.max, value:Math.round(value * factor) });
       const output = node('output');
       output.htmlFor.add(control.id);
-      row.append(output);
+      head.append(output);
+      row.append(control);
       read = () => control.valueAsNumber / factor;
       const show = () => { output.value = control.value + (spec.px ? ' px' : '%'); };
       control.oninput = () => { show(); input?.(read()); };
       show();
     } else {
-      Object.assign(control, { type: 'checkbox', checked: value });
+      Object.assign(control, { type:'checkbox', checked:value });
+      caption.prepend(control);
       read = () => control.checked;
     }
-    control.onchange = () => change(key, read());
-    if (group === 'fields' && local()) {
-      const own = cfg.furniture?.[key] != null;
-      const follow = node('button', own ? '恢复' : '跟随', 'chip-btn');
-      follow.type = 'button';
-      follow.disabled = !own;
-      follow.title = own ? '恢复跟随全局设置' : '已跟随全局设置';
-      follow.setAttribute('aria-label', label + ' · ' + follow.title);
-      follow.onclick = () => save({ [key]: null });
-      row.append(follow);
-    }
+    if (group === 'fields') head.append(...follow(key, label));
+    control.onchange = () => {
+      change(key, read());
+      document.getElementById(control.id)?.focus({ preventScroll:true });
+    };
     el(group).append(row);
+  }
+
+  function layers(host, row, lazy = false) {
+    for (const src of [row.back, row.front]) {
+      if (!src) continue;
+      const img = node('img');
+      Object.assign(img, { alt:'', draggable:false, loading:lazy ? 'lazy' : 'eager', src });
+      img.onerror = () => {
+        if (!host.isConnected) return;
+        img.remove();
+        if (lazy) return;
+        const label = row.name + (src === row.back ? '的底图' : '的前层') + '读取失败，请重新导入';
+        write(label, true);
+        if (host === el('stage')) host.append(node('strong', label, 'f-warn'));
+      };
+      host.append(img);
+    }
+  }
+
+  const ctx = {
+    el, node, tag, menu, field, layers, find, room, editRoom, write, question, scene, library,
+    choice:() => page === 'calibration' ? calibration.current() : find(current?.id),
+    config:() => cfg, displays:() => displays, status:() => live, items:() => items,
+    gallery(id) {
+      clearFilters();
+      current = find(id);
+      navigate('gallery');
+    },
+  };
+  const imports = FurnitureImport.create(ctx);
+  const layout = FurnitureLayout.create(ctx);
+  const calibration = FurnitureCalibration.create(ctx);
+
+  async function library(action, ...args) {
+    if (busy) return;
+    busy = true;
+    imports.busy(true);
+    write(action === 'list' ? '正在读取目录…' : '正在处理图库…');
+    try {
+      if (action !== 'list') await queue;
+      const result = await api.furniture(action, ...args);
+      catalog = result.items;
+      displays = result.displays;
+      const themes = [...new Set(catalog.map(row => row.theme).filter(Boolean))];
+      menu(el('theme'), [['', '全部主题'], ['complete', '三件齐全'],
+        ...themes.map(t => [t, t])], el('theme').value);
+      render(cfg, true);
+      if (action !== 'list') imports.result(result.review, result.message, action);
+      write(result.message || '');
+    } catch (err) {
+      imports.error(err.message);
+      write(err.message, true);
+    } finally {
+      busy = false;
+      imports.busy(false);
+    }
+  }
+
+  async function refreshStatus() {
+    if (desk.hidden || page === 'calibration') return;
+    const version = ++statusVersion;
+    try {
+      const next = await api.furniture('status');
+      if (version !== statusVersion || desk.hidden || !next) return;
+      if (JSON.stringify(live) === JSON.stringify(next)) return;
+      live = next;
+      if (page === 'room') layout.live();
+      if (page === 'prefs') showPreference();
+      if (page === 'gallery') showTags();
+    } catch (err) {
+      if (version === statusVersion) write(err.message, true);
+    }
   }
 
   function renderPreferences() {
@@ -164,359 +247,390 @@ function setupFurnitureSettings(petLabel) {
     const fixed = prefs.mode === 'fixed';
     el('fields').replaceChildren();
     el('reset').textContent = local() ? '全部跟随全局' : '恢复默认';
-    const pref = (key, label, spec, value = prefs[key]) =>
-      field('fields', key, label, value, spec, (k, v) => save({ [k]:v }));
-    pref('enabled', '启用家具');
-    pref('mode', '使用方式', [['follow', '随休息出现'], ['fixed', '固定摆放']]);
-    for (const state of ['sit', 'sleep']) {
-      pref(state, state === 'sit' ? '坐下' : '睡觉', furnitureChoices(items, state, prefs[state], fixed),
-        fixed && prefs[state] !== 'none' ? 'random' : prefs[state]);
-    }
-    if (!fixed) {
+    for (const mode of ['follow', 'fixed']) el(mode).setAttribute('aria-pressed', String(prefs.mode === mode));
+    el('fields').append(...follow('mode', '使用方式'));
+    const pref = (key, label, spec, value = prefs[key]) => field('fields', key, label, value, spec,
+      (k, v) => save({ [k]:v }), v => showPreference({ ...prefs, [key]:v }));
+    if (fixed) {
+      pref('fixedSit', '坐下时寻找空位', null, Furniture.fixedEnabled(prefs, 'sit'));
+      pref('fixedSleep', '睡觉时寻找可躺家具', null, Furniture.fixedEnabled(prefs, 'sleep'));
+    } else {
+      pref('sit', '坐下时', furnitureChoices(items, 'sit', prefs.sit));
+      pref('sleep', '睡觉时', furnitureChoices(items, 'sleep', prefs.sleep));
       pref('mirror', '跟随朝向');
-      pref('scale', '家具缩放', { min:50, max:150 });
+      pref('scale', '家具相对大小', { min:50, max:150 });
     }
-    if (!fixed || !local()) pref('opacity', '不透明度', { min:25, max:100 });
-    el('room').hidden = !fixed;
-    el('use').hidden = fixed;
-    el('hint').textContent = (prefs.enabled ? '' : '家具已关闭，仍可整理目录。') + (fixed
-      ? '同屏有可见桌宠启用固定摆放时才显示，使用全局不透明度。锁定位置和巡逻范围会影响入座。'
-      : '起身后自动收起家具。没有可用原图或缺少动作时，保留原有休息方式。');
+    if (!fixed || !local()) pref('opacity', '家具不透明度', { min:25, max:100 });
+    el('hint').textContent = (prefs.enabled ? '' : '家具已关闭，仍可整理图鉴。') + (fixed
+      ? '大小和方向由摆件决定，使用全局不透明度。两只桌宠可分坐双座，躺下须独占整件。'
+      : '家具随休息出现，起身后收起。桌面试用按当前桌宠已保存的偏好执行，单件试用请前往图鉴。');
+    el('manage').textContent = fixed ? '前往桌面布置 →' : '管理家具图鉴 →';
     const active = Furniture.preferences(cfg);
-    el('preview-hint').textContent = active.enabled
-      ? '按当前桌宠已保存的设置试用，点击桌宠可唤醒。'
-      : '当前桌宠未启用家具。请先启用，或检查当前桌宠的单独设置。';
-    for (const action of ['sit', 'sleep']) el('preview-' + action).disabled = !active.enabled || active[action] === 'none';
+    for (const phase of ['sit', 'sleep']) {
+      el('preview-' + phase).disabled = !active.enabled ||
+        (active.mode === 'fixed' ? !Furniture.fixedEnabled(active, phase) : active[phase] === 'none');
+    }
+    const r = PetRoutine.clean(cfg.routine, cfg.routineDefaults);
+    const time = (title, main, text) => {
+      const part = node('div');
+      part.append(node('small', title), node('strong', main), node('span', text));
+      return part;
+    };
+    el('times').replaceChildren(
+      time('日间循环', r.sit ? '活动 ' + r.active.join('–') + ' 分钟' : '已关闭自动坐下',
+        r.sit ? '坐下休息 ' + r.seated.join('–') + ' 分钟' : ''),
+      time('夜间　' + r.start + ' – ' + r.end, r.sleep ? '无互动 ' + r.before + ' 分钟后坐下' : '已关闭自动入睡',
+        r.sleep ? '再等 ' + r.settle + ' 分钟入睡' : ''));
+    showPreference();
   }
 
-  function browse(resetScroll = false) {
+  function showPreference(prefs = preferences()) {
+    const actual = live?.id && find(live.id)?.back;
+    const fixed = (actual ? Furniture.preferences(cfg) : prefs).mode === 'fixed';
+    const slots = live?.slots || [];
+    const display = displays.find(d => d.id === live?.display);
+    const status = display ? display.name + ' · ' + slots.filter(s => s.reachable).length + ' 件可达' : '正在读取屏幕';
+    const available = (i, phase) => i?.back && i[phase] && (prefs[phase] === 'random' ||
+      prefs[phase] === i.id || prefs[phase] === 'favorites' && room().favorites.includes(i.id));
+    let item, placement, phase = trial?.phase === 'sleep' ? 'sleep' : 'sit';
+    if (actual) {
+      item = find(live.id);
+      phase = live.phase;
+      placement = room().placements.find(p => p.key === live.key);
+    } else if (prefs.enabled) {
+      for (const state of [phase, phase === 'sit' ? 'sleep' : 'sit']) {
+        if (fixed) {
+          if (!Furniture.fixedEnabled(prefs, state)) continue;
+          const slot = slots.find(s => state === 'sit' ? s.sittable : s.sleepable);
+          placement = room().placements.find(p => p.key === slot?.key);
+          item = find(placement?.id);
+        } else item = items.find(i => available(i, state));
+        if (item?.back) { phase = state; break; }
+      }
+    }
+    const host = el('view');
+    el('view-mode').textContent = (fixed ? 'FIXED' : 'FOLLOW') + (actual ? '　/　使用中' : '　/　预览');
+    el('view-name').textContent = item?.name || '原地休息';
+    el('view-status').textContent = fixed ? status : !Furniture.preferences(cfg).enabled
+      ? '当前桌宠未启用家具，检查全局或单宠设置。'
+      : actual ? (phase === 'sleep' ? '躺卧' : '坐下') + ' · 起身后收起家具'
+      : '预览按所选范围展示，桌面试用以当前桌宠为准。';
+    if (!item?.back) {
+      scene.clear();
+      host.textContent = !prefs.enabled ? '家具已关闭' :
+        !items.some(i => i.back) ? '请前往图鉴导入有权使用的原图' :
+        fixed ? '当前屏幕没有合适的空位' : '没有匹配偏好的可用家具，请检查收藏和坐卧设置';
+      return;
+    }
+    const effective = actual ? Furniture.preferences(cfg) : prefs;
+    scene.show(host, {
+      cfg, item, phase, fixed, front:true,
+      scale:fixed ? placement?.scale : cfg.scale * effective.scale,
+      slot:actual ? live.slot : undefined,
+      flip:actual ? live.flip : fixed ? !!placement?.flip : effective.mirror && !!cfg.flipX,
+      opacity:fixed ? (local() ? cfg.furnitureDefaults.opacity : prefs.opacity) : effective.opacity,
+      pair:slots.some(s => s.key === placement?.key && s.occupied > 1),
+    });
+  }
+
+  async function preview(action) {
+    const petId = cfg.activePetId;
+    const version = ++trialVersion;
+    const result = el('result');
+    if (action !== 'auto' && !await queue) {
+      result.textContent = '设置未保存，请重新调整后再试。';
+      return;
+    }
+    if (version !== trialVersion) return;
+    result.textContent = action === 'auto' ? '正在恢复自动作息…' : '正在按当前桌宠的偏好试用…';
+    try {
+      const next = await api.furniture('preview', petId, action);
+      if (version !== trialVersion || cfg.activePetId !== petId) return;
+      trial = next;
+      result.textContent = next.message;
+      refreshStatus();
+    } catch (err) {
+      if (version === trialVersion) result.textContent = err.message;
+    }
+  }
+
+  function clearFilters() {
+    kind = '';
+    for (const key of ['search', 'theme', 'filter', 'ability']) el(key).value = '';
+  }
+
+  function browse(reset = false) {
     const visible = matchingFurniture(items, {
-      query: el('search').value, theme: el('theme').value, kind: el('kind').value, filter: el('filter').value,
+      kind, query:el('search').value, theme:el('theme').value,
+      filter:el('filter').value, ability:el('ability').value,
     }, room().favorites);
+    current = visible.find(i => i.id === current?.id) || visible[0];
     const list = el('list');
-    const scroll = resetScroll ? 0 : list.scrollTop;
-    current = visible.find(item => item.id === current?.id) || visible[0];
-    el('count').textContent = visible.length + ' / ' + items.length + ' 件 · 已导入 ' + items.filter(i => i.back).length;
+    const scroll = reset ? 0 : list.scrollTop;
+    el('count').textContent = visible.length + ' / ' + items.length + ' 件';
+    for (const btn of el('kind').children) btn.setAttribute('aria-pressed', String(btn.value === kind));
     list.replaceChildren(...visible.map(item => {
       const button = node('button');
-      button.type = 'button';
-      button.setAttribute('aria-pressed', String(current === item));
-      button.title = item.name + ' · ' + item.theme;
-      button.append(node('span', (room().favorites.includes(item.id) ? '★ ' : '') + item.name),
-        node('small', item.back ? '已导入' : '待导入', item.back ? 'f-ready' : ''));
+      button.id = 'furniture-card-' + item.id;
+      button.setAttribute('aria-pressed', String(item === current));
+      button.tabIndex = item === current ? 0 : -1;
+      button.title = item.name + ' · ' + (item.theme || '未分主题');
+      const art = node('span', null, 'f-art');
+      if (item.back) layers(art, item, true);
+      else art.textContent = kindNames[item.kind] + '　·　' + item.cols + ' 格';
+      if (room().favorites.includes(item.id)) art.append(node('b', '★'));
+      button.append(art, node('strong', item.name), node('small',
+        kindNames[item.kind] + '　/　' + (item.back ? '已导入' : '缺底图')));
       button.onclick = () => {
-        list.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
-        button.setAttribute('aria-pressed', 'true');
+        const previous = list.querySelector('[aria-pressed=true]');
+        if (previous) {
+          previous.setAttribute('aria-pressed', 'false');
+          previous.tabIndex = -1;
+        }
         current = item;
-        renderDetail();
-        renderRoom();
+        button.setAttribute('aria-pressed', 'true');
+        button.tabIndex = 0;
+        detail();
       };
       return button;
     }));
     list.scrollTop = scroll;
-    if (resetScroll && current) list.querySelector('[aria-pressed="true"]').scrollIntoView({ block:'nearest' });
-    renderDetail();
-  }
-
-  function layers(host, row) {
-    for (const src of [row.back, row.front]) {
-      if (!src) continue;
-      const img = node('img');
-      Object.assign(img, { alt: '', draggable: false, src });
-      img.onerror = () => { if (host.isConnected) write('图片读取失败，请重新导入原图', true); };
-      host.append(img);
-    }
-  }
-
-  function markers(host, row) {
-    host.querySelectorAll('i').forEach(i => i.remove());
-    const mark = (type, x, y) => {
-      const dot = node('i', null, type);
-      dot.style.left = x * 100 + '%';
-      dot.style.top = y * 100 + '%';
-      host.append(dot);
-    };
-    if (row.sit) for (const x of Furniture.slots(row)) mark('f-seat', x, row.seat);
-    if (row.sleep) mark('f-bed', row.pillow, row.bed);
-  }
-
-  function renderDetail() {
+    if (reset) list.querySelector('[aria-pressed=true]')?.scrollIntoView({ block:'nearest' });
     el('empty').hidden = !!current;
     el('detail').hidden = !current;
-    el('calibration').hidden = !current?.back;
+    if (current) detail();
+  }
+
+  function showTags() {
     if (!current) return;
+    const { kind, cols, rows, depth, sit, sleep, seats, back, verified } = current;
+    const tags = el('tags');
+    tags.replaceChildren(tag(kindNames[kind]), tag([cols, depth, rows].join(' × ') + ' 格'));
+    if (sit) tags.append(tag('可坐 · ' + seats + ' 座', 'good'));
+    if (sleep) tags.append(tag('建议试躺', 'good'));
+    if (back) tags.append(tag(verified ? '已校准' : '待复核', verified ? 'good' : 'warn'));
+    const clips = live?.available;
+    if (clips) {
+      if (sit && !clips.includes('sit')) tags.append(tag('当前造型缺坐姿', 'warn'));
+      if (sleep && !clips.includes('sleep')) tags.append(tag('当前造型缺睡姿', 'warn'));
+    }
+  }
+
+  function scopeName() {
+    return local() ? petLabel(activePet()) : '全局默认';
+  }
+
+  function detail() {
     const item = current;
     const favorite = room().favorites.includes(item.id);
-    el('name').textContent = item.name;
+    const prefs = preferences();
     el('star').textContent = favorite ? '★ 已收藏' : '☆ 收藏';
     el('star').setAttribute('aria-pressed', String(favorite));
-    el('meta').textContent = [item.theme, kindNames[item.kind], [item.cols, item.depth, item.rows].join(' × ') + ' 格'].join(' · ');
+    el('name').textContent = item.name;
+    el('meta').textContent = item.theme || '未分主题';
     el('id').textContent = item.id;
     el('back').textContent = item.back ? '更换原图' : '导入原图';
+    el('back').classList.toggle('f-main', !item.back);
     el('front').textContent = item.front ? '更换前层' : '导入前层';
-    el('front').disabled = !item.back;
+    el('front').disabled = el('removal').hidden = !item.back;
     el('clear-front').hidden = !item.front;
-    el('clear-back').hidden = !item.back;
-    for (const k of ['sit', 'sleep']) {
-      const button = el('use-' + k);
-      button.disabled = !(item.back && item[k]);
-      button.setAttribute('aria-pressed', String(preferences()[k] === item.id));
-    }
+    el('place').disabled = el('try').disabled = !item.back;
     const stage = el('stage');
     stage.replaceChildren();
-    if (!item.back) {
-      stage.append(node('strong', '尚未导入原图'), node('span', '导入后可预览并校准坐卧位置'));
-      return;
+    if (item.back) layers(stage, item);
+    else stage.textContent = '尚未导入底图';
+    showTags();
+    for (const phase of ['sit', 'sleep']) {
+      const button = el('use-' + phase);
+      button.disabled = !item.back || !item[phase];
+      button.setAttribute('aria-pressed', String(prefs[phase] === item.id));
     }
-    const picture = node('div', null, 'f-picture');
-    const dimensions = node('span');
-    function resize(width) {
-      const size = Furniture.dimensions({ ...item, width });
-      dimensions.textContent = size.width + ' × ' + size.height + ' px';
-      picture.style.aspectRatio = String(item.ratio);
-      picture.style.width = Math.min(size.width, 136 * item.ratio) + 'px';
-    }
-    resize(item.width);
-    layers(picture, item);
-    markers(picture, item);
-    stage.append(picture);
-    const legend = node('div', null, 'f-legend');
-    if (item.sit) legend.append(node('span', '● 座面', 'f-seat'));
-    if (item.sleep) legend.append(node('span', '◆ 枕位', 'f-bed'));
-    legend.append(node('span', item.front ? '双层' : '单层'), dimensions);
-    stage.append(legend);
-    const tune = (key, value) => editRoom('tuning', entries => [
-      ...entries.filter(e => e.id !== item.id),
-      { ...entries.find(e => e.id === item.id), id:item.id, [key]:value },
-    ]);
-    const adjust = (key, title, spec) => field('tuning', key, title, item[key], spec, tune,
-      value => key === 'width' ? resize(value) : markers(picture, { ...item, [key]:value }));
-    el('tuning').replaceChildren();
-    adjust('sit', '允许坐下');
-    adjust('sleep', '允许躺下');
-    adjust('width', '基准宽度', { min:80, max:380, px:true });
-    if (item.sit) {
-      adjust('seats', '座位数量', [[1, '单座'], [2, '双座']]);
-      adjust('seat', '座面高度', { min:0, max:100 });
-    }
-    if (item.sleep) {
-      adjust('bed', '床垫高度', { min:0, max:100 });
-      adjust('pillow', '枕心位置', { min:10, max:90 });
-    }
+    el('use-hint').textContent = !item.back ?
+      '目录不含图片，请导入有权使用的原图。前层可遮住扶手、床沿后方的身体。' :
+      '选用范围 · ' + scopeName() + (prefs.mode === 'fixed' ? '。设为坐具或睡具将切回随休息出现。' : '。共享布局可在桌面布置中调整。');
   }
 
-  function editPlacement(key, patch) {
-    editRoom('placements', rows => rows.map(p => p.key === key ? { ...p, ...patch } : p));
-  }
-
-  function onDisplay(id) {
-    const primary = displays.find(d => d.primary)?.id;
-    return room().placements.filter(p => (p.display === 'primary' ? primary : p.display) === id);
-  }
-
-  function updateAddButton() {
-    const connected = displays.some(d => d.id === el('display').value);
-    const full = room().placements.length >= 24;
-    el('add').disabled = !current?.back || !connected || full;
-    el('add').textContent = full ? '已摆满 24 件' : '＋ 摆放所选家具';
-  }
-
-  function renderRoom() {
-    if (el('room').hidden) return;
-    const screen = el('display');
-    const previous = screen.value;
-    const paths = displays.map(d => new Option(
-      (d.primary ? '主屏 · ' : '') + d.name + ' · ' + d.width + ' × ' + d.height, d.id,
-    ));
-    // Allow stale placements to be withdrawn even after unplugging a monitor.
-    for (const id of new Set(room().placements.map(p => p.display))) {
-      if (id !== 'primary' && !displays.some(d => d.id === id)) paths.push(new Option('未连接 · ' + id, id));
+  function render(next, force = false, selectedId) {
+    if (cfg?.activePetId !== next?.activePetId || cfg?.operatorId !== next?.operatorId) {
+      trialVersion++;
+      trial = live = null;
+      el('result').textContent = '';
     }
-    screen.replaceChildren(...paths);
-    screen.value = paths.some(o => o.value === previous) ? previous : (displays.find(d => d.primary) || displays[0])?.id;
-    const display = displays.find(d => d.id === screen.value);
-    const rows = onDisplay(screen.value);
-    const selected = rows.find(p => p.key === placement) || rows[0];
-    placement = selected?.key;
-    updateAddButton();
-    const board = el('board');
-    const position = el('position');
-    board.replaceChildren();
-    position.replaceChildren();
-    el('key').replaceChildren();
-    el('instance').hidden = !selected;
-    if (!selected) {
-      board.append(node('span', current?.back ? '点击「摆放所选家具」添加' + current.name : '先在目录中选一件有原图的家具'));
-      return;
-    }
-    const area = display?.width || 1920;
-    for (const [index, p] of rows.entries()) {
-      const item = items.find(i => i.id === p.id);
-      if (!item) continue;
-      const label = (index + 1) + ' · ' + item.name + (item.back ? '' : '（待导入）');
-      el('key').add(new Option(label, p.key));
-      const button = node('button');
-      button.type = 'button';
-      button.id = 'furniture-piece-' + p.key;
-      button.title = label;
-      button.setAttribute('aria-label', label + '，左右方向键调整位置');
-      button.setAttribute('aria-pressed', String(p === selected));
-      const size = scale => Furniture.dimensions(item, Math.min(scale, area / item.width));
-      const update = (x, scale) => {
-        const { width, height } = size(scale);
-        button.style.left = furniturePosition(x, width, area) * 100 + '%';
-        button.style.width = width / area * 100 + '%';
-        button.style.aspectRatio = width + '/' + height;
-      };
-      update(p.x, p.scale);
-      layers(button, item);
-      if (p.flip) button.className = 'f-flipped';
-      button.append(node('span', String(index + 1)));
-      board.append(button);
-
-      const choose = () => {
-        placement = p.key;
-        renderRoom();
-        el('piece-' + p.key)?.focus({ preventScroll:true });
-      };
-      button.onkeydown = event => {
-        if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
-        event.preventDefault();
-        placement = p.key;
-        const delta = (event.key === 'ArrowLeft' ? -1 : 1) * (event.shiftKey ? .05 : .01);
-        editRoom('placements', entries => entries.map(row => row.key !== p.key ? row :
-          { ...row, x:furniturePosition(row.x, size(row.scale).width, area, delta) }));
-      };
-      button.onclick = event => { if (event.detail === 0) choose(); };
-      button.onpointerdown = event => {
-        if (event.button !== 0 || !event.isPrimary) return;
-        const edge = size(p.scale).width;
-        const start = event.clientX;
-        const center = furniturePosition(p.x, edge, area);
-        let next = center;
-        button.setPointerCapture(event.pointerId);
-        button.classList.add('f-drag');
-        button.onpointermove = move => {
-          next = furniturePosition(center + (move.clientX - start) / board.clientWidth, edge, area);
-          update(next, p.scale);
-        };
-        button.onlostpointercapture = () => {
-          button.onpointermove = button.onlostpointercapture = null;
-          button.classList.remove('f-drag');
-          placement = p.key;
-          if (next !== center) editPlacement(p.key, { x:next });
-          else choose();
-        };
-        button.onpointercancel = () => { next = center; };
-      };
-
-      if (p !== selected) continue;
-      el('flip').checked = p.flip;
-      const width = size(p.scale).width;
-      const center = furniturePosition(p.x, width, area);
-      const move = (key, value) => {
-        const scale = key === 'scale' ? value : p.scale;
-        const x = furniturePosition(key === 'x' ? value : center, size(scale).width, area);
-        editPlacement(p.key, { x, scale });
-      };
-      field('position', 'x', '水平位置', center, furnitureRange(width, area), move, x => update(x, p.scale));
-      field('position', 'scale', '摆件缩放', p.scale, { min:50, max:150 }, move, scale => update(center, scale));
-    }
-    el('key').value = placement;
-  }
-
-  function render(next, force = false) {
-    if (cfg?.activePetId !== next?.activePetId) el('result').textContent = '';
     cfg = next;
-    panel.hidden = !cfg?.furnitureDefaults || !api.furniture;
-    if (panel.hidden) return;
-    const pref = Furniture.preferences(cfg);
-    const pet = cfg.pets.find(p => p.id === cfg.activePetId);
-    const name = petLabel(pet);
-    el('state').textContent = pref.enabled ? (pref.mode === 'fixed' ? '固定摆放' : '随休息出现') : '已关闭 · 导入、收藏与摆放';
-    el('scope').options[1].textContent = name;
-    if (!panel.open) return;
-    const key = JSON.stringify([cfg.activePetId, cfg.furnitureDefaults, cfg.furniture, room(), local()]);
-    if (signature === key && !force) return;
+    el('panel').hidden = !cfg?.furnitureDefaults || !api.furniture;
+    if (el('panel').hidden) return;
+    const active = Furniture.preferences(cfg);
+    el('state').textContent = active.enabled ? '已启用' : '已关闭';
+    el('state').classList.toggle('f-on', active.enabled);
+    el('summary').textContent = petLabel(activePet()) + ' · ' +
+      (active.mode === 'fixed' ? '固定在桌面' : '随休息出现') +
+      ' · 已导入 ' + catalog.filter(i => i.back).length + ' 件 · 摆件 ' + room().placements.length + ' 件';
+    if (desk.hidden) return;
+    const key = JSON.stringify([cfg.activePetId, cfg.operatorId, cfg.scale, cfg.flipX, cfg.routineDefaults, cfg.routine,
+      cfg.furnitureDefaults, cfg.furniture, room(), local(), cfg.pets.map(p => [p.id, p.name, p.operatorId])]);
+    if (key === signature && !force) return;
     signature = key;
     const focus = document.activeElement?.id;
     items = catalog.map(raw => Furniture.item(raw, room()));
-    renderPreferences();
-    browse();
-    renderRoom();
+    menu(el('pet'), cfg.pets.map((p, i) => [p.id, (i + 1) + ' · ' + petLabel(p).replace(/^当前桌宠 · /, '')]), cfg.activePetId);
+    el('scope').options[1].textContent = petLabel(activePet());
+    el('fields-enabled').checked = preferences().enabled;
+    el('enable-follow').replaceChildren(...follow('enabled', '启用家具'));
+    if (page === 'prefs') renderPreferences();
+    if (page === 'gallery') browse();
+    if (page === 'room') layout.render(selectedId);
+    if (page === 'calibration') calibration.render(selectedId);
     if (focus?.startsWith('furniture-')) document.getElementById(focus)?.focus({ preventScroll:true });
+    refreshStatus();
   }
 
-  panel.ontoggle = () => {
-    if (panel.open) {
+  async function navigate(target, item = page === 'gallery' ? current : null) {
+    if (page === 'calibration' && target !== page && !await calibration.leave()) return;
+    if (target !== page) scene.clear();
+    page = target;
+    for (const key of Object.keys(tabs)) {
+      el(key).hidden = key !== page;
+      el('tab-' + key).setAttribute('aria-selected', String(key === page));
+      el('tab-' + key).tabIndex = key === page ? 0 : -1;
+    }
+    el('description').textContent = tabs[page];
+    render(cfg, true, item?.back ? item.id : undefined);
+    desk.scrollTop = 0;
+    el('tab-' + page).focus({ preventScroll:true });
+    if (page === 'gallery') el('list').querySelector('[aria-pressed=true]')?.scrollIntoView({ block:'nearest' });
+  }
+
+  async function open(pet = false) {
+    if (!cfg || el('panel').hidden || el('modal').open) return;
+    if (desk.hidden) {
+      savedScroll = document.getElementById('main-content').scrollTop;
+      shell.hidden = true;
+      desk.hidden = false;
+      onVisibility(true);
+      statusTimer = setInterval(refreshStatus, 2000);
+    }
+    if (pet) el('scope').value = 'pet';
+    await navigate('prefs');
+    library('list');
+  }
+
+  async function close() {
+    if (desk.hidden) return true;
+    if (busy || desk.inert || el('modal').open || el('question').open ||
+        page === 'calibration' && !await calibration.leave()) return false;
+    await queue;
+    clearInterval(statusTimer);
+    trialVersion++;
+    statusVersion++;
+    scene.clear();
+    desk.hidden = true;
+    shell.hidden = false;
+    onVisibility(false);
+    const main = document.getElementById('main-content');
+    main.scrollTop = savedScroll;
+    el('open').focus({ preventScroll:true });
+    return true;
+  }
+
+  el('open').onclick = () => open();
+  el('return').onclick = close;
+  desk.onkeydown = event => {
+    if (event.key !== 'Escape' || el('modal').open || el('question').open) return;
+    if (event.target === el('search') && event.target.value) return;
+    event.preventDefault();
+    close();
+  };
+  for (const [index, key] of Object.keys(tabs).entries()) {
+    const button = el('tab-' + key);
+    button.onclick = () => navigate(key);
+    button.onkeydown = event => {
+      const names = Object.keys(tabs);
+      const dest = { ArrowLeft:index - 1, ArrowRight:index + 1, Home:0, End:names.length - 1 }[event.key];
+      if (dest == null) return;
+      event.preventDefault();
+      navigate(names[(dest + names.length) % names.length]);
+    };
+  }
+  el('pet').onchange = async event => {
+    const id = event.target.value;
+    desk.inert = true;
+    try {
+      await queue;
+      render(await api.selectPet(id));
+    } catch (err) {
+      write(err.message, true);
       render(cfg, true);
-      library('list');
+    } finally {
+      desk.inert = false;
+      el('pet').focus({ preventScroll:true });
     }
   };
   el('scope').onchange = () => { write(''); render(cfg, true); };
+  el('fields-enabled').onchange = event => save({ enabled:event.target.checked });
   el('reset').onclick = () => save(local()
     ? Object.fromEntries(Object.keys(Furniture.defaults).map(k => [k, null]))
     : Furniture.defaults);
-  el('refresh').onclick = () => library('list');
-  el('folder').onclick = () => library('folder');
+  for (const mode of ['follow', 'fixed']) el(mode).onclick = () => save({ mode });
+  el('manage').onclick = () => navigate(preferences().mode === 'fixed' ? 'room' : 'gallery');
+  el('to-fixed').onclick = () => navigate('prefs');
+  for (const action of ['sit', 'sleep', 'auto']) el('preview-' + action).onclick = () => preview(action);
+  el('refresh').onclick = el('reload').onclick = () => library('list');
+  el('folder').onclick = () => {
+    if (calibration.dirty()) return write('请先保存或取消本件校准。', true);
+    imports.chooser();
+  };
   for (const layer of ['back', 'front']) {
-    el(layer).onclick = () => library('import', current.id, layer);
+    el(layer).onclick = () => imports.pick('import', current.id, layer);
     el('clear-' + layer).onclick = () => library('remove', current.id, layer);
   }
-  const filter = () => { browse(true); renderRoom(); };
-  el('search').oninput = filter;
-  for (const key of ['theme', 'kind', 'filter']) el(key).onchange = filter;
-  el('clear').onclick = () => {
-    for (const key of ['search', 'theme', 'kind', 'filter']) el(key).value = '';
-    filter();
+  el('search').oninput = () => browse(true);
+  for (const key of ['theme', 'filter', 'ability']) el(key).onchange = () => browse(true);
+  for (const btn of el('kind').children) btn.onclick = () => { kind = btn.value; browse(true); };
+  el('clear').onclick = el('empty-clear').onclick = () => { clearFilters(); browse(true); };
+  el('list').onkeydown = event => {
+    const list = event.currentTarget;
+    const cards = [...list.children];
+    const index = cards.indexOf(event.target);
+    if (index < 0) return;
+    const row = getComputedStyle(list).gridTemplateColumns.split(' ').length;
+    const target = { ArrowRight:index + 1, ArrowLeft:index - 1, ArrowDown:index + row, ArrowUp:index - row,
+      Home:0, End:cards.length - 1 }[event.key];
+    if (target == null) return;
+    event.preventDefault();
+    const next = cards[Math.min(cards.length - 1, Math.max(0, target))];
+    next.focus();
+    next.click();
   };
   el('star').onclick = () => {
     const id = current.id;
     editRoom('favorites', list => list.includes(id) ? list.filter(i => i !== id) : [...list, id]);
   };
-  el('untune').onclick = () => {
-    const id = current.id;
-    editRoom('tuning', entries => entries.filter(t => t.id !== id));
-  };
-  for (const posture of ['sit', 'sleep']) {
-    el('use-' + posture).onclick = () => save({ [posture]:current.id });
-  }
-  el('display').onchange = renderRoom;
-  el('key').onchange = () => { placement = el('key').value; renderRoom(); };
-  el('add').onclick = () => {
-    const display = el('display').value;
-    const area = displays.find(d => d.id === display)?.width;
-    if (!area || !current?.back) return;
-    const id = current.id;
-    const width = Furniture.dimensions(current, Math.min(1, area / current.width)).width;
-    const key = crypto.getRandomValues(new Uint32Array(4)).join('-');
-    editRoom('placements', entries => {
-      if (entries.length >= 24) return entries;
-      placement = key;
-      const x = furniturePosition(furnitureGap(onDisplay(display)), width, area);
-      return [...entries, { key, id, display, x, scale:1, flip:false }];
-    });
-  };
-  el('flip').onchange = () => editPlacement(placement, { flip:el('flip').checked });
-  el('remove').onclick = () => {
-    const key = placement;
-    editRoom('placements', entries => entries.filter(p => p.key !== key));
-  };
-  for (const action of ['sit', 'sleep', 'auto']) {
-    el('preview-' + action).onclick = async () => {
-      const petId = cfg.activePetId;
-      try {
-        await queue;
-        const result = await api.furniture('preview', petId, action);
-        if (cfg.activePetId === petId) el('result').textContent = result.message;
-      } catch (err) {
-        el('result').textContent = err.message;
+  for (const phase of ['sit', 'sleep']) {
+    el('use-' + phase).onclick = async () => {
+      const { id, name } = current;
+      const target = local() && cfg.activePetId;
+      const patch = { [phase]:id };
+      if (preferences().mode === 'fixed') {
+        if (!await question('切回随休息出现？', '选用「' + name + '」将更改' + scopeName() + '的使用方式。保留原桌面布局。', '切换并选用')) return;
+        patch.mode = 'follow';
       }
+      await save(patch, target);
     };
   }
-  return render;
+  el('try').onclick = () => navigate('calibration', current);
+  el('place').onclick = () => navigate('room', current);
+
+  window.addEventListener('beforeunload', event => {
+    if (!desk.hidden && calibration.dirty()) event.preventDefault();
+  });
+  window.addEventListener('pagehide', () => {
+    clearInterval(statusTimer);
+    scene.destroy();
+  }, { once:true });
+  return Object.assign(render, { open, close, refresh:() => library('list') });
 }
 
-if (typeof module !== 'undefined') module.exports = {
-  matchingFurniture, furnitureChoices, furniturePosition, furnitureRange, furnitureGap,
-};
+if (typeof module !== 'undefined') {
+  const { furniturePosition, furnitureRange, furnitureGap } = require('./furnitureLayout');
+  module.exports = { matchingFurniture, completeThemes, furnitureChoices, furniturePosition, furnitureRange, furnitureGap };
+}

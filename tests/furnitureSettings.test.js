@@ -69,3 +69,66 @@ test('position slider and first key press start at the visible center after resi
   assert.equal(furniturePosition(.05, 240, 1200, -.01), .1);
   assert.equal(furniturePosition(.9, 360, 1200), .85);
 });
+
+test('complete themes and ability filters cover real catalog metadata and intersect with status', () => {
+  const { completeThemes } = require('../src/renderer/furnitureSettings');
+  assert.equal(completeThemes(rows).size, 6);
+  assert.equal(filter({ ability:'sleep' }).length, 64);
+  assert.equal(filter({ ability:'double' }).length, 15);
+  assert.deepEqual(filter({ theme:'complete', ability:'double', filter:'imported' }), [sofa]);
+  assert.equal(filter({ theme:'未分主题' }).length, 13);
+  const checked = [{ ...chair, verified:true }, bed, leather];
+  assert.deepEqual(matchingFurniture(checked, { query:'', filter:'review' }, []), [bed]);
+  assert.deepEqual(matchingFurniture(checked, { query:'', filter:'verified' }, []), checked.slice(0, 1));
+});
+
+test('layout measures actual footprints, merges overlaps and handles a display edge', () => {
+  const { overlaps } = require('../src/renderer/furnitureLayout');
+  const edge = { x:0, fraction:.4 };
+  const adjacent = { x:.5, fraction:.2 };
+  assert.equal(furnitureGap([edge, adjacent]), .8);
+  assert.equal(overlaps([edge, adjacent]), false);
+  assert.equal(overlaps([edge, { ...adjacent, x:.45 }]), true);
+  assert.equal(furnitureGap([edge, { x:.1, fraction:.1 }]), .7);
+});
+
+test('single-item preview drafts never replace library URLs or the catalog source', () => {
+  const { values, changed } = require('../src/renderer/furnitureCalibration');
+  const draft = values(sofa);
+  assert.equal(changed(sofa, draft), false);
+  assert.equal('back' in draft, false);
+  draft.pillow = .36;
+  draft.bed = .55;
+  assert.equal(changed(sofa, draft), true);
+  assert.equal(sofa.pillow, .22);
+  assert.equal(changed(sofa, values(sofa)), false);
+});
+
+test('import resolves competing replacements and rechecks a front against the selected back', () => {
+  const { select, conflicts } = require('../src/renderer/furnitureImport');
+  const a = { key:'one', id:chair.id, layer:'back', w:100, h:120 };
+  const b = { ...a, key:'two', h:180 };
+  const front = { ...a, key:'three', layer:'front', back:{ w:100, h:180 } };
+  const entries = [a, b, front], keys = new Set();
+  assert.ok(conflicts(entries, keys).has(front.key));
+  select(entries, keys, a, true);
+  assert.equal(conflicts(entries, keys).size, 0);
+  select(entries, keys, b, true);
+  assert.deepEqual([...keys], [b.key]);
+  assert.ok(conflicts(entries, keys).has(front.key));
+});
+
+test('binding and retry cannot silently recheck a skipped replacement or a new conflict', () => {
+  const { selection } = require('../src/renderer/furnitureImport');
+  const previous = { rows:[
+    { key:'back', selected:true }, { key:'front', selected:true },
+    { key:'unknown', error:'未识别' }, { key:'duplicate', selected:true }, { key:'risky' },
+  ] };
+  const next = [
+    ...previous.rows.slice(0, 2), { key:'unknown', selected:true },
+    { key:'duplicate', duplicate:true }, { key:'risky', removeFront:{ w:10,h:10 } },
+  ];
+  const checked = new Set(['front','duplicate','risky']);
+  assert.deepEqual([...selection(next, previous, checked)], ['front','unknown']);
+  assert.deepEqual([...selection(next, null)], ['back','front','unknown']);
+});

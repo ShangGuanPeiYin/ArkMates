@@ -11,7 +11,7 @@ const FurnitureView = (() => {
   }
 
   function createLayers(back, front) {
-    const placed = new Map(), portable = new Map();
+    const placed = new Map(), portable = new Map(), hints = new Map();
 
     function image(layer, url) {
       const img = layer.ownerDocument.createElement('img');
@@ -72,7 +72,24 @@ const FurnitureView = (() => {
       if (!plan || plan.fixed) return remove(portable, owner);
       show(portable, owner, owner, plan, x + plan.dx - plan.width / 2, y + plan.dy - plan.height);
     }
-    return { layout, follow, clear(owner) { layout(owner, []); remove(portable, owner); } };
+    function hint(owner, point) {
+      let marker = hints.get(owner);
+      if (!point) {
+        marker?.remove();
+        hints.delete(owner);
+        return;
+      }
+      if (!marker) {
+        marker = front.ownerDocument.createElement('span');
+        marker.className = 'furniture-drop';
+        hints.set(owner, marker);
+        front.append(marker);
+      }
+      marker.textContent = point.phase === 'sleep' ? '松手躺下' : '松手坐下';
+      marker.style.left = point.x + 'px';
+      marker.style.top = point.y + 'px';
+    }
+    return { layout, follow, hint, clear(owner) { layout(owner, []); remove(portable, owner); hint(owner, null); } };
   }
 
   function readable(url) {
@@ -87,8 +104,8 @@ const FurnitureView = (() => {
   function requests(send, check = readable) {
     let version = 0, reserved = false, pending = false;
     function cancel() {
-      if (!reserved) return;
       version++;
+      if (!reserved) return;
       reserved = pending = false;
       send({ phase: 'active' }).catch(() => {});
     }
@@ -97,7 +114,7 @@ const FurnitureView = (() => {
       pending = reserved = true;
       let plan, valid = false;
       try {
-        plan = await send(payload);
+        plan = await send({ ...payload, version: current });
         if (current !== version) return;
         valid = !plan || await check(plan.item.back);
       } catch {
@@ -106,13 +123,13 @@ const FurnitureView = (() => {
       if (current !== version) return;
       if (!valid) {
         cancel();
-        return arrive(null);
+        return arrive(null, 'invalid');
       }
       pending = false;
       reserved = Boolean(plan);
-      arrive(plan || null);
+      arrive(plan || null, plan ? 'arrived' : 'rest');
     }
-    return { start, cancel, get pending() { return pending; } };
+    return { start, cancel, isCurrent: token => token === version, get pending() { return pending; } };
   }
 
   function requestFor(phase, available, night, facing, choice) {

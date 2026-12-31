@@ -1,6 +1,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+const { crc32 } = require('node:zlib');
+const { FurnitureImport, sameSize, destination } = require('./furnitureImport');
 const { validateAsset } = require('./assetValidation');
 const Furniture = require('../furniture');
 const catalog = require('./furnitureCatalog.json');
@@ -17,11 +19,16 @@ function checkContainer(bytes, info) {
     validateAsset('家具.png', bytes);
     let data = false;
     for (let offset = 8; offset < bytes.length;) {
+      const start = offset;
       if (offset + 12 > bytes.length) throw new Error('PNG 数据不完整');
       const chunk = bytes.toString('latin1', offset + 4, offset + 8);
       offset += 12 + bytes.readUInt32BE(offset);
       if (offset > bytes.length) throw new Error('PNG 数据不完整');
-      if (chunk === 'acTL') throw new Error('请选择静态 PNG 图片');
+      if (['acTL', 'fcTL', 'fdAT'].includes(chunk)) throw new Error('请选择静态 PNG 图片');
+      if (chunk === 'IHDR' && start !== 8) throw new Error('PNG 文件头重复');
+      if (crc32(bytes.subarray(start + 4, offset - 4)) !== bytes.readUInt32BE(offset - 4)) {
+        throw new Error('PNG 数据校验失败');
+      }
       if (chunk === 'IDAT') data = true;
       if (chunk === 'IEND' && offset !== bytes.length) throw new Error('PNG 尾部无效');
     }
@@ -85,21 +92,68 @@ function inspect(bytes, size = bytes.length) {
 }
 
 function checkFile(stat) {
-  if (!stat?.isFile() || !stat.size || stat.size > MAX_BYTES) {
-    throw new Error('请选择不超过 8 MB 的本地图片，不支持链接');
-  }
+  if (!stat?.isFile() || stat.nlink !== 1) throw new Error('仅接受本地普通文件，不支持链接');
+  if (!stat.size || stat.size > MAX_BYTES) throw new Error('图片为空或超过 8 MiB');
 }
 
-function sameSize(a, b) {
-  return a?.w === b?.w && a?.h === b?.h;
+// A stable path alone does not identify a file. Check the opened handle and
+// bound the read even if the source grows during inspection.
+async function readLocal(file) {
+  const before = await fs.promises.lstat(file);
+  checkFile(before);
+  const flags = fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK;
+  const handle = await fs.promises.open(file, flags);
+  try {
+    const stat = await handle.stat();
+    checkFile(stat);
+    if (before.dev !== stat.dev || before.ino !== stat.ino) throw new Error('图片已变化，请重新检查');
+    // The WebP validator transfers this buffer to the settings preload.
+    // Use a dedicated backing store, even for tiny files.
+    const bytes = Buffer.alloc(stat.size);
+    let count = 0;
+    while (count < bytes.length) {
+      const { bytesRead } = await handle.read(bytes, count, bytes.length - count);
+      if (!bytesRead) break;
+      count += bytesRead;
+    }
+    const after = await handle.stat();
+    if (count !== stat.size || after.size !== stat.size || after.ctimeMs !== stat.ctimeMs) {
+      throw new Error('图片已变化，请重新检查');
+    }
+    return bytes;
+  } finally { await handle.close(); }
+}
+
+function transparency(bytes, info, decoded) {
+  if (info.type === 'image/webp') {
+    const kind = bytes.toString('latin1', 12, 16);
+    const alpha = (kind === 'VP8L' && (bytes[24] & 16)) || (kind === 'VP8X' && (bytes[20] & 16));
+    return alpha ? 'WebP 含透明通道，请在图鉴中检查背景和边缘' : '未检测到透明通道，可能有背景';
+  }
+  if (!decoded?.toBitmap) return '';
+  const pixels = decoded.toBitmap();
+  if (pixels.length !== info.w * info.h * 4) throw new Error('PNG 实际尺寸不符');
+  let visible = false, transparent = false, edge = false;
+  for (let y = 0, i = 3; y < info.h; y++) {
+    for (let x = 0; x < info.w; x++, i += 4) {
+      if (pixels[i] < 255) transparent = true;
+      if (!pixels[i]) continue;
+      visible = true;
+      if (!x || !y || x === info.w - 1 || y === info.h - 1) edge = true;
+    }
+  }
+  if (!visible) return '图片完全透明，桌面上将不可见';
+  if (!transparent) return '图片没有透明区域，可能带有背景';
+  return edge ? '图像触及画布边缘，请检查是否被裁切' : '';
 }
 
 // Only the file chooser supplies a source path. Both the stored file and
 // protocol route are derived exclusively from known IDs and the two layers.
 class FurnitureLibrary {
-  constructor(directory, decodePng) {
+  constructor(directory, decodePng, decodeWebP) {
     this.directory = directory;
     this.decodePng = decodePng;
+    this.decodeWebP = decodeWebP;
     this.records = new Map();
     this.scan();
   }
@@ -172,8 +226,7 @@ class FurnitureLibrary {
     if (!image?.url || url.href !== image.url) return new Response(null, { status: 404 });
     try {
       const target = this.local(id, layer);
-      checkFile(await fs.promises.lstat(target));
-      const bytes = await fs.promises.readFile(target);
+      const bytes = await readLocal(target);
       const info = inspect(bytes);
       if (info.type !== image.type || !sameSize(image, info)) throw new Error('图片已变化');
       return new Response(bytes, { headers: {
@@ -184,32 +237,74 @@ class FurnitureLibrary {
     }
   }
 
-  async put(id, layer, source) {
-    const target = this.local(id, layer);
-    checkFile(await fs.promises.lstat(source));
-    const bytes = await fs.promises.readFile(source);
+  async readSource(source, withWarnings = false) {
+    const bytes = await readLocal(source);
     const info = inspect(bytes);
-    if (info.type === 'image/png') {
-      if (this.decodePng && !this.decodePng(bytes)) throw new Error('无法解码 PNG 图片');
+    let decoded;
+    if (info.type === 'image/png' && this.decodePng) {
+      decoded = this.decodePng(bytes);
+      if (!decoded || decoded.isEmpty?.()) throw new Error('无法解码 PNG 图片');
     }
+    if (info.type === 'image/webp' && this.decodeWebP && !await this.decodeWebP(bytes, info)) {
+      throw new Error('无法解码 WebP 图片');
+    }
+    return { bytes, info, warning: withWarnings ? transparency(bytes, info, decoded) : '' };
+  }
+
+  async put(id, layer, source) {
+    this.local(id, layer);
+    await this.install(id, { [layer]: await this.readSource(source) });
+  }
+
+  // Prepare a whole pair before replacing either copy. Keep the previous
+  // front for rollback if installing the matching back fails.
+  async install(id, { back, front }, expected) {
     const record = this.records.get(id);
-    if (layer === 'front' && !sameSize(record?.back, info)) {
+    if (front && !sameSize(back?.info || record?.back, front.info)) {
       throw new Error('请先导入底图，前景图宽高须与底图完全相同');
     }
+    const discard = back && record?.front && !sameSize(record.front, back.info);
+    const steps = [];
+    if (front || discard) steps.push({ layer: 'front', image: front });
+    if (back) steps.push({ layer: 'back', image: back });
+    this.local(id, 'back');
     await fs.promises.mkdir(this.directory, { recursive: true });
-    const temporary = target + '.' + randomUUID();
     try {
-      await fs.promises.writeFile(temporary, bytes, { flag: 'wx' });
-      await fs.promises.rename(temporary, target);
-    } catch (err) {
-      await fs.promises.unlink(temporary).catch(() => {});
-      throw err;
-    }
-    this.register(id, layer, info);
-    // A hidden, incompatible front must never reappear when a later back
-    // happens to use the original dimensions. Only remove the library copy.
-    if (layer === 'back' && record?.front && !sameSize(record.front, info)) {
-      await this.remove(id, 'front');
+      for (const step of steps) {
+        step.target = this.local(id, step.layer);
+        const stat = fs.lstatSync(step.target, { throwIfNoEntry: false });
+        if (stat && !stat.isFile()) throw new Error('图库副本异常，不支持链接');
+        if (step.image) {
+          step.temp = step.target + '.' + randomUUID();
+          await fs.promises.writeFile(step.temp, step.image.bytes, { flag: 'wx' });
+        }
+      }
+      if (expected && destination(this, id) !== expected) throw new Error('图库副本已更改，请重新检查');
+      const first = steps[0];
+      if (steps.length === 2 && fs.existsSync(first.target)) {
+        const backup = first.target + '.' + randomUUID();
+        await fs.promises.rename(first.target, backup);
+        first.backup = backup;
+      }
+      try {
+        for (const step of steps) {
+          if (step.temp) await fs.promises.rename(step.temp, step.target);
+          step.done = true;
+        }
+      } catch (error) {
+        if (first.backup) await fs.promises.rename(first.backup, first.target);
+        else if (first.done && first.image) await fs.promises.unlink(first.target);
+        throw error;
+      }
+      for (const { layer, image } of steps) {
+        if (image) this.register(id, layer, image.info);
+        else delete record[layer];
+      }
+      if (first.backup) await fs.promises.unlink(first.backup).catch(e => console.warn('清理旧家具前层失败', e.code));
+    } finally {
+      for (const step of steps) {
+        if (step.temp && !step.done) await fs.promises.unlink(step.temp).catch(() => {});
+      }
     }
   }
 
@@ -225,28 +320,13 @@ class FurnitureLibrary {
   }
 
   async folder(directory) {
-    const files = await fs.promises.readdir(directory, { withFileTypes: true });
-    const names = new Map(files.filter(e => e.isFile()).map(e => [e.name.toLowerCase(), e.name]));
-    const errors = [];
-    let imported = 0;
-    for (const { id, name } of catalog) {
-      let backFailed = false;
-      for (const layer of layers) {
-        const stems = layer === 'back' ? [id + '.back', id] : [id + '.front'];
-        const file = stems.flatMap(s => [s + '.png', s + '.webp']).map(n => names.get(n.toLowerCase())).find(Boolean);
-        if (!file || backFailed) continue;
-        try {
-          await this.put(id, layer, path.join(directory, file));
-          imported++;
-        } catch (err) {
-          backFailed = true;
-          errors.push(name + ' ' + err.message);
-        }
-      }
-    }
-    if (!imported && !errors.length) return '未找到匹配的图片，请按家具编号命名并放在所选目录的第一层';
-    return '已导入 ' + imported + ' 张图片' +
-      (errors.length ? '，失败 ' + errors.length + ' 件。' + errors.slice(0, 3).join('、') : '');
+    const session = await FurnitureImport.open(this, directory);
+    const rows = (session.report()?.rows || []).filter(row => row.id);
+    if (!rows.length) return '未找到匹配的图片，请按家具编号命名并放在所选目录的第一层';
+    const selected = rows.filter(row => row.selected).map(row => row.key);
+    const { imported } = selected.length ? await session.confirm(selected) : { imported: 0 };
+    const failed = rows.length - imported;
+    return '已导入 ' + imported + ' 张图片' + (failed ? '，失败 ' + failed + ' 件' : '');
   }
 }
 

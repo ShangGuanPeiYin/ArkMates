@@ -1,8 +1,9 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, protocol, net, globalShortcut, nativeImage, screen, dialog, shell, powerMonitor } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, MessageChannelMain, protocol, net, globalShortcut, nativeImage, screen, dialog, shell, powerMonitor } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { readAnimationPatch } = require('./animationPatches');
+const { validateWebP } = require('./furnitureWebP');
 const { FurnitureLibrary } = require('./furnitureLibrary');
 const { registerFurnitureIpc } = require('./furnitureIpc');
 const { ConfigStore } = require('./configStore');
@@ -61,6 +62,7 @@ let shortcutUnavailable = false;
 let fullscreenDisplayWatch;
 let fullscreenDisplayProbe;
 let settingsWindow = null;
+let quitting = false;
 let noteWindows;
 let tray = null;
 let restarting = false;
@@ -220,12 +222,13 @@ function registerAssetProtocol() {
 }
 
 function openSettingsWindow(target = false) {
-  const page = target === true ? 'memory' : (['memory', 'lore', 'ai-setup', 'daily'].includes(target) ? target : '');
+  const page = target === true ? 'memory' : (['memory', 'lore', 'ai-setup', 'daily', 'furniture'].includes(target) ? target : '');
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.show();
     settingsWindow.focus();
     if (page === 'daily') settingsWindow.webContents.send('daily:open');
-    if (page === 'lore') settingsWindow.webContents.send('settings:lore');
+    else if (page === 'furniture') settingsWindow.webContents.send('settings:furniture');
+    else if (page === 'lore') settingsWindow.webContents.send('settings:lore');
     else if (page === 'ai-setup') settingsWindow.webContents.send('settings:ai-setup');
     else if (page === 'memory') settingsWindow.webContents.send('settings:memory');
     return;
@@ -247,6 +250,14 @@ function openSettingsWindow(target = false) {
     },
   });
 
+  // Local calibration drafts never enter the config until Save. A native
+  // close or reload should offer the same choice as the in-page Back button.
+  settingsWindow.webContents.on('will-prevent-unload', event => {
+    if (quitting || dialog.showMessageBoxSync(settingsWindow, {
+      type: 'question', message: '放弃未保存的家具校准？',
+      buttons: ['继续编辑', '放弃修改'], defaultId: 0, cancelId: 0,
+    }) === 1) event.preventDefault();
+  });
   settingsWindow.webContents.on('did-finish-load', () => manager.active?.walkGuide.publish());
   settingsWindow.webContents.on('did-start-loading', () => manager.active?.walkGuide.stop());
   settingsWindow.webContents.on('render-process-gone', () => manager.active?.walkGuide.stop());
@@ -279,6 +290,11 @@ function buildContextMenu(id, available = []) {
     ...(daily?.c.enabled ? [dailyMenu(id)] : []),
     { label: '触发行为', submenu: behaviorMenu(available, kind =>
       manager.instances.get(id)?.send('pet:behavior', kind)) },
+    { label: '管理宿舍家具', click: () => {
+      if (!manager.instances.has(id)) return;
+      manager.setActivePet(id);
+      openSettingsWindow('furniture');
+    } },
     { label: chatMenuLabel(chatShortcutEnabled(cfg.ai)), enabled: cfg.ai.chatEnabled, click: () => chatWith(id) },
     { label: cfg.lockPosition ? '解锁此桌宠位置' : '锁定此桌宠位置',
       click: () => manager.updatePet(id, { lockPosition: !cfg.lockPosition }) },
@@ -587,6 +603,7 @@ function registerIpc() {
   });
   registerFurnitureIpc(ipcMain, {
     manager, settings: () => settingsWindow, screen, dialog, library: furnitureLibrary,
+    preview: (pet, kind) => manager.furniture.preview(pet, kind),
   });
   registerSurfaceIpc(ipcMain, manager, {
     chat: chatWith,
@@ -1057,7 +1074,8 @@ app.whenReady().then(async () => {
   });
 
   furnitureLibrary = new FurnitureLibrary(path.join(userDataDir, 'furniture'),
-    bytes => !nativeImage.createFromBuffer(bytes).isEmpty());
+    bytes => nativeImage.createFromBuffer(bytes),
+    (bytes, info) => validateWebP(settingsWindow, MessageChannelMain, bytes, info));
   manager = new PetManager({ BrowserWindow, screen, configStore, context,
     furnitureItems: () => furnitureLibrary.items(),
     settings: () => settingsWindow, changed: publishConfig });
@@ -1188,6 +1206,7 @@ app.on('before-quit', event => {
     event.preventDefault();
     return;
   }
+  quitting = true;
   updates?.stop();
   clearInterval(dailyTimer);
   fullscreenWatch?.stop();

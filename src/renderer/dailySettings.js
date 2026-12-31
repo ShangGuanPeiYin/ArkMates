@@ -1,4 +1,4 @@
-(() => {
+function setupDailySettings(beforeOpen) {
   const root = document.getElementById('daily');
   const api = window.arkPet;
   let state;
@@ -117,7 +117,8 @@
     else if (act === 'reset') run('config', null);
     else if (act) run(act);
   };
-  function open() {
+  async function open() {
+    if (!await beforeOpen()) return;
     document.querySelector('[data-tab=assistant]').click();
     root.scrollIntoView({ block: 'center' });
   }
@@ -128,4 +129,4 @@
   setInterval(() => {
     if (root.offsetWidth && !document.hidden) run('read');
   }, 3000);
-})();
+}

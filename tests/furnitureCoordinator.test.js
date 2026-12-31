@@ -71,12 +71,17 @@ function setup(t, { pets = [pet('a', 0)], placements = [place(chair)], defaults 
   t.after(() => manager.destroyAll());
   manager.initFromConfig();
   for (const win of new Set([...manager.instances.values()].map(instance => instance.petWindow))) win.ready();
-  const ipc = { on() {}, handle(key, fn) { this[key] = fn; } };
+  const ipc = { on(key, fn) { this[key] = fn; }, handle(key, fn) { this[key] = fn; } };
   registerSurfaceIpc(ipc, manager, {});
   const request = (owner, phase, data = {}) => ipc['furniture:request']({ sender: owner.petWindow.webContents },
     owner.id, { phase, sit: true, sleep: true, move: true, ...data });
+  const command = (owner, ...args) => ipc['surface:command']({ sender: owner.petWindow.webContents }, owner.id, ...args);
   const [a, b, c] = manager.instances.values();
-  return { a, b, c, manager, items, request, ipc };
+  return { a, b, c, manager, items, request, ipc, command };
+}
+
+function events(pet, name) {
+  return pet.petWindow.messages.filter(([, id, channel]) => id === pet.id && channel === name).map(row => row.slice(3));
 }
 
 function arrive(instance) {
@@ -120,6 +125,121 @@ test('a single seat is reserved before arrival, while alerts still pause the tri
   assert.equal((await next).key, chair);
 });
 
+test('fixed sit and sleep switches are independent of follow choices including migrated none', async t => {
+  const { a, manager, request } = setup(t, {
+    pets: [pet('a', 420)], placements: [place(bed)], defaults: { sit: 'none', sleep: 'none' },
+  });
+  assert.equal(request(a, 'sit'), null);
+  assert.equal(request(a, 'sleep'), null);
+  manager.updatePet('a', { furniture: { fixedSit: true } });
+  assert.equal(request(a, 'sit').phase, 'sit');
+  assert.equal(request(a, 'drop').phase, 'sit');
+  manager.updatePet('a', { furniture: { fixedSit: false, fixedSleep: true, sit: chair } });
+  assert.equal(manager.furniture.bookings.size, 0);
+  assert.equal(request(a, 'sit'), null);
+  assert.equal(request(a, 'sleep').phase, 'sleep');
+  assert.equal(request(a, 'drop').phase, 'sleep');
+  manager.updatePet('a', { furniture: { mode: 'follow' } });
+  assert.equal(request(a, 'sit').item.id, chair);
+  assert.equal(request(a, 'sleep'), null);
+});
+
+test('settings status uses real actions, same-screen track and seat reservations without taking a seat', async t => {
+  const { a, b, items, manager, request, command } = setup(t, {
+    pets: [pet('a', 0), pet('b', 520)],
+    placements: [place(chair), place(bed, .7), place(sofa, .8, { display: '-8' })],
+  });
+  items.find(row => row.id === bed).back = '';
+  manager.furniture.refresh();
+  const status = () => manager.furniture.status(b);
+  assert.match(status().slots[0].reason, /加载/);
+  command(b, 'furniture-actions', ['sit', 'bogus']);
+  assert.deepEqual(status().available, ['sit']);
+  assert.match(status().slots[0].reason, /缺少行走/);
+  command(b, 'furniture-actions', ['sit', 'sleep', 'move']);
+  assert.equal(status().display, '7');
+  assert.deepEqual(status().track, { min: 56/1200, max: 1144/1200 });
+  assert.equal(status().slots.length, 2);
+  assert.equal(status().slots[0].sittable, true);
+  assert.equal(status().slots[0].sleepable, false);
+  assert.match(status().slots[1].reason, /缺少底图/);
+  assert.equal(manager.furniture.bookings.size, 0);
+  const pending = request(a, 'sit');
+  assert.equal(status().slots[0].reserved, 1);
+  assert.equal(status().slots[0].reachable, false);
+  arrive(a);
+  await pending;
+  assert.equal(status().slots[0].occupied, 1);
+  assert.equal(status().slots[0].reserved, 0);
+  assert.equal(manager.furniture.status(a).key, chair);
+  request(a, 'active');
+  manager.updatePet('b', { lockPosition: true });
+  assert.match(status().slots[0].reason, /锁定/);
+  manager.updatePet('b', { lockPosition: false, walk: { enabled: false } });
+  assert.match(status().slots[0].reason, /关闭自主行走/);
+  manager.updatePet('b', { walk: { enabled: true, maxXRatio: .35 } });
+  assert.match(status().slots[0].reason, /范围/);
+});
+
+test('a drag only highlights an available seat and checks competing arrivals again on release', async t => {
+  const { a, b, manager, request, command } = setup(t, {
+    pets: [pet('a', 0, { walk: { enabled: false } }), pet('b', 420)], placements: [place(bed)],
+  });
+  const hints = () => events(a, 'furniture:hint').map(args => args[0]);
+  command(a, 'furniture-actions', ['sit', 'sleep']);
+  a.pause('drag', true);
+  a.move(50, -100);
+  assert.deepEqual(hints(), []);
+  a.move(350, 0);
+  a.move(1, 0);
+  assert.deepEqual(hints(), [{ key: bed, phase: 'sleep', x: 600, y: 810.9 }]);
+  assert.equal(manager.furniture.bookings.size, 0);
+  request(b, 'sleep');
+  assert.equal(hints().at(-1), null);
+  request(b, 'active');
+  await Promise.resolve();
+  assert.equal(hints().at(-1).phase, 'sleep');
+  request(b, 'sit');
+  a.save();
+  assert.equal(request(a, 'drop'), null);
+  assert.equal(manager.furniture.hints.size, 0);
+  assert.equal(manager.furniture.bookings.get(b.id).plan.key, bed);
+});
+
+test('a timed-out walk releases the seat and retries once only after the last blocker goes away', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { a, b, request, manager } = setup(t, { pets: [pet('a', 0), pet('b', 420)] });
+  const retries = () => events(a, 'furniture:retry');
+  const pending = request(a, 'sit', { version: 6 });
+  a.pause('chat', true);
+  a.pause('alert', true);
+  t.mock.timers.tick(40000);
+  assert.equal(await pending, null);
+  assert.equal(manager.furniture.bookings.size, 0);
+  assert.equal(request(b, 'sit').key, chair);
+  request(b, 'active');
+  a.pause('rest', true);
+  a.pause('chat', false);
+  assert.deepEqual(retries(), []);
+  a.pause('alert', false);
+  a.pause('alert', false);
+  assert.deepEqual(retries(), [[6]]);
+  a.pause('rest', false);
+  const retry = request(a, 'sit', { version: 7, retry: true });
+  a.pause('chat', true);
+  t.mock.timers.tick(40000);
+  assert.equal(await retry, null);
+  a.pause('chat', false);
+  assert.deepEqual(retries(), [[6]]);
+  const last = request(a, 'sit', { version: 8 });
+  a.pause('chat', true);
+  t.mock.timers.tick(40000);
+  assert.equal(await last, null);
+  request(a, 'active');
+  a.pause('chat', false);
+  assert.deepEqual(retries(), [[6]]);
+});
+
 test('two mirrored sofa seats share a prop, lying down needs both and keeps a seated fallback', async t => {
   const { a, b, c, request } = setup(t, {
     pets: [pet('a', 50), pet('b', 700), pet('c', 280)], placements: [place(sofa, .5, { flip: true })],
@@ -140,6 +260,128 @@ test('two mirrored sofa seats share a prop, lying down needs both and keeps a se
   const lying = await alone;
   assert.deepEqual([lying.phase, lying.slot, lying.dx, lying.key], ['sleep', .5, 0, sofa]);
   assert.equal(await request(c, 'sit'), null);
+});
+
+test('a seated sleeper retries on a real vacancy, moving to the same sofa centre without a walk or a snap', async t => {
+  const { a, b, manager, request } = setup(t, {
+    pets: [pet('a', 347), pet('b', 493)], placements: [place(sofa)],
+  });
+  request(a, 'sit');
+  request(b, 'sit');
+  assert.equal(request(a, 'sleep', { version: 12 }).phase, 'sit');
+  request(b, 'sit');
+  await Promise.resolve();
+  assert.deepEqual(events(a, 'furniture:retry'), []);
+  request(b, 'active');
+  await Promise.resolve();
+  assert.deepEqual(events(a, 'furniture:retry'), [[12]]);
+  const start = events(a, 'walk:state').length;
+  const lying = request(a, 'sleep', { version: 13, retry: true });
+  assert.equal(lying.phase, 'sleep');
+  assert.equal(lying.dx, 0);
+  assert.equal(a.walkController.trip, null);
+  assert.equal(a.coordinates().x, 420);
+  assert.equal(manager.pet('a').windowX, 347);
+  assert.equal(events(a, 'pet:actor-pos').at(-1)[0].immediate, false);
+  assert.ok(events(a, 'walk:state').slice(start).every(([state]) => !state.moving));
+  assert.equal(manager.furniture.status(a).slots[0].sleeping, true);
+  assert.equal(request(b, 'sit'), null);
+  await Promise.resolve();
+  assert.equal(events(a, 'furniture:retry').length, 1);
+});
+
+test('a preview reports the actual seat, ignores stale or foreign acknowledgements and preserves missing actions', async t => {
+  const { a, b, manager, request, command, ipc } = setup(t, {
+    pets: [pet('a', 347), pet('b', 493)], placements: [place(sofa)],
+  });
+  const preview = phase => manager.furniture.preview(a, phase);
+  const ticket = () => events(a, 'pet:behavior').at(-1)[1];
+  const reply = status => command(a, 'furniture-result', ticket(), status);
+  const first = preview('sit');
+  const stale = ticket();
+  const second = preview('sit');
+  assert.match((await first).message, /中断/);
+  command(a, 'furniture-result', stale, 'missing');
+  command(b, 'furniture-result', ticket(), 'missing');
+  ipc['surface:command']({ sender: a.petWindow.webContents, senderFrame: {} }, a.id, 'furniture-result', ticket(), 'missing');
+  assert.equal(manager.furniture.previews.size, 1);
+  request(a, 'sit');
+  reply('arrived');
+  assert.deepEqual(await second, { requestId: ticket(), phase: 'sit', id: sofa, key: sofa, message: '已坐在纯色矮沙发左侧' });
+  const missing = preview('sleep');
+  reply('missing');
+  assert.match((await missing).message, /缺少睡眠动作/);
+  assert.equal(manager.furniture.status(a).key, sofa);
+  request(b, 'sit');
+  const seated = preview('sleep');
+  request(a, 'sleep');
+  reply('arrived');
+  const result = await seated;
+  assert.match(result.message, /邻座有人.*坐睡/);
+  assert.equal(result.phase, 'sit');
+  const auto = preview('auto');
+  request(a, 'active');
+  reply('auto');
+  assert.equal((await auto).phase, 'active');
+  const rest = preview('sleep');
+  assert.equal(request(a, 'sleep'), null);
+  reply('rest');
+  assert.match((await rest).message, /原地休息/);
+  const pending = preview('sit');
+  manager.togglePetVisible('a');
+  assert.match((await pending).message, /中断/);
+  assert.equal(manager.furniture.previews.size, 0);
+});
+
+test('a blocked sofa moves its sleeper to a vacant bed, confirming only the resulting furniture', async t => {
+  const { a, b, manager, request, command } = setup(t, {
+    pets: [pet('a', 347), pet('b', 493)], placements: [place(sofa), place(bed,.8)],
+  });
+  request(a, 'sit');
+  request(b, 'sit');
+  const result = manager.furniture.preview(a, 'sleep');
+  const trip = request(a, 'sleep');
+  assert.equal(manager.furniture.status(b).slots[1].reserved, 1);
+  arrive(a);
+  assert.equal((await trip).key, bed);
+  command(a, 'furniture-result', events(a, 'pet:behavior').at(-1)[1], 'arrived');
+  const receipt = await result;
+  assert.equal(receipt.id, bed);
+  assert.match(receipt.message, /邻座有人.*瓷色大床/);
+  assert.equal(manager.furniture.status(b).key, sofa);
+  assert.equal(events(b, 'furniture:retry').length, 0);
+});
+
+test('a seated sleeper without a movement clip keeps its seat when a centre upgrade is unreachable', async t => {
+  const { a, b, manager, request } = setup(t, {
+    pets: [pet('a', 347), pet('b', 493)], placements: [place(sofa)],
+  });
+  request(a, 'sit', { move: false });
+  request(b, 'sit');
+  assert.equal(request(a, 'sleep', { move: false, version: 15 }).phase, 'sit');
+  request(b, 'active');
+  await Promise.resolve();
+  assert.deepEqual(events(a, 'furniture:retry'), []);
+  assert.equal(manager.furniture.status(a).key, sofa);
+  assert.equal(a.coordinates().x, 347);
+});
+
+test('an unacknowledged preview expires, while an actual walk has its own longer deadline', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { a, manager, request, command } = setup(t);
+  const first = manager.furniture.preview(a, 'sit');
+  t.mock.timers.tick(10000);
+  assert.match((await first).message, /超时/);
+  const second = manager.furniture.preview(a, 'sit');
+  const walking = request(a, 'sit');
+  a.pause('alert', true);
+  t.mock.timers.tick(12000);
+  assert.equal(manager.furniture.previews.size, 1);
+  a.pause('alert', false);
+  arrive(a);
+  await walking;
+  command(a, 'furniture-result', events(a, 'pet:behavior').at(-1)[1], 'arrived');
+  assert.equal((await second).id, chair);
 });
 
 test('a daytime seat is nearest, a night seat prefers a compatible bed and remains on it', async t => {
@@ -228,7 +470,7 @@ test('changing capabilities, night priority or furniture preferences supersedes 
   assert.notEqual(night, day);
   assert.equal(await day, null);
   assert.equal(a.walkController.trip.target, 540);
-  manager.updatePet(a.id, { furniture: { sleep: 'none' } });
+  manager.updatePet(a.id, { furniture: { fixedSleep: false } });
   const updated = request(a, 'sit', { night: true });
   assert.notEqual(updated, night);
   assert.equal(await night, null);
@@ -248,6 +490,8 @@ test('follow uses tuned dimensions, actual model capabilities, mirror, favorites
   assert.equal(await request(a, 'drop'), null);
   assert.equal(await request(a, 'sleep', { sleep: false }), null);
   const sitting = await request(a, 'sit', { night: true, facing: -1 });
+  const following = manager.furniture.status(a);
+  assert.deepEqual([following.id, following.key, following.slot, following.flip], [bed, '', .5, true]);
   assert.deepEqual([sitting.item.id, sitting.width, sitting.height, sitting.flip, sitting.opacity], [bed, 180, 90, true, .6]);
   assert.equal(sitting.item.bed, .7);
   assert.equal((await request(a, 'sleep')).item.id, bed);
@@ -400,6 +644,8 @@ test('independent windows on one display carry the two halves of a shared mirror
   const second = request(b, 'sit');
   arrive(b);
   assert.equal((await second).slot, .28);
+  const occupied = manager.furniture.status(b);
+  assert.deepEqual([occupied.id, occupied.key, occupied.slot, occupied.flip], [sofa, sofa, .28, true]);
   assert.deepEqual(layouts(a).at(-1), []);
   assert.equal(layouts(b).at(-1)[0].half, undefined);
   const first = request(a, 'sit');
@@ -415,6 +661,34 @@ test('independent windows on one display carry the two halves of a shared mirror
   assert.deepEqual(layouts(b).at(-1), []);
   assert.equal(layouts(a).at(-1)[0].key, sofa);
   assert.equal(manager.furniture.bookings.size, 0);
+});
+
+test('a non-owner dragging over another window’s bed receives coordinates inside its own band', t => {
+  const { a, b, command, manager } = setup(t, {
+    dual: true, pets: [pet('a', 0), pet('b', 0)], placements: [place(bed)],
+  });
+  assert.notEqual(a.petWindow, b.petWindow);
+  assert.equal(a.petWindow.bounds.y, 0);
+  assert.equal(b.petWindow.bounds.y, 504);
+  const hint = () => events(b, 'furniture:hint').at(-1)[0];
+  const verify = () => {
+    assert.equal(hint().x, 600);
+    assert.equal(hint().y + b.petWindow.bounds.y, 810.9);
+    assert.ok(hint().y > 0 && hint().y < b.petWindow.bounds.height);
+  };
+  command(b, 'furniture-actions', ['sit', 'sleep']);
+  b.pause('drag', true);
+  b.move(420, 0);
+  verify();
+  b.move(0, -190);
+  verify();
+  manager.togglePetVisible(a.id);
+  verify();
+  manager.togglePetVisible(a.id);
+  verify();
+  b.move(-210, 0);
+  assert.equal(hint(), null);
+  assert.ok(b.petWindow.bounds.height <= 516);
 });
 
 test('independent windows select only their own display and convert negative desktop coordinates', async t => {

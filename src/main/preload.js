@@ -1,5 +1,22 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+// Decoding stays in the isolated preload. The page receives neither source
+// paths nor image bytes from this check, only the eventual import report.
+ipcRenderer.on('furniture:decode-webp', async ({ ports }, bytes) => {
+  const port = ports[0];
+  if (!port) return;
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/webp' }));
+    port.postMessage({ width: bitmap.width, height: bitmap.height });
+  } catch {
+    port.postMessage(null);
+  } finally {
+    bitmap?.close();
+    port.close();
+  }
+});
+
 function subscribe(channel, cb) {
   const handler = (_event, data) => cb(data);
   ipcRenderer.on(channel, handler);
@@ -7,6 +24,7 @@ function subscribe(channel, cb) {
 }
 
 contextBridge.exposeInMainWorld('arkPet', {
+  onShowFurniture: cb => subscribe('settings:furniture', cb),
   onDailyOpen: cb => subscribe('daily:open', cb),
   daily: (...args) => ipcRenderer.invoke('daily:action', ...args),
   modelFailure: () => ipcRenderer.send('report:pet', 'model-load'),
