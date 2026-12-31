@@ -207,6 +207,9 @@ function normalizeConfig(input) {
   config.furnitureDefaults = furniture.preferences(input?.furnitureDefaults, true);
   config.furnitureRoom = furniture.room(input?.furnitureRoom);
   delete config.furniture;
+  if (typeof config.arkPetsRoot !== 'string' || !config.arkPetsRoot.trim() || config.arkPetsRoot.includes('\0')) {
+    config.arkPetsRoot = '';
+  }
   config.includeMaximized = config.includeMaximized === true;
   config.hideOnFullscreen = config.hideOnFullscreen === true;
   config.petShortcutEnabled = config.petShortcutEnabled === true && validKey(config.petShortcut);

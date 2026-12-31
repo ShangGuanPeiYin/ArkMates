@@ -70,7 +70,7 @@ ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT、Claude
    - **Windows x64** 运行 Setup 安装程序，或完整解压便携 ZIP 后启动 `ArkMates.exe`。
    - **Ubuntu x64** 在下载目录执行 `sudo apt install ./ArkMates-*-linux-amd64.deb`，或给 .AppImage 添加执行权限后双击运行。X11 下可用 `sudo apt install xdotool wmctrl` 启用窗口检测与切换，Wayland 下自动停用这两项功能。
    - **macOS** Apple 芯片选 arm64，Intel 选 x64。打开 DMG 或解压 ZIP，将 ArkMates 拖入「应用程序」。本版使用临时签名，未经 Apple 公证。若提示「无法验证开发者」，请先核对来源和文件完整性，再参考 [Apple 的首次打开说明](https://support.apple.com/zh-cn/102445)。若提示「已损坏」，请停止打开，重新从本项目发布页下载并核对 SHA-256。若仍失败，请反馈系统版本、芯片型号和下载文件名。窗口检测和切换需要按提示允许辅助功能及自动化权限。
-2. **获取干员目录。** 在「01 干员与素材」点击「在线获取干员目录」。核对保存位置后点击「确认下载」，也可点击「更改目录…」选择或新建文件夹。已有 ArkPets 或 Ark-Models 素材时，点击「选择已有本地文件夹」，选中包含 `models_data.json` 的根目录。
+2. **获取干员目录。** 在「01 干员与素材」点击「在线获取干员目录」。核对默认保存位置，确认下载或点击「更改目录…」选择其他文件夹。已有 ArkPets 或 Ark-Models 素材时，点击「选择已有本地文件夹」，选中包含 `models_data.json` 的根目录。
 3. **选择干员。** 搜索干员，点击带「云端」标记的卡片，确认下载目录后即可下载并部署。已有的本地模型可直接使用。
 4. **按需配置 AI 对话。** 工具监测、桌面巡逻、点击互动和番茄钟都不需要 API Key。如果想和干员聊天，需在「04 番茄钟与对话」点击「配置模型」，填写你自己的模型 API Key（或连接本地 Ollama）。
 
@@ -112,9 +112,11 @@ ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT、Claude
 
 **素材库管理** 默认收起。点击右上角的「素材库管理」，可以选择目录、同步目录、切换下载源，或使用「下载热门(5)」「全部下载」。
 
-**下载位置** Windows 首次下载默认使用 `ArkMates.exe` 所在目录下的 `ark-models`，例如 `D:\ArkMates\ark-models`。安装版更新或卸载时保留这个文件夹。已有素材库的用户继续使用原目录。AppImage 默认保存在文件旁的 `ark-models`，源码版在项目根目录，macOS 和 DEB 版在用户数据目录下。
+**下载位置** Windows 首次下载默认使用 `ArkMates.exe` 所在目录下的 `ark-models`，例如 `D:\ArkMates\ark-models`。如果软件装在 C 盘，首次确认时默认选中「更改目录…」，也可以明确选择「仍下载到 C 盘」。目录不可写时会提示改选，不会自动切换到系统盘。安装版更新或卸载时保留这个文件夹。AppImage 默认保存在文件旁的 `ark-models`，源码版在项目根目录，macOS 和 DEB 版在用户数据目录下。
 
-同步索引、下载单个模型和批量下载前都会显示保存路径，每批只确认一次。取消确认不会发起下载。目录不可写时请改选有写入权限的文件夹。下载成功后会记住所选目录，原有素材不会自动搬移。改到空文件夹下载模型时，程序会复制当前目录索引。想继续使用原来的模型，可以通过「选择目录」切回原素材库。
+**更新后继续使用原目录** 启动时优先读取上次选好的素材库，包括旧版的用户数据目录和其他盘上的自选目录。若原盘未连接或索引损坏，页面会保留原路径并说明当前暂用位置。接回硬盘或修复索引后，在「干员与素材」点「重新读取」即可恢复，下次启动也会自动重试。旧版用户数据目录如果只剩索引且从未选作素材库，仍可用于浏览，首次下载会默认使用安装目录下的 `ark-models`。选择其他本地库前会检查索引。取消选择、索引无效或读取失败都不会覆盖原路径。
+
+同步索引、下载单个模型和批量下载前都会显示保存路径，每批只确认一次。取消确认不会发起下载。目录不可写时请改选有写入权限的文件夹。下载成功后会记住所选目录，原有素材不会自动搬移。批量下载到新目录时，部分失败或取消会保留原目录选择。改到空文件夹下载模型时，程序会复制当前目录索引。想继续使用原来的模型，可以通过「选择目录」切回原素材库。
 
 - **内置下载源** 默认先用 jsDelivr，也可优先选择 GitHub Raw。模型文件连续 12 秒无响应或无新数据、连接失败或校验失败时，自动切换线路。两个首选源都失败时还会尝试 jsDelivr 的 Fastly 和 Gcore 节点。只要数据持续到达，下载超过 25 秒也能继续。
 - **自定义镜像** 请填写以 `http://` 或 `https://` 开头的仓库根地址，根目录中应包含 `models_data.json`。选择自定义镜像后只请求该镜像，地址无效时会显示错误。
@@ -400,7 +402,7 @@ Windows 和 macOS 会监听 Codex 与 DSH 会话目录的变化，合并短时�
 | 会话、摘要和长期记忆 | `%APPDATA%\ArkMates\companion-memory.json` |
 | 干员档案与专属补充 | `%APPDATA%\ArkMates` 下的 `operator-lore.json`、`operator-lore-notes.json` |
 | 同步档案时补充的配音索引 | `%APPDATA%\ArkMates\voice-index.json`，仅记录模型编号和语种 |
-| 模型与目录索引 | 下载前确认的素材目录。Windows 默认使用 `安装目录\ark-models`，旧版已有的 `%APPDATA%\ArkMates\ark-models` 仍可使用 |
+| 模型与目录索引 | 下载前确认的素材目录。Windows 默认使用 `安装目录\ark-models`，自动更新后优先读取 `config.json` 中保存的 `arkPetsRoot`，旧版已有的 `%APPDATA%\ArkMates\ark-models` 仍可使用 |
 | 游戏音频 | 随素材库按需缓存到其下的 `arkmates-audio` |
 
 - **工具监测**只读检查本机会话、日志和审批标记。仅在确认安装或移除审批 Hook 时更新对应工具配置。监测本身不会把工具对话或代码发给模型。
@@ -490,6 +492,7 @@ ArkMates/
 │   │   ├── furnitureLibrary.js / furnitureImport.js / furnitureIpc.js  # 本地图库与导入检查
 │   │   ├── furnitureWebP.js       # 通过隔离的设置页预加载脚本校验 WebP 解码
 │   │   ├── furnitureCoordinator.js  # 按屏摆放、寻座、预留与释放
+│   │   ├── assetLocation.js        # 原目录重读、目录选择与在线同步
 │   │   ├── assetRoot.js            # 下载路径确认、旧库识别与新目录初始化
 │   │   ├── assetCatalog.js         # 本地与云端索引、模型内容去重、骨骼格式识别、贴图路径与 PMA 标记处理
 │   │   ├── assetDownloader.js      # 流式进度、断流换源、取消、原子写入与批量统计
@@ -560,7 +563,8 @@ ArkMates/
 | [releaseNotes.test.js](./tests/releaseNotes.test.js) | 版本匹配、日志分组、发布正文生成、弹窗摘要、旧版本兼容与手动回看 |
 | [audioCache.test.js](./tests/audioCache.test.js) | 日常语音与通知隔离、双源下载去重、中日配回退、独立音量与继承、零音量跳过、工具覆盖、本地文件安全、空闲和系统唤醒、高延迟设备、坏缓存修复、慢下载、播放停滞、备用音顺序与连点取消 |
 | [voiceCatalog.test.js](./tests/voiceCatalog.test.js) | 随机选项门槛与逐次抽取、逐条核对语种路径、单语与联动原声、全局及桌宠偏好、换装、试听、信赖触摸、双源缺失、离线复用与档案更新 |
-| [assetRoot.test.js](./tests/assetRoot.test.js) | 默认位置、已有素材库、取消确认、不可写时重选、新目录下载与复用 |
+| [assetRoot.test.js](./tests/assetRoot.test.js) | 跨安装位置恢复、损坏索引保护、C 盘提示、不可写时重选、新目录下载与复用 |
+| [assetLocation.test.js](./tests/assetLocation.test.js) 与 [设置页测试](./tests/assetLocationUI.test.js) | 首次在线获取时核对默认位置与实际落盘路径。原盘离线时保留选择，接回后可重读，失败或取消后仍使用当前库 |
 | [assets.test.js](./tests/assets.test.js) | 大小写兼容、离线素材识别、断点补下载、慢速贴图进度、无响应与断流换源、传输中取消、压缩响应、长度校验、截断 PNG 补下、自定义镜像、空索引保护、特殊字符与无后缀骨骼、目录越界、写入失败清理、批量失败统计与错误原因 |
 | [monitors.test.js](./tests/monitors.test.js) | 配置持久化、默认值合并及 Antigravity、Codex 和 DSH 状态识别 |
 | [codeMonitors.test.js](./tests/codeMonitors.test.js) | MiniMax 新旧数据库、Kimi 两代会话、MiMo 工具步骤与审批 Hook、七款工具并发和独立通知音 |

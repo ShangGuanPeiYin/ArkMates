@@ -60,6 +60,7 @@ contextBridge.exposeInMainWorld('arkPet', {
   getOperatorAssets: (id) => ipcRenderer.invoke('catalog:get', id),
   getCatalogMeta: () => ipcRenderer.invoke('catalog:meta'),
   pickAssetFolder: () => ipcRenderer.invoke('catalog:pick-folder'),
+  retryAssetFolder: () => ipcRenderer.invoke('catalog:retry-folder'),
   syncCatalogIndex: (opts) => ipcRenderer.invoke('catalog:sync-index', opts),
   downloadOperator: (id) => ipcRenderer.invoke('catalog:download-operator', id),
   downloadBatch: (mode) => ipcRenderer.invoke('catalog:download-batch', mode),

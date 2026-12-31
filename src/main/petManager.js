@@ -507,7 +507,7 @@ class PetManager {
     instance.send('monitor:status', { ...event, activeTools, approvalTools, speaker, state });
   }
 
-  sync(prev, next) {
+  sync(prev, next, refreshAssets = false) {
     this.furniture.sync(prev, next);
     for (const pet of next.pets) {
       const i = this.instances.get(pet.id);
@@ -521,7 +521,7 @@ class PetManager {
         this.sendStatus(pet, { state: 'idle' });
       }
       if (!pet.visible || !pet.reminders.receiveReminders) i.send('reminder:pomodoro-state', { active: false });
-      i.send('config:changed', this.store.getAll(pet.id), old?.operatorId !== pet.operatorId);
+      i.send('config:changed', this.store.getAll(pet.id), refreshAssets || old?.operatorId !== pet.operatorId);
     }
   }
 

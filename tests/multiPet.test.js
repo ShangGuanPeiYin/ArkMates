@@ -45,6 +45,20 @@ function fixture(t, platform) {
   return manager;
 }
 
+test('a reconnected library refreshes every pet even when root and operator IDs stay unchanged', t => {
+  const manager = fixture(t, 'win32');
+  manager.addPet();
+  const sent = [];
+  for (const pet of manager.instances.values()) {
+    pet.send = (channel, config, refresh) => {
+      if (channel === 'config:changed') sent.push([pet.id, config.operatorId, refresh]);
+    };
+  }
+  const cfg = manager.store.getAll();
+  manager.sync(cfg, cfg, true);
+  assert.deepEqual(sent, cfg.pets.map(pet => [pet.id, pet.operatorId, true]));
+});
+
 test('a full-screen display switches only its own pets to the full display bounds', t => {
   const manager = fixture(t, 'darwin');
   const pet = manager.active;

@@ -1,4 +1,74 @@
 (function () {
+  // A temporary catalog can be usable while the saved drive is offline.
+  // Display both locations, but let main decide which saved path to retry.
+  function bindAssetLocation(doc, api, refreshFolder, notify) {
+    const byId = id => doc.getElementById(id);
+    const retry = byId('btn-retry-folder');
+    const sync = byId('btn-onboard-sync');
+    const error = byId('asset-retry-error');
+    const setPath = (id, path) => {
+      const node = byId(id);
+      node.textContent = node.title = path;
+    };
+    let pending = '';
+
+    retry.addEventListener('click', async () => {
+      if (!pending || retry.disabled) return;
+      const requested = pending;
+      retry.disabled = true;
+      retry.textContent = '正在读取…';
+      error.textContent = '';
+      let restored = false;
+      try {
+        const result = await api.retryAssetFolder();
+        if (pending !== requested) return;
+        if (!result?.ok) {
+          error.textContent = result?.error || '仍无法读取原素材目录，请检查连接和目录权限。';
+          return;
+        }
+        restored = true;
+        await refreshFolder(result.meta);
+        notify('已重新读取原素材目录');
+      } catch (err) {
+        if (restored) notify(err.message);
+        else if (pending === requested) error.textContent = err.message;
+      } finally {
+        retry.disabled = false;
+        retry.textContent = '重新读取';
+      }
+    });
+
+    return meta => {
+      const hasIndex = Boolean(meta?.hasIndex);
+      const target = hasIndex ? meta.root : meta?.downloadRoot || meta?.defaultCacheRoot || meta?.root;
+      pending = meta?.pendingRoot || '';
+      const sameDestination = !hasIndex && !!pending && target === pending;
+      error.textContent = '';
+      setPath('asset-root-path', meta?.root || '未配置（点击在线同步或选择本地目录）');
+      byId('asset-onboarding').classList.toggle('hidden', hasIndex && !pending);
+      byId('asset-location-title').textContent = pending ? '原素材目录暂时无法读取' : '尚未配置干员素材库';
+      const hint = byId('asset-location-hint');
+      hint.textContent = pending
+        ? '请确认存储设备已连接、目录内的 models_data.json 可用，再点击「重新读取」。'
+        : '在线获取前可更改保存位置或新建文件夹。已有素材可直接选择本地文件夹。';
+      if (sameDestination) hint.textContent += '在线获取默认使用原目录。';
+      byId('asset-previous').classList.toggle('hidden', !pending);
+      setPath('asset-previous-path', pending);
+      byId('asset-target').classList.toggle('hidden', !target || sameDestination);
+      byId('asset-target-label').textContent = hasIndex ? '暂用目录' : '默认下载位置';
+      setPath('asset-target-path', target || '');
+      retry.classList.toggle('hidden', !pending);
+      sync.classList.toggle('hidden', hasIndex);
+      sync.classList.toggle('btn-primary', !pending);
+      sync.classList.toggle('btn-ghost', !!pending);
+    };
+  }
+
+  if (typeof document === 'undefined') {
+    module.exports = { bindAssetLocation };
+    return;
+  }
+
   const navBtns = document.querySelectorAll('.nav-btn');
   const panels = document.querySelectorAll('.tab-panel');
   const saveStatus = document.getElementById('save-status');
@@ -17,10 +87,10 @@
 
   const assetDrawer = document.getElementById('asset-bar-drawer');
   const btnToggleAssets = document.getElementById('btn-toggle-asset-bar');
-  const assetOnboarding = document.getElementById('asset-onboarding');
+  const renderAssetLocation = bindAssetLocation(document, window.arkPet, refreshFolder, flashSaved);
   const btnOnboardSync = document.getElementById('btn-onboard-sync');
   const btnOnboardFolder = document.getElementById('btn-onboard-folder');
-  const assetRootPath = document.getElementById('asset-root-path');
+  const btnRetryFolder = document.getElementById('btn-retry-folder');
   const btnPickFolder = document.getElementById('btn-pick-folder');
   const btnSyncIndex = document.getElementById('btn-sync-index');
   const btnDlStarter = document.getElementById('btn-dl-starter');
@@ -295,7 +365,10 @@
       });
       if (!saved) return flashSaved('已取消下载');
       if (!create && saved.activePetId !== target) {
-        await loadPreviewOperator(saved.operatorId);
+        // A download may have switched the shared library while the user
+        // selected another pet. Refresh the current pet and its list too.
+        if (skin.downloaded) await loadPreviewOperator(saved.operatorId);
+        else await refreshFolder();
         return;
       }
       currentCfg = saved;
@@ -434,13 +507,12 @@
     btnToggleAssets.classList.toggle('active', expanded);
   });
 
-  async function refreshCatalogMeta({ strictPreview = false } = {}) {
-    const meta = await window.arkPet.getCatalogMeta();
+  async function refreshCatalogMeta({ strictPreview = false, meta } = {}) {
+    meta ??= await window.arkPet.getCatalogMeta();
+    if (meta?.root !== lastCatalogMeta?.root) loadedPreviewId = null;
     lastCatalogMeta = meta;
     const hasIndex = Boolean(meta && meta.hasIndex);
-    assetOnboarding.classList.toggle('hidden', hasIndex);
-    assetRootPath.textContent = meta?.root || '未配置（点击在线同步或选择本地目录）';
-    assetRootPath.title = meta?.root || '';
+    renderAssetLocation(meta);
     if (hasIndex) {
       opCountPill.textContent = `${meta.operatorCount} 位干员 · 本地 ${meta.downloadedCount}/${meta.totalCount} 个模型`;
       opCountPill.title = `索引共 ${meta.indexedCount} 条，含 ${meta.indexedCount - meta.totalCount} 条暂无素材的记录`;
@@ -460,6 +532,12 @@
     return meta;
   }
 
+  async function refreshFolder(meta) {
+    loadedPreviewId = null;
+    await refreshCatalogMeta({ meta });
+    await renderOperators(opSearch.value);
+  }
+
   async function handlePickFolder() {
     const res = await window.arkPet.pickAssetFolder();
     if (res?.canceled) return res;
@@ -467,9 +545,7 @@
       flashSaved(res?.error || '所选目录无效');
       return res;
     }
-    loadedPreviewId = null;
-    await refreshCatalogMeta();
-    await renderOperators(opSearch.value);
+    await refreshFolder(res.meta);
     flashSaved('已切换本地素材目录');
     return res;
   }
@@ -493,8 +569,7 @@
         flashSaved(`目录同步失败：${res?.error || '请尝试切换下载源'}`);
         return res;
       }
-      await refreshCatalogMeta();
-      await renderOperators(opSearch.value);
+      await refreshFolder(res.meta);
       flashSaved(`目录同步完成（共 ${res.meta?.totalCount || 0} 个模型）`);
       return res;
     } finally {
@@ -515,7 +590,7 @@
   async function handleBatchDownload(mode) {
     btnDlStarter.disabled = btnDlAll.disabled = true;
     const res = await window.arkPet.downloadBatch(mode);
-    await refreshCatalogMeta();
+    await refreshCatalogMeta({ meta: res?.meta });
     if (res?.canceled) return flashSaved('已取消下载');
     await renderOperators(opSearch.value);
     flashSaved(res?.result ? batchMessage(res.result) : `下载失败：${res?.error || '请检查网络或切换下载源'}`);
@@ -572,7 +647,7 @@
     dlProgressFill.style.width = `${pct}%`;
     btnDlCancel.classList.toggle('hidden', !downloading);
     btnDlStarter.disabled = btnDlAll.disabled = downloading || !lastCatalogMeta?.hasIndex;
-    for (const button of [btnOnboardSync, btnOnboardFolder, btnPickFolder, btnSyncIndex]) {
+    for (const button of [btnOnboardSync, btnOnboardFolder, btnRetryFolder, btnPickFolder, btnSyncIndex]) {
       button.disabled = downloading;
     }
     if (downloading) {
@@ -626,8 +701,9 @@
     if (!items.length) {
       const empty = document.createElement('div');
       empty.className = 'empty-state';
-      empty.textContent = assetOnboarding.classList.contains('hidden')
+      empty.textContent = lastCatalogMeta?.hasIndex
         ? '没有找到匹配的干员或服装，试试清空筛选条件'
+        : lastCatalogMeta?.pendingRoot ? '请重新读取原目录，或选择其他素材库'
         : '请先获取干员目录或选择本地素材文件夹';
       opList.append(empty);
       return;

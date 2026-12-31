@@ -116,13 +116,17 @@
           </div>
         </header>
 
-        <div id="asset-onboarding" class="onboarding-card hidden" role="region" aria-label="首次素材配置引导">
+        <div id="asset-onboarding" class="onboarding-card hidden" role="region" aria-labelledby="asset-location-title">
           <div class="onboarding-copy">
-            <div class="onboarding-title">尚未配置干员素材库</div>
-            <p class="onboarding-desc">在线获取时会先确认素材保存位置，可更改目录或新建文件夹。已有 ArkPets 素材也可以直接选择本地文件夹。</p>
+            <div id="asset-location-title" class="onboarding-title">尚未配置干员素材库</div>
+            <p id="asset-location-hint" class="onboarding-desc"></p>
+            <p id="asset-previous" class="asset-location hidden">已保留原目录<bdi id="asset-previous-path" translate="no"></bdi></p>
+            <p id="asset-target" class="asset-location"><span id="asset-target-label">默认下载位置</span><bdi id="asset-target-path" translate="no"></bdi></p>
+            <p id="asset-retry-error" class="onboarding-desc" role="alert"></p>
           </div>
           <div class="onboarding-actions">
-            <button type="button" id="btn-onboard-sync" class="btn-primary">在线获取干员目录（推荐）</button>
+            <button type="button" id="btn-retry-folder" class="btn-primary hidden">重新读取</button>
+            <button type="button" id="btn-onboard-sync" class="btn-primary">在线获取干员目录</button>
             <button type="button" id="btn-onboard-folder" class="btn-ghost">选择已有本地文件夹</button>
           </div>
         </div>
@@ -132,7 +136,7 @@
             <div class="asset-bar-top">
               <div class="asset-path-wrap">
                 <span class="asset-path-label">素材目录</span>
-                <span id="asset-root-path" class="asset-path-val" title="">未配置</span>
+                <span id="asset-root-path" class="asset-path-val" title="" translate="no">未配置</span>
               </div>
               <div class="asset-bar-actions">
                 <button type="button" id="btn-pick-folder" class="btn-ghost btn-sm">选择目录</button>

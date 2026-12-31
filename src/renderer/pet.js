@@ -1113,7 +1113,7 @@ function createPetActor(root, petId, api, acquireModel) {
     if (drawing === wasDrawing) tickRoutine(false, undefined, Boolean(refreshFurniture || changingModel));
     if (delayChanged) resetSpecial();
     if (opChanged || rootChanged) {
-      await loadOperator(config.operatorId, rootChanged);
+      await loadOperator(config.operatorId, rootChanged || refreshOperator);
     } else {
       if (scaleChanged) app.stage.resetBuffer();
       applyVisualTransform(scaleChanged);

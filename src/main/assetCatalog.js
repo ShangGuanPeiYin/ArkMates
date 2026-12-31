@@ -7,6 +7,10 @@ const { localAssetPath, modelFiles, resolveModelDir, validatedSize } = require('
 // Only read whole files for size collisions. Keep roles and page order distinct.
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
+function label(value, fallback = '') {
+  return typeof value === 'string' && value.trim() ? value : fallback;
+}
+
 function fingerprint(item) {
   try {
     return item.allFiles.map(file => digest(fs.readFileSync(localAssetPath(item.modelDir, file)))).join(':');
@@ -170,7 +174,8 @@ class AssetCatalog {
       return;
     }
 
-    if (!raw || typeof raw !== 'object') return;
+    const data = raw?.data;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return;
     this.storageDirectory = { Operator: 'models', Enemy: 'models_enemies', DynIllust: 'models_illust', ...raw.storageDirectory };
     this.versionDesc = typeof raw.gameDataVersionDescription === 'string'
       ? raw.gameDataVersionDescription.replace(/\s+/g, ' ').trim()
@@ -191,7 +196,6 @@ class AssetCatalog {
     };
 
     const groupItems = [];
-    const data = raw.data || {};
     for (const [id, entry] of Object.entries(data)) {
       if (!entry || typeof entry !== 'object') continue;
       const type = entry.type || 'Operator';
@@ -224,13 +228,13 @@ class AssetCatalog {
         assetId: entry.assetId || id,
         type,
         subDir,
-        name: entry.name || id,
-        appellation: entry.appellation || '',
-        skinGroupId: entry.skinGroupId || '',
+        name: label(entry.name, id),
+        appellation: label(entry.appellation),
+        skinGroupId: label(entry.skinGroupId),
         isDefault: entry.skinGroupId === 'DEFAULT' || entry.style === 'BuildingDefault' ||
           !(Array.isArray(entry.sortTags) && entry.sortTags.includes('Skinned')),
-        skinGroupName: entry.skinGroupName || '默认服装',
-        sortTags: Array.isArray(entry.sortTags) ? entry.sortTags : [],
+        skinGroupName: label(entry.skinGroupName, '默认服装'),
+        sortTags: Array.isArray(entry.sortTags) ? entry.sortTags.filter(tag => typeof tag === 'string') : [],
         unavailable,
         downloaded: false,
       });

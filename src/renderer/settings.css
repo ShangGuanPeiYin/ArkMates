@@ -654,8 +654,8 @@ kbd {
 }
 
 .onboarding-copy {
-  flex: 1;
-  min-width: 240px;
+  flex: 1 1 270px;
+  min-width: 0;
 }
 
 .onboarding-title {
@@ -675,8 +675,32 @@ kbd {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-shrink: 0;
+  flex-wrap: wrap;
+  max-width: 100%;
 }
+
+.asset-location {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--prts-ink-2);
+}
+
+.asset-location bdi {
+  font-family: var(--font-mono);
+  color: var(--prts-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 4.5em;
+  overflow: auto;
+  user-select: text;
+}
+
+#asset-retry-error { color: #b91c1c; overflow-wrap: anywhere; }
+#asset-retry-error:empty { margin: 0; }
+#btn-retry-folder:disabled { opacity: 0.65; cursor: wait; }
 
 /* Asset Source & Download Bar */
 .asset-bar {
