@@ -243,11 +243,15 @@ test('reusing a model, cancelling a late load and a failed lookup all preserve t
     dataset: {}, style: { setProperty: noop }, classList: { remove: noop, toggle: noop, contains: () => false },
     querySelector: () => root, querySelectorAll: () => [], addEventListener: noop, append: noop, replaceChildren: noop,
   };
-  const handlers = {}, actions = [], replies = [];
+  const handlers = {}, actions = [], replies = [], requests = [];
   const held = Promise.withResolvers();
   const api = new Proxy({
     furnitureActions: row => actions.push(row),
     furnitureResult: (...args) => replies.push(args),
+    async requestFurniture({ phase }) {
+      requests.push(phase);
+      return null; // No available furniture in this model-loading fixture.
+    },
     async getOperatorAssets(id) {
       if (id === 'missing') return null;
       if (id === 'error') throw new Error('lookup failed');
@@ -279,7 +283,10 @@ test('reusing a model, cancelling a late load and a failed lookup all preserve t
     assert.deepEqual(actions.at(-1), ['idle', 'move', 'sit']);
     handlers.onBehavior('sleep', id);
     assert.deepEqual(replies.at(-1), [id, 'missing']);
+    const count = requests.length;
     handlers.onBehavior('sit', id);
+    await new Promise(setImmediate);
+    assert.deepEqual(requests.slice(count), ['sit']);
     assert.deepEqual(replies.at(-1), [id, 'rest']);
   }
   const count = actions.length;

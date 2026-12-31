@@ -2,7 +2,7 @@
 // A catalog row contains only metadata. Image URLs always come from the local library.
 const Furniture = (() => {
   const defaults = Object.freeze({
-    enabled: false, mode: 'follow', sit: 'random', sleep: 'random', fixedSit: true, fixedSleep: true,
+    enabled: true, mode: 'follow', sit: 'random', sleep: 'random', fixedSit: true, fixedSleep: true,
     scale: 1, opacity: 1, mirror: true,
   });
 

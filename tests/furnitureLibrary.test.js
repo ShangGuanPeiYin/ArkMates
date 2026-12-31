@@ -46,6 +46,21 @@ test('catalog preserves the distinct bedding/sofa types and ships only metadata'
   assert.equal(item(sofa).seats, 2);
 });
 
+test('new and legacy profiles start with random follow furniture and preserve explicit choices', t => {
+  const file = path.join(fixture(t).tmp, 'config.json');
+  const expected = { ...Furniture.defaults, enabled:true, mode:'follow', sit:'random', sleep:'random' };
+  assert.deepEqual(Furniture.preferences(new ConfigStore(file).getAll()), expected);
+  fs.writeFileSync(file, JSON.stringify({ pets:[{ id:'a' }, { id:'b' }] }));
+  const store = new ConfigStore(file);
+  assert.deepEqual(store.data.furnitureDefaults, expected);
+  assert.deepEqual(Furniture.preferences(store.getAll(), 'b'), expected);
+  store.update({ furnitureDefaults:{ enabled:false, sit:'favorites', sleep:bed } });
+  store.updatePet('b', { furniture:{ enabled:true, sit:chair } });
+  const saved = new ConfigStore(file).getAll();
+  assert.deepEqual(Furniture.preferences(saved, 'a'), { ...expected, enabled:false, sit:'favorites', sleep:bed });
+  assert.deepEqual(Furniture.preferences(saved, 'b'), { ...expected, sit:chair, sleep:bed });
+});
+
 test('global settings, local reset, photos and occupied seats are independent of saved config', t => {
   const { tmp } = fixture(t);
   const file = path.join(tmp, 'config.json');
