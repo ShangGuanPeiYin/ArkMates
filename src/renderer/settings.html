@@ -1054,7 +1054,8 @@
             <select id="furniture-theme" aria-label="按主题筛选"></select>
             <select id="furniture-filter" aria-label="按状态筛选">
               <option value="">全部状态</option><option value="favorites">我的收藏</option>
-              <option value="imported">已导入</option><option value="missing">缺底图</option>
+              <option value="builtin">内置</option><option value="custom">自定义</option>
+              <option value="imported">有底图</option><option value="missing">缺底图</option>
               <option value="verified">已校准</option><option value="review">待复核</option>
             </select>
           </div>
@@ -1158,7 +1159,7 @@
         </div>
         <section class="f-box f-stack">
           <div class="f-line"><h2>校准当前件</h2><button id="furniture-untune" class="f-link">恢复建议值</button></div>
-          <label>已导入的家具<select id="furniture-fit-item"></select></label>
+          <label>可用家具<select id="furniture-fit-item"></select></label>
           <div id="furniture-tuning" class="f-stack"></div>
           <p class="f-callout" id="furniture-draft"></p>
           <div class="f-actions">

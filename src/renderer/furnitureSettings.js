@@ -10,6 +10,17 @@ function completeThemes(items) {
   return new Set([...kinds.keys()].filter(theme => kinds.get(theme).size === 3));
 }
 
+function sourceLabel(item) {
+  if (!item.back) return '缺底图';
+  return item.source === 'builtin' ? '内置' : '自定义';
+}
+
+function calibrationStatus(item) {
+  if (!item.back) return '';
+  if (item.verified) return '已校准';
+  return item.source === 'builtin' && !item.tuned ? '建议值' : '待复核';
+}
+
 function matchingFurniture(items, { query, kind, theme, filter, ability }, favorites) {
   const complete = theme === 'complete' && completeThemes(items);
   const words = query.toLowerCase().trim().split(/\s+/);
@@ -17,8 +28,9 @@ function matchingFurniture(items, { query, kind, theme, filter, ability }, favor
     if (kind && row.kind !== kind) return false;
     if (complete ? !complete.has(row.theme) : theme && (row.theme || '未分主题') !== theme) return false;
     if (ability === 'double' ? !row.sit || row.seats !== 2 : ability && !row[ability]) return false;
-    if (filter === 'verified' && !row.verified) return false;
-    if (filter === 'review' && (!row.back || row.verified)) return false;
+    if (filter === 'verified' && calibrationStatus(row) !== '已校准') return false;
+    if (filter === 'review' && calibrationStatus(row) !== '待复核') return false;
+    if ((filter === 'builtin' || filter === 'custom') && row.source !== filter) return false;
     if (filter === 'favorites' && !favorites.includes(row.id)) return false;
     if ((filter === 'imported' && !row.back) || (filter === 'missing' && row.back)) return false;
     const text = [row.id, row.name, row.theme].join(' ').toLowerCase();
@@ -27,7 +39,7 @@ function matchingFurniture(items, { query, kind, theme, filter, ability }, favor
 }
 
 function furnitureChoices(items, posture, value, fixed) {
-  const choices = fixed ? [['random', '就近入座']] : [['random', '随机已导入'], ['favorites', '随机收藏']];
+  const choices = fixed ? [['random', '就近入座']] : [['random', '随机可用家具'], ['favorites', '随机收藏']];
   choices.push(['none', '不使用']);
   if (!fixed) {
     for (const row of items) {
@@ -46,7 +58,7 @@ function setupFurnitureSettings(petLabel, acquire, onVisibility) {
   const kindNames = { chair:'靠背椅', sofa:'沙发', bed:'卧类' };
   const tabs = {
     prefs:'为桌宠安排坐下与入睡时使用的家具。',
-    gallery:'查找原版条目，管理共享的本地图片和收藏。',
+    gallery:'查找家具，管理内置图、自定义图片和收藏。',
     room:'沿显示器工作区底边布置家具，所有桌宠共用。',
     calibration:'调整家具与姿势的接触点，保存后所有桌宠共用。',
   };
@@ -188,7 +200,7 @@ function setupFurnitureSettings(petLabel, acquire, onVisibility) {
   }
 
   const ctx = {
-    el, node, tag, menu, field, layers, find, room, editRoom, write, question, scene, library,
+    el, node, tag, menu, field, layers, find, room, editRoom, write, question, scene, library, calibrationStatus,
     choice:() => page === 'calibration' ? calibration.current() : find(current?.id),
     config:() => cfg, displays:() => displays, status:() => live, items:() => items,
     gallery(id) {
@@ -380,7 +392,7 @@ function setupFurnitureSettings(petLabel, acquire, onVisibility) {
       else art.textContent = kindNames[item.kind] + '　·　' + item.cols + ' 格';
       if (room().favorites.includes(item.id)) art.append(node('b', '★'));
       button.append(art, node('strong', item.name), node('small',
-        kindNames[item.kind] + '　/　' + (item.back ? '已导入' : '缺底图')));
+        kindNames[item.kind] + '　/　' + sourceLabel(item)));
       button.onclick = () => {
         const previous = list.querySelector('[aria-pressed=true]');
         if (previous) {
@@ -405,10 +417,11 @@ function setupFurnitureSettings(petLabel, acquire, onVisibility) {
     if (!current) return;
     const { kind, cols, rows, depth, sit, sleep, seats, back, verified } = current;
     const tags = el('tags');
-    tags.replaceChildren(tag(kindNames[kind]), tag([cols, depth, rows].join(' × ') + ' 格'));
+    tags.replaceChildren(tag(sourceLabel(current)), tag(kindNames[kind]), tag([cols, depth, rows].join(' × ') + ' 格'));
     if (sit) tags.append(tag('可坐 · ' + seats + ' 座', 'good'));
     if (sleep) tags.append(tag('建议试躺', 'good'));
-    if (back) tags.append(tag(verified ? '已校准' : '待复核', verified ? 'good' : 'warn'));
+    const status = calibrationStatus(current);
+    if (back) tags.append(tag(status, verified ? 'good' : status === '待复核' ? 'warn' : ''));
     const clips = live?.available;
     if (clips) {
       if (sit && !clips.includes('sit')) tags.append(tag('当前造型缺坐姿', 'warn'));
@@ -429,10 +442,13 @@ function setupFurnitureSettings(petLabel, acquire, onVisibility) {
     el('name').textContent = item.name;
     el('meta').textContent = item.theme || '未分主题';
     el('id').textContent = item.id;
-    el('back').textContent = item.back ? '更换原图' : '导入原图';
+    const builtin = item.source === 'builtin';
+    el('back').textContent = builtin ? '自定义底图' : item.back ? '更换底图' : '导入底图';
     el('back').classList.toggle('f-main', !item.back);
     el('front').textContent = item.front ? '更换前层' : '导入前层';
-    el('front').disabled = el('removal').hidden = !item.back;
+    el('front').hidden = builtin;
+    el('front').disabled = el('removal').hidden = !item.back || builtin;
+    el('clear-back').textContent = item.hasBuiltin ? '恢复内置图' : '移除整图';
     el('clear-front').hidden = !item.front;
     el('place').disabled = el('try').disabled = !item.back;
     const stage = el('stage');
@@ -446,8 +462,9 @@ function setupFurnitureSettings(petLabel, acquire, onVisibility) {
       button.setAttribute('aria-pressed', String(prefs[phase] === item.id));
     }
     el('use-hint').textContent = !item.back ?
-      '目录不含图片，请导入有权使用的原图。前层可遮住扶手、床沿后方的身体。' :
-      '选用范围 · ' + scopeName() + (prefs.mode === 'fixed' ? '。设为坐具或睡具将切回随休息出现。' : '。共享布局可在桌面布置中调整。');
+      '此件缺少底图，请导入有权使用的图片。前层可遮住扶手、床沿后方的身体。' :
+      '选用范围 · ' + scopeName() + (prefs.mode === 'fixed' ? '。设为坐具或睡具将切回随休息出现。' : '。共享布局可在桌面布置中调整。') +
+      (builtin ? '导入自定义底图后只使用自定义图层，随时可恢复内置图。' : '');
   }
 
   function render(next, force = false, selectedId) {
@@ -464,14 +481,16 @@ function setupFurnitureSettings(petLabel, acquire, onVisibility) {
     el('state').classList.toggle('f-on', active.enabled);
     el('summary').textContent = petLabel(activePet()) + ' · ' +
       (active.mode === 'fixed' ? '固定在桌面' : '随休息出现') +
-      ' · 已导入 ' + catalog.filter(i => i.back).length + ' 件 · 摆件 ' + room().placements.length + ' 件';
+      ' · 内置 ' + catalog.filter(i => i.source === 'builtin').length + ' 件' +
+      ' · 自定义 ' + catalog.filter(i => i.source === 'custom').length + ' 件 · 摆件 ' + room().placements.length + ' 件';
     if (desk.hidden) return;
     const key = JSON.stringify([cfg.activePetId, cfg.operatorId, cfg.scale, cfg.flipX, cfg.routineDefaults, cfg.routine,
       cfg.furnitureDefaults, cfg.furniture, room(), local(), cfg.pets.map(p => [p.id, p.name, p.operatorId])]);
     if (key === signature && !force) return;
     signature = key;
     const focus = document.activeElement?.id;
-    items = catalog.map(raw => Furniture.item(raw, room()));
+    const tuned = new Set(room().tuning.map(entry => entry.id));
+    items = catalog.map(raw => ({ ...Furniture.item(raw, room()), tuned: tuned.has(raw.id) }));
     menu(el('pet'), cfg.pets.map((p, i) => [p.id, (i + 1) + ' · ' + petLabel(p).replace(/^当前桌宠 · /, '')]), cfg.activePetId);
     el('scope').options[1].textContent = petLabel(activePet());
     el('fields-enabled').checked = preferences().enabled;
@@ -632,5 +651,6 @@ function setupFurnitureSettings(petLabel, acquire, onVisibility) {
 
 if (typeof module !== 'undefined') {
   const { furniturePosition, furnitureRange, furnitureGap } = require('./furnitureLayout');
-  module.exports = { matchingFurniture, completeThemes, furnitureChoices, furniturePosition, furnitureRange, furnitureGap };
+  module.exports = { matchingFurniture, completeThemes, furnitureChoices, furniturePosition, furnitureRange, furnitureGap,
+    sourceLabel, calibrationStatus };
 }

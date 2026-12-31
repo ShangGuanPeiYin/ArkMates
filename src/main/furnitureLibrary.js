@@ -147,11 +147,75 @@ function transparency(bytes, info, decoded) {
   return edge ? '图像触及画布边缘，请检查是否被裁切' : '';
 }
 
+// Register headers without decoding hundreds of images on startup. A bad
+// file only removes that layer from the catalog, not the rest of the pack.
+function probe(name) {
+  try {
+    const stat = fs.lstatSync(name);
+    checkFile(stat);
+    const head = Buffer.alloc(33);
+    const fd = fs.openSync(name, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    try {
+      const count = fs.readSync(fd, head, 0, head.length, 0);
+      const info = inspect(head.subarray(0, count), stat.size);
+      if (info.type === 'image/png') {
+        const tail = Buffer.alloc(12);
+        fs.readSync(fd, tail, 0, tail.length, stat.size - tail.length);
+        validateAsset('家具.png', head, tail);
+      }
+      return info;
+    } finally { fs.closeSync(fd); }
+  } catch { return null; }
+}
+
+function imageRecord(id, layer, info) {
+  return { ...info, url: 'arkpet://furniture/' + id + '/' + layer + '?v=' + randomUUID() };
+}
+
+async function discardBackup(file) {
+  if (file) await fs.promises.unlink(file).catch(e => console.warn('清理旧家具前层失败', e.code));
+}
+
+function loadBuiltins(directory) {
+  const result = new Map();
+  let manifest;
+  try {
+    if (!directory || !fs.lstatSync(directory, { throwIfNoEntry: false })?.isDirectory()) return result;
+    const file = path.join(directory, 'manifest.json');
+    checkFile(fs.lstatSync(file));
+    manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch { return result; }
+  if (manifest?.version !== 1 || !Array.isArray(manifest.items)) return result;
+  for (const entry of manifest.items) {
+    const id = entry?.id;
+    if (!byId.has(id) || result.has(id)) continue;
+    const back = probe(path.join(directory, id + '.back.png'));
+    if (back?.type !== 'image/png') continue;
+    // Only these contact points are pack metadata. Names, capabilities,
+    // seat count and width still come from the trusted catalog and profile.
+    const suggestions = {};
+    for (const key of ['seat', 'bed', 'pillow', 'center']) {
+      const value = entry[key];
+      const margin = key === 'pillow' || key === 'center' ? .1 : 0;
+      if (Number.isFinite(value) && value >= margin && value <= 1 - margin) suggestions[key] = value;
+    }
+    const record = { back: imageRecord(id, 'back', back), suggestions };
+    if (entry.front === true) {
+      const front = probe(path.join(directory, id + '.front.png'));
+      if (front?.type === 'image/png' && sameSize(back, front)) record.front = imageRecord(id, 'front', front);
+      else record.missingFront = true;
+    }
+    result.set(id, record);
+  }
+  return result;
+}
+
 // Only the file chooser supplies a source path. Both the stored file and
 // protocol route are derived exclusively from known IDs and the two layers.
 class FurnitureLibrary {
-  constructor(directory, decodePng, decodeWebP) {
+  constructor(directory, decodePng, decodeWebP, builtinDirectory) {
     this.directory = directory;
+    this.builtinDirectory = builtinDirectory;
     this.decodePng = decodePng;
     this.decodeWebP = decodeWebP;
     this.records = new Map();
@@ -166,6 +230,7 @@ class FurnitureLibrary {
   }
 
   scan() {
+    this.builtins = loadBuiltins(this.builtinDirectory);
     this.records.clear();
     this.cache = null;
     let files;
@@ -179,56 +244,55 @@ class FurnitureLibrary {
     for (const file of files) {
       const [id, layer] = file.split('.');
       if (!byId.has(id) || !layers.includes(layer) || file !== id + '.' + layer) continue;
-      try {
-        // Check headers and PNG end markers without decoding the library on startup.
-        const name = this.local(id, layer);
-        const stat = fs.lstatSync(name);
-        checkFile(stat);
-        const head = Buffer.alloc(33);
-        const fd = fs.openSync(name, 'r');
-        try {
-          const count = fs.readSync(fd, head, 0, head.length, 0);
-          const info = inspect(head.subarray(0, count), stat.size);
-          if (info.type === 'image/png') {
-            const tail = Buffer.alloc(12);
-            fs.readSync(fd, tail, 0, tail.length, stat.size - tail.length);
-            validateAsset('家具.png', head, tail);
-          }
-          this.register(id, layer, info);
-        } finally { fs.closeSync(fd); }
-      } catch {
-        // A single corrupt cache entry must not disable every other item.
-      }
+      const info = probe(path.join(this.directory, file));
+      if (info) this.register(id, layer, info);
     }
   }
 
   register(id, layer, info) {
     const record = this.records.get(id) ?? {};
-    record[layer] = { ...info, url: 'arkpet://furniture/' + id + '/' + layer + '?v=' + randomUUID() };
+    record[layer] = imageRecord(id, layer, info);
     this.records.set(id, record);
     this.cache = null;
   }
 
+  // A user back selects the entire custom pair, even with no matching
+  // front. The importer only sees user records and never writes to the pack.
+  active(id) {
+    const custom = this.records.get(id);
+    return custom?.back ? custom : this.builtins.get(id);
+  }
+
   items() {
     return this.cache ??= catalog.map(row => {
-      const { back, front } = this.records.get(row.id) ?? {};
+      const { back, front, suggestions } = this.active(row.id) ?? {};
       return {
-        ...row, ...Furniture.profile(row),
+        ...row, ...Furniture.profile(row), ...suggestions, suggestions,
+        source: suggestions ? 'builtin' : back ? 'custom' : 'missing', hasBuiltin: this.builtins.has(row.id),
         back: back?.url || '', front: back && front && sameSize(back, front) ? front.url : '',
         ratio: back ? back.w / back.h : row.cols / row.rows,
       };
     });
   }
 
+  async readLayer(id, layer, record) {
+    const builtin = this.builtins.get(id) === record;
+    if (builtin && !fs.lstatSync(this.builtinDirectory).isDirectory()) throw new Error('内置图库不可用');
+    const target = builtin ? path.join(this.builtinDirectory, id + '.' + layer + '.png') : this.local(id, layer);
+    const bytes = await readLocal(target);
+    const info = inspect(bytes);
+    const expected = record[layer];
+    if (info.type !== expected.type || !sameSize(expected, info)) throw new Error('图片已变化');
+    return bytes;
+  }
+
   async response(url) {
     const [, id, layer] = url.pathname.split('/');
-    const image = this.records.get(id)?.[layer];
+    const record = this.active(id);
+    const image = record?.[layer];
     if (!image?.url || url.href !== image.url) return new Response(null, { status: 404 });
     try {
-      const target = this.local(id, layer);
-      const bytes = await readLocal(target);
-      const info = inspect(bytes);
-      if (info.type !== image.type || !sameSize(image, info)) throw new Error('图片已变化');
+      const bytes = await this.readLayer(id, layer, record);
       return new Response(bytes, { headers: {
         'Content-Type': image.type, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store',
       } });
@@ -237,14 +301,17 @@ class FurnitureLibrary {
     }
   }
 
+  checkedPng(bytes) {
+    if (!this.decodePng) return;
+    const decoded = this.decodePng(bytes);
+    if (!decoded || decoded.isEmpty?.()) throw new Error('无法解码 PNG 图片');
+    return decoded;
+  }
+
   async readSource(source, withWarnings = false) {
     const bytes = await readLocal(source);
     const info = inspect(bytes);
-    let decoded;
-    if (info.type === 'image/png' && this.decodePng) {
-      decoded = this.decodePng(bytes);
-      if (!decoded || decoded.isEmpty?.()) throw new Error('无法解码 PNG 图片');
-    }
+    const decoded = info.type === 'image/png' ? this.checkedPng(bytes) : undefined;
     if (info.type === 'image/webp' && this.decodeWebP && !await this.decodeWebP(bytes, info)) {
       throw new Error('无法解码 WebP 图片');
     }
@@ -300,7 +367,7 @@ class FurnitureLibrary {
         if (image) this.register(id, layer, image.info);
         else delete record[layer];
       }
-      if (first.backup) await fs.promises.unlink(first.backup).catch(e => console.warn('清理旧家具前层失败', e.code));
+      await discardBackup(first.backup);
     } finally {
       for (const step of steps) {
         if (step.temp && !step.done) await fs.promises.unlink(step.temp).catch(() => {});
@@ -310,13 +377,43 @@ class FurnitureLibrary {
 
   async remove(id, layer) {
     this.local(id, layer);
-    for (const key of layer === 'back' ? ['front', 'back'] : ['front']) {
-      const target = this.local(id, key);
-      await fs.promises.rm(target, { force: true });
-      const record = this.records.get(id);
-      if (record) delete record[key];
-      this.cache = null;
+    const builtin = this.builtins.get(id);
+    if (builtin && !this.records.get(id)?.back) return;
+    // Startup only probed headers. Verify every layer that will become
+    // active before disposing of either half of the user's working pair.
+    if (builtin && layer === 'back') {
+      if (builtin.missingFront) throw new Error('内置前层缺失或损坏，已保留自定义图片。请修复内置资源并重启后重试');
+      for (const key of layers) {
+        if (!builtin[key]) continue;
+        try {
+          this.checkedPng(await this.readLayer(id, key, builtin));
+        } catch {
+          throw new Error('内置' + (key === 'back' ? '底图' : '前层') + '缺失或损坏，已保留自定义图片。请修复内置资源后重试');
+        }
+      }
     }
+    // The back may still be locked even after the front can be moved.
+    // Only publish the change once both original names are gone.
+    let backup;
+    const front = this.local(id, 'front');
+    if (layer === 'back') {
+      const stat = fs.lstatSync(front, { throwIfNoEntry: false });
+      if (stat) {
+        if (!stat.isFile()) throw new Error('图库副本异常，不支持链接');
+        backup = front + '.' + randomUUID();
+        await fs.promises.rename(front, backup);
+      }
+    }
+    try {
+      await fs.promises.rm(this.local(id, layer), { force: true });
+    } catch (error) {
+      if (backup) await fs.promises.rename(backup, front);
+      throw error;
+    }
+    if (layer === 'back') this.records.delete(id);
+    else if (this.records.has(id)) delete this.records.get(id).front;
+    this.cache = null;
+    await discardBackup(backup);
   }
 
   async folder(directory) {

@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 const read = file => readFileSync(file, 'utf8');
 const {version} = JSON.parse(read('package.json'));
 const lock = JSON.parse(read('package-lock.json'));
-assert.match(version, /^1\.\d+\.\d+$/, 'Major version change requires explicit approval and policy migration');
+assert.match(version, /^2\.\d+\.\d+$/, 'Major version change requires explicit approval and policy migration');
 assert.equal(lock.version, version);
 assert.equal(lock.packages[''].version, version);
 const readme = read('README.md');

@@ -149,7 +149,8 @@ class FurnitureCoordinator {
       result.message = reason + '，已原地休息';
     } else if (code === 'arrived' && plan && (plan.phase === kind || entry.waiting)) {
       const name = plan.item.name;
-      const side = plan.slot === .5 ? '' : anchor(plan.slot, plan.flip) < .5 ? '左侧' : '右侧';
+      const side = plan.item.seats === 2 && plan.phase === 'sit' ?
+        (anchor(plan.slot, plan.flip) < .5 ? '左侧' : '右侧') : '';
       result.phase = plan.phase;
       result.id = plan.item.id;
       result.key = plan.key;

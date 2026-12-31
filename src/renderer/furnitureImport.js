@@ -82,10 +82,16 @@ const FurnitureImport = (() => {
       modal.append(node('p', '请导入有权使用的静态 PNG 或 WebP。单张最多 8 MiB，宽高各不超过 4,096 像素，总像素不超过 8,388,608。'));
       if (item) {
         const single = node('div', null, 'f-actions');
-        const front = button('选择前层', () => pick('import', item.id, 'front'));
-        front.disabled = !item.back;
-        single.append(button('选择底图', () => pick('import', item.id, 'back')), front);
-        modal.append(node('strong', '单件 · ' + item.name), node('p', '文件名不限。前层用于遮挡扶手或床沿，尺寸须与底图完全相同。'), single);
+        const builtin = item.source === 'builtin';
+        single.append(button(builtin ? '自定义底图' : '选择底图', () => pick('import', item.id, 'back')));
+        if (!builtin) {
+          const front = button('选择前层', () => pick('import', item.id, 'front'));
+          front.disabled = !item.back;
+          single.append(front);
+        }
+        modal.append(node('strong', '单件 · ' + item.name), node('p', builtin ?
+          '文件名不限。自定义底图只搭配同尺寸的自定义前层，内置图随时可以恢复。' :
+          '文件名不限。前层用于遮挡扶手或床沿，尺寸须与底图完全相同。'), single);
       }
       modal.append(node('strong', '批量 · 只匹配文件夹第一层'),
         node('p', '按游戏 ID 命名，底图用 ID.png 或 ID.back.png，前层用 ID.front.png。也支持 .webp。', 'f-callout'), actions);
@@ -129,11 +135,13 @@ const FurnitureImport = (() => {
       const update = () => {
         const errors = conflicts(rows, keys);
         for (const row of rows) {
-          const { input, detail } = controls.get(row.key);
+          const { input, detail, builtin } = controls.get(row.key);
           input.disabled = errors.has(row.key);
           if (input.disabled) keys.delete(row.key);
           input.checked = keys.has(row.key);
           detail.textContent = [errors.get(row.key),
+            builtin && row.layer === 'back' && !row.error && '此件将改用自定义图层，可随时恢复内置图',
+            builtin && row.layer === 'front' && errors.has(row.key) && '前层须搭配自定义底图',
             row.duplicate && '同层重名，请选一项',
             row.removeFront && '勾选将移除原前层副本（' + size(row.removeFront) + '）',
             row.warning].filter(Boolean).join(' · ');
@@ -150,17 +158,19 @@ const FurnitureImport = (() => {
         input.type = 'checkbox';
         input.onchange = () => { select(rows, keys, row, input.checked); update(); };
         const label = node('label');
-        const name = find(row.id)?.name;
+        const item = find(row.id);
+        const builtin = item?.source === 'builtin';
+        const actionLabel = builtin && row.layer === 'back' ? '自定义底图' : (row.old ? '替换' : '新增') + layerName(row.layer);
         label.append(input, node('code', row.file),
-          row.error ? tag('跳过', 'warn') : tag((row.old ? '替换' : '新增') + layerName(row.layer), row.old ? '' : 'good'));
-        const text = [name, row.w && ((row.old ? size(row.old) + ' → ' : '') + size(row) + ' px')].filter(Boolean);
+          row.error ? tag('跳过', 'warn') : tag(actionLabel, row.old ? '' : 'good'));
+        const text = [item?.name, row.w && ((row.old ? size(row.old) + ' → ' : '') + size(row) + ' px')].filter(Boolean);
         const detail = node('p', '', 'f-warn');
         entry.append(label, node('p', text.join('　')), detail);
         if (!row.id && /\.(png|webp)$/i.test(row.file)) {
           const bind = button('手动绑定', () => { bind.remove(); manual(row, entry); }, 'f-link');
           entry.append(bind);
         }
-        controls.set(row.key, { input, detail });
+        controls.set(row.key, { input, detail, builtin });
         list.append(entry);
       }
       update();

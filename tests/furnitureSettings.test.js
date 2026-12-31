@@ -104,6 +104,37 @@ test('single-item preview drafts never replace library URLs or the catalog sourc
   assert.equal(changed(sofa, values(sofa)), false);
 });
 
+test('gallery source filters distinguish bundled suggestions, custom images and user-verified settings', () => {
+  const { sourceLabel, calibrationStatus } = require('../src/renderer/furnitureSettings');
+  const original = { ...chair, source:'builtin' };
+  const changed = { ...sofa, source:'custom', hasBuiltin:true };
+  const checked = { ...bed, source:'builtin', tuned:true, verified:true };
+  const list = [original, changed, checked, leather];
+  const matching = filter => matchingFurniture(list, { query:'', filter }, []);
+  assert.deepEqual(list.map(sourceLabel), ['内置', '自定义', '内置', '缺底图']);
+  assert.deepEqual(list.map(calibrationStatus), ['建议值', '待复核', '已校准', '']);
+  assert.equal(calibrationStatus({ ...original, tuned:true }), '待复核');
+  assert.deepEqual(matching('builtin'), [original, checked]);
+  assert.deepEqual(matching('custom'), [changed]);
+  assert.deepEqual(matching('review'), [changed]);
+  assert.deepEqual(matching('verified'), [checked]);
+  assert.deepEqual(matching('imported'), [original, changed, checked]);
+});
+
+test('reset restores pack-specific contact points only for the active bundled image', () => {
+  const { suggested, values } = require('../src/renderer/furnitureCalibration');
+  const suggestions = { seat:.63, bed:.52, pillow:.37 };
+  const adjusted = { ...sofa, source:'builtin', seat:.75, width:100, sleep:false, center:.44,
+    suggestions:{ ...suggestions, center:.44 } };
+  const restored = suggested(adjusted, Furniture.profile);
+  assert.deepEqual(restored, { ...values(sofa), ...suggestions });
+  assert.ok(!('center' in values(adjusted)));
+  assert.ok(!('center' in restored));
+  assert.equal(adjusted.seat, .75);
+  const custom = { ...adjusted, source:'custom', suggestions:undefined, hasBuiltin:true };
+  assert.deepEqual(suggested(custom, Furniture.profile), values(sofa));
+});
+
 test('import resolves competing replacements and rechecks a front against the selected back', () => {
   const { select, conflicts } = require('../src/renderer/furnitureImport');
   const a = { key:'one', id:chair.id, layer:'back', w:100, h:120 };

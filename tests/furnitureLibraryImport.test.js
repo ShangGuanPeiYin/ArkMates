@@ -29,13 +29,19 @@ function png(width = 2, alpha = 255) {
     chunk('IDAT', deflateSync(row)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-function setup(t, decodeWebP) {
+function setup(t, decodeWebP, pack) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'arkmates-import-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const folder = path.join(tmp, 'source');
   const dest = path.join(tmp, 'library');
   fs.mkdirSync(folder);
-  const library = new FurnitureLibrary(dest, undefined, decodeWebP);
+  const bundle = path.join(tmp, 'assets', 'furniture');
+  if (pack) {
+    fs.mkdirSync(bundle, { recursive: true });
+    const items = pack((name, bytes) => fs.writeFileSync(path.join(bundle, name), bytes));
+    fs.writeFileSync(path.join(bundle, 'manifest.json'), JSON.stringify({ version: 1, items }));
+  }
+  const library = new FurnitureLibrary(dest, undefined, decodeWebP, pack ? bundle : undefined);
   const store = new ConfigStore(path.join(tmp, 'config.json'));
   const pet = { layer: { isVisible: () => true }, send() {} };
   const manager = {
@@ -61,11 +67,194 @@ function setup(t, decodeWebP) {
     fs.writeFileSync(file, contents);
     return file;
   };
-  return { call, write, dialog, library, folder, dest, store, win };
+  return { call, write, dialog, library, folder, dest, store, win, bundle };
 }
 
 const selected = review => review.rows.filter(row => row.selected).map(row => row.key);
 const find = (review, file) => review.rows.find(row => row.file === file);
+
+function pack(write) {
+  write(sofa + '.back.png', png(2, 151));
+  write(sofa + '.front.png', png(2, 81));
+  write(chair + '.back.png', png());
+  write(chair + '.front.png', png(3));
+  write(bed + '.back.png', webp);
+  return [
+    { id: sofa, seat: .64, bed: .56, pillow: .31, center: .39, front: true, seats: 5, width: 666, sleep: false, name: 'invalid' },
+    { id: sofa, seat: .02 },
+    { id: chair, seat: -1, bed: '0.45', pillow: .05, center: .95, front: true },
+    { id: bed }, { id: '../unknown' }, null,
+  ];
+}
+
+test('the optional furniture pack only supplies known PNG pairs and valid contact points, without user writes', async t => {
+  const { call, library, dest, bundle } = setup(t, undefined, pack);
+  const { items } = await call('list');
+  assert.equal(library.records.size, 0);
+  assert.deepEqual(items.filter(row => row.hasBuiltin).map(row => row.id).sort(), [chair, sofa].sort());
+  const row = items.find(row => row.id === sofa);
+  assert.equal(row.source, 'builtin');
+  assert.deepEqual(row.suggestions, { seat: .64, bed: .56, pillow: .31, center: .39 });
+  assert.equal(row.seat, .64);
+  assert.equal(row.bed, .56);
+  assert.equal(row.pillow, .31);
+  assert.equal(row.width, Furniture.profile(row).width);
+  assert.equal(row.seats, 2);
+  assert.deepEqual(Furniture.slots(row), [.28, .72]);
+  assert.deepEqual(Furniture.slots({ ...row, seats: 1 }), [.39]);
+  assert.equal(row.sleep, true);
+  assert.notEqual(row.name, 'invalid');
+  assert.ok(!JSON.stringify(row).includes(bundle));
+  for (const [url, alpha] of [[row.back, 151], [row.front, 81]]) {
+    const response = await library.response(new URL(url));
+    assert.equal(response.headers.get('Content-Type'), 'image/png');
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), png(2, alpha));
+    assert.equal((await library.response(new URL(url + 'x'))).status, 404);
+  }
+  const single = items.find(row => row.id === chair);
+  assert.equal(single.front, '');
+  assert.equal(single.sleep, false);
+  assert.deepEqual(Furniture.slots(single), [.5]);
+  assert.equal(single.seat, Furniture.profile(single).seat);
+  assert.deepEqual(single.suggestions, {});
+  assert.equal(items.find(row => row.id === bed).source, 'missing');
+  await assert.rejects(call('remove', sofa, 'back'), /只读/);
+  await assert.rejects(call('import', sofa, 'front'), /自定义底图/);
+  await library.remove(sofa, 'back');
+  assert.equal(library.items(), items);
+  assert.equal(fs.existsSync(dest), false);
+});
+
+test('a custom pair shadows all bundled layers and removing it restores the pack without losing saved settings', async t => {
+  const { call, write, dialog, library, dest, bundle, store } = setup(t, undefined, pack);
+  const item = (lib = library) => lib.items().find(row => row.id === sofa);
+  const original = item();
+  const front = write(sofa + '.front.png', png(2, 23));
+  await assert.rejects(library.put(sofa, 'front', front), /先导入底图/);
+  const { review } = await call('folder');
+  assert.match(review.rows[0].error, /缺少底图/);
+  dialog.source = write('custom.png');
+  const back = (await call('import', sofa, 'back')).review;
+  await call('confirm', back.token, selected(back));
+  assert.equal(item().source, 'custom');
+  assert.equal(item().hasBuiltin, true);
+  assert.equal(item().front, '');
+  assert.equal(item().seat, Furniture.profile(original).seat);
+  assert.equal(item().suggestions, undefined);
+  assert.deepEqual(Furniture.slots({ ...item(), seats: 1 }), [.5]);
+  assert.equal((await library.response(new URL(original.front))).status, 404);
+  assert.equal((await library.response(new URL(original.back))).status, 404);
+  dialog.source = front;
+  const pending = (await call('import', sofa, 'front')).review;
+  await call('confirm', pending.token, selected(pending));
+  const custom = item();
+  assert.ok(custom.front);
+  assert.deepEqual(Buffer.from(await (await library.response(new URL(custom.front))).arrayBuffer()), png(2, 23));
+  const restarted = new FurnitureLibrary(dest, undefined, undefined, bundle);
+  assert.equal(item(restarted).source, 'custom');
+  assert.ok(item(restarted).front);
+  await call('remove', sofa, 'front');
+  assert.equal(item().front, '');
+  await library.put(sofa, 'front', front);
+  store.update({ furnitureDefaults: { sit: sofa }, furnitureRoom: {
+    favorites: [sofa], placements: [{ id: sofa, key: 'one' }], tuning: [{ id: sofa, seat: .79, verified: true }],
+  } });
+  const result = await call('remove', sofa, 'back');
+  assert.match(result.message, /已恢复内置图/);
+  assert.match(dialog.options.detail, /全局.*\n桌面有 1.*\n将恢复内置图片/);
+  assert.deepEqual(item(), original);
+  assert.equal((await library.response(new URL(custom.back))).status, 404);
+  assert.equal((await library.response(new URL(original.front))).status, 200);
+  const room = store.data.furnitureRoom;
+  assert.deepEqual(room.tuning, [{ id: sofa, seat: .79, verified: false }]);
+  assert.equal(Furniture.item(item(), room).seat, .79);
+  assert.deepEqual(room.favorites, [sofa]);
+  assert.equal(room.placements[0].key, 'one');
+  assert.equal(store.data.furnitureDefaults.sit, sofa);
+  assert.deepEqual(fs.readdirSync(dest), []);
+  assert.deepEqual(fs.readFileSync(path.join(bundle, sofa + '.front.png')), png(2, 81));
+  assert.deepEqual(fs.readFileSync(front), png(2, 23));
+});
+
+test('restoration checks both bundled images before touching custom files or verification flags', async t => {
+  const { call, write, library, store, bundle, dest } = setup(t, undefined, pack);
+  const back = path.join(bundle, sofa + '.back.png');
+  const front = path.join(bundle, sofa + '.front.png');
+  const damaged = png(2, 151);
+  damaged[45] ^= 1; // IDAT damage invisible to the startup header and trailer probe.
+  fs.writeFileSync(back, damaged);
+  library.scan();
+  assert.equal(library.items().find(row => row.id === sofa).source, 'builtin');
+  await library.put(sofa, 'back', write('own.png'));
+  await library.put(sofa, 'front', write('own-front.png', png(2, 71)));
+  store.update({ furnitureRoom: { tuning: [{ id: sofa, verified: true }] } });
+  const check = async reason => {
+    const before = library.items();
+    await assert.rejects(call('remove', sofa, 'back'), reason);
+    assert.equal(library.items(), before);
+    assert.deepEqual(fs.readFileSync(path.join(dest, sofa + '.back')), png());
+    assert.deepEqual(fs.readFileSync(path.join(dest, sofa + '.front')), png(2, 71));
+    assert.equal(store.data.furnitureRoom.tuning[0].verified, true);
+  };
+  await check(/内置底图缺失或损坏.*已保留/);
+  fs.writeFileSync(back, png(2, 151));
+  fs.unlinkSync(front);
+  await check(/内置前层缺失或损坏.*已保留/);
+  library.scan();
+  await check(/内置前层缺失或损坏.*已保留/);
+  fs.writeFileSync(front, png(3, 81));
+  library.scan();
+  await check(/内置前层缺失或损坏.*已保留/);
+  fs.writeFileSync(front, png(2, 81));
+  library.scan();
+  library.decodePng = bytes => ({ isEmpty: () => bytes.equals(png(2, 81)) });
+  await check(/内置前层缺失或损坏.*已保留/);
+  library.decodePng = () => ({ isEmpty: () => false });
+  assert.equal((await call('remove', sofa, 'back')).message, '已恢复内置图');
+  assert.equal(store.data.furnitureRoom.tuning[0].verified, false);
+});
+
+test('a locked custom layer rolls back removal of the whole pair and leaves the same URLs usable', async t => {
+  const { call, write, library, dest } = setup(t, undefined, pack);
+  await library.put(sofa, 'back', write('own.png'));
+  await library.put(sofa, 'front', write('own-front.png', png(2, 72)));
+  const before = library.items();
+  const row = before.find(item => item.id === sofa);
+  const files = ['back', 'front'].map(layer => path.join(dest, sofa + '.' + layer));
+  const { rename, rm } = fs.promises;
+  let locked;
+  const denyLock = file => {
+    if (locked === file) throw Object.assign(new Error('locked'), { code: 'EPERM' });
+  };
+  t.mock.method(fs.promises, 'rename', (from, to) => { denyLock(from); return rename(from, to); });
+  t.mock.method(fs.promises, 'rm', (file, opts) => { denyLock(file); return rm(file, opts); });
+  for (locked of files) {
+    await assert.rejects(call('remove', sofa, 'back'), /权限/);
+    assert.equal(library.items(), before);
+    assert.deepEqual(fs.readdirSync(dest).sort(), files.map(file => path.basename(file)));
+    assert.deepEqual(fs.readFileSync(files[0]), png());
+    assert.deepEqual(fs.readFileSync(files[1]), png(2, 72));
+    assert.equal((await library.response(new URL(row.back))).status, 200);
+    assert.equal((await library.response(new URL(row.front))).status, 200);
+  }
+  locked = undefined;
+  assert.equal((await call('remove', sofa, 'back')).message, '已恢复内置图');
+  assert.deepEqual(fs.readdirSync(dest), []);
+});
+
+test('missing or unreadable pack metadata keeps preexisting custom files available', async t => {
+  const { library, bundle, write, dest } = setup(t, undefined, pack);
+  await library.put(chair, 'back', write('own.png'));
+  const manifest = path.join(bundle, 'manifest.json');
+  for (const text of ['{', '{"version":2,"items":[]}', null]) {
+    if (text) fs.writeFileSync(manifest, text);
+    else fs.unlinkSync(manifest);
+    library.scan();
+    assert.equal(library.items().some(row => row.hasBuiltin), false);
+    assert.equal(library.items().find(row => row.id === chair).source, 'custom');
+    assert.deepEqual(fs.readFileSync(path.join(dest, chair + '.back')), png());
+  }
+});
 
 test('legacy fixed flags migrate only explicit overrides, subsequent changes inherit independently', t => {
   const { store } = setup(t);

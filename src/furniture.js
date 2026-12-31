@@ -45,7 +45,7 @@ const Furniture = (() => {
   }
 
   function slots(row) {
-    return row.seats === 2 ? [0.28, 0.72] : [0.5];
+    return row.seats === 2 ? [0.28, 0.72] : [row.center ?? 0.5];
   }
 
   return { defaults, fixedEnabled, preferences, profile, item, dimensions, slots };

@@ -2,7 +2,7 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {existsSync,readFileSync,writeFileSync} from 'node:fs';
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8',maxBuffer:16*1024*1024});
-const pathspec=['src','tests','scripts','package.json','package-lock.json','README.md','.github/workflows'];
+const pathspec=['src','tests','scripts','assets/furniture','package.json','package-lock.json','README.md','.github/workflows'];
 const file=()=>git('rev-parse','--git-path','arkmates-verified.sha256').trim();
 export function digest(){
   const paths=git('ls-files','-z','--cached','--others','--exclude-standard','--',...pathspec).split('\0').filter(Boolean).sort();

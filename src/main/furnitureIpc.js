@@ -1,7 +1,7 @@
 const { byId } = require('./furnitureLibrary');
 const { FurnitureImport, errorMessage } = require('./furnitureImport');
 
-function removalDetail(config, id, layer) {
+function removalDetail(config, id, layer, restore) {
   const notes = ['仅移除图库内的副本，原文件和校准参数将保留。'];
   if (layer === 'front') notes.push('底图仍可使用。');
   else {
@@ -11,7 +11,8 @@ function removalDetail(config, id, layer) {
     if (pets.length) notes.push(pets.length + ' 只桌宠单独指定了此件。');
     const placements = config?.furnitureRoom?.placements?.filter(p => p.id === id) || [];
     if (placements.length) notes.push('桌面有 ' + placements.length + ' 个相关摆件。');
-    if (notes.length > 1) notes.push('这些设置将保留，重新导入后才可继续使用。');
+    if (restore) notes.push('将恢复内置图片。若要重置校准，请到「坐卧校准」恢复内置建议值并保存。');
+    else if (notes.length > 1) notes.push('这些设置将保留，重新导入后才可继续使用。');
   }
   return notes.join('\n');
 }
@@ -80,15 +81,22 @@ function registerFurnitureIpc(ipc, { manager, settings, screen, dialog, library,
       }
       if (action !== 'folder' && (!byId.has(id) || !['back', 'front'].includes(layer) ||
           !['import', 'remove'].includes(action))) throw new Error('无效的家具操作');
+      const item = previous.find(row => row.id === id);
+      if (item?.source === 'builtin') {
+        if (action === 'remove') throw new Error('内置图片只读，无法移除');
+        if (action === 'import' && layer === 'front') throw new Error('请先导入自定义底图，再添加配套前层');
+      }
       if (action === 'remove') {
+        const restore = layer === 'back' && item.hasBuiltin;
         const { response } = await dialog.showMessageBox(win, {
-          type: 'question', buttons: ['取消', '移除'], cancelId: 0, defaultId: 0,
-          message: '移除「' + byId.get(id).name + '」' + (layer === 'front' ? '的前层？' : '的底图与前层？'),
-          detail: removalDetail(manager.store?.data, id, layer),
+          type: 'question', buttons: ['取消', restore ? '恢复内置图' : '移除'], cancelId: 0, defaultId: 0,
+          message: restore ? '移除「' + item.name + '」的自定义图片并恢复内置图？' :
+            '移除「' + item.name + '」' + (layer === 'front' ? '的前层？' : '的底图与前层？'),
+          detail: removalDetail(manager.store?.data, id, layer, restore),
         });
         if (response !== 1 || win.isDestroyed()) return list('已取消');
         await library.remove(id, layer);
-        return list('已移除本地副本' + resetVerification(manager, [id]));
+        return list((restore ? '已恢复内置图' : '已移除本地副本') + resetVerification(manager, [id]));
       }
       session = null;
       const folder = action === 'folder';

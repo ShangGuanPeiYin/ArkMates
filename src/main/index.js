@@ -1075,7 +1075,8 @@ app.whenReady().then(async () => {
 
   furnitureLibrary = new FurnitureLibrary(path.join(userDataDir, 'furniture'),
     bytes => nativeImage.createFromBuffer(bytes),
-    (bytes, info) => validateWebP(settingsWindow, MessageChannelMain, bytes, info));
+    (bytes, info) => validateWebP(settingsWindow, MessageChannelMain, bytes, info),
+    path.join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'assets', 'furniture'));
   manager = new PetManager({ BrowserWindow, screen, configStore, context,
     furnitureItems: () => furnitureLibrary.items(),
     settings: () => settingsWindow, changed: publishConfig });

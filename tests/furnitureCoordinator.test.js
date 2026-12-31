@@ -290,6 +290,30 @@ test('a seated sleeper retries on a real vacancy, moving to the same sofa centre
   assert.equal(events(a, 'furniture:retry').length, 1);
 });
 
+test('off-center single seats mirror in fixed and follow modes without adding a side to the preview', async t => {
+  const { a, manager, items, request, command } = setup(t, {
+    pets: [pet('a', 0, { scale: 1 })], placements: [place(bed, .5, { flip: true })],
+    room: { tuning: [{ id: bed, width: 200, center: .25 }] },
+  });
+  const item = items.find(row => row.id === bed);
+  item.center = .4;
+  manager.furniture.refresh();
+  const preview = manager.furniture.preview(a, 'sit');
+  const ticket = events(a, 'pet:behavior').at(-1)[1];
+  const pending = request(a, 'sit');
+  arrive(a);
+  const fixed = await pending;
+  assert.deepEqual([fixed.slot, fixed.flip, fixed.dx, a.coordinates().x], [.4, true, -20, 440]);
+  command(a, 'furniture-result', ticket, 'arrived');
+  assert.equal((await preview).message, '已坐在' + item.name);
+  assert.equal(manager.furniture.status(a).slot, .4);
+  manager.updatePet('a', { furniture: { mode: 'follow', sit: bed, sleep: bed } });
+  assert.equal((await request(a, 'sit', { facing: 1 })).dx, 20);
+  assert.equal((await request(a, 'sit', { facing: -1 })).dx, -20);
+  const sleeping = await request(a, 'sleep');
+  assert.deepEqual([sleeping.slot, sleeping.dx], [.5, 0]);
+});
+
 test('a preview reports the actual seat, ignores stale or foreign acknowledgements and preserves missing actions', async t => {
   const { a, b, manager, request, command, ipc } = setup(t, {
     pets: [pet('a', 347), pet('b', 493)], placements: [place(sofa)],
