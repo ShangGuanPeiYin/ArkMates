@@ -64,7 +64,13 @@ function keepsLoop(current, kind, track, clip) {
   return current === kind && !!track && (kind !== 'sleep' || track.animation.name === clip);
 }
 
-function mixSeconds(from, to) {
+function mixSeconds(from, to, previousClip, nextClip) {
+  // Releasing the neighbouring seat can change Sit to Sleep without
+  // changing the logical sleep state. Blend the actual clips in that case.
+  if (from === 'sleep' && to === 'sleep' && previousClip && nextClip) {
+    from = previousClip.toLowerCase();
+    to = nextClip.toLowerCase();
+  }
   if (!from || from === to) return 0;
   if (to === 'sleep') return .60;
   if (to === 'sit') return .40;
@@ -513,7 +519,7 @@ function createPetActor(root, petId, api, acquireModel) {
       if (specialTrack) releaseSpecial();
       const from = prev?.loop ? currentAnimKind : prev ? 'interact' : null;
       if (prev) {
-        state.data.setMix(prev.animation.name, animName, mixSeconds(from, kind));
+        state.data.setMix(prev.animation.name, animName, mixSeconds(from, kind, prev.animation.name, animName));
         if (from === 'move' && !isWalkingNow) prev.timeScale = 0;
       }
       currentAnimKind = kind;
@@ -615,9 +621,11 @@ function createPetActor(root, petId, api, acquireModel) {
       raised = origin.lift + (raised - origin.lift) * t;
     }
     if (furniturePlan || poseMix?.origin) {
-      // The animation patch and the mattress both describe a lift from the
-      // same foot line. Adding them would leave the actor floating above it.
-      raised = Math.max(raised, fit?.lift || 0, seatLift(scale, seatOffset, room, ACTOR_H - GROUND));
+      // A prone rig can have its origin below the support. Only apply real
+      // clearance constraints, never clamp the interpolated lift to zero.
+      if (fit) raised = Math.max(raised, fit.lift);
+      const overflow = seatLift(scale, seatOffset, room, ACTOR_H - GROUND);
+      if (overflow > 0) raised = Math.max(raised, overflow);
     }
     spineObj.scale.set(scale * dir, scale);
     spineObj.alpha = Math.max(0.25, Math.min(1, Number(config.opacity) || 1));

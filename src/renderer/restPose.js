@@ -98,9 +98,134 @@ function prepareSleepPose(model, idle, sleep) {
   };
 }
 
+function attachmentBox(slot, part, vertices) {
+  let count;
+  if (part.type === 2) {
+    count = part.worldVerticesLength;
+    part.computeWorldVertices(slot, 0, count, vertices, 0, 2);
+  } else if (part.type === 0) {
+    count = 8;
+    // Pixi draws sprites without initializing Spine's region offsets.
+    if (!part.offset.some(Boolean)) {
+      if (part.updateOffset) part.updateOffset();
+      else part.updateRegion();
+    }
+    part.computeWorldVertices(slot, vertices, 0, 2);
+  } else return null;
+  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+  for (let i = 0; i < count; i += 2) {
+    left = Math.min(left, vertices[i]);
+    right = Math.max(right, vertices[i]);
+    top = Math.min(top, vertices[i + 1]);
+    bottom = Math.max(bottom, vertices[i + 1]);
+  }
+  if (!(right > left && bottom > top)) return null;
+  return { left, right, top, bottom, count };
+}
+
+// Match whole anatomy labels. A coat on F_Chest or F_Waist_Belt must
+// never acquire the role of its parent bone. Only fall back through
+// anonymous texture and slot names.
+function bodyPart(slot, part) {
+  for (const label of [part.name, slot.data?.name, slot.bone.data?.name]) {
+    if (!label || /^(?:slot|region|mesh|texture|attachment|image|sprite)?[_-]*\d*$/i.test(label)) continue;
+    if (/^(?:[fb]_)?token_/i.test(label)) return 'companion';
+    const name = label.replace(/^(?:(?:[fblrcaudm]|left|right|front|back|slp|sleep|new)[_-])+/i, '')
+      .replace(/(?:[_-](?:[a-z]|a[a-z]|[ivx]+|left|right)|[_-]?\d)+$/i, '')
+      .replace(/([a-z])[A-Z]$/, '$1').toLowerCase();
+    if (/^(waist|torso|body|chest|back|hips?|pelvis|spine|belly|abdomen|shen|shenti|yao|kua|腰|髋|躯干|背)$/.test(name)) return 'trunk';
+    if (/^(head|face|tou|lian)$/.test(name)) return 'head';
+    if (/^(shoulder|arm|upperarm|uparm|forearmn?|thigh|leg|bigleg|datui|dabi|xiaobi)$/.test(name)) return 'side';
+    if (/^(calf|shin|shank|foot|feet|shoes?|smallleg|xiaotui|jiao|xiezi)$/.test(name)) return 'foot';
+    if (/^(palm|hand)$/.test(name)) return 'hand';
+    return null;
+  }
+  return null;
+}
+
+// A sprite or four-vertex mesh often has transparent corners. Project its
+// inscribed ellipse onto Y instead of balancing a calf on a rotated corner.
+// The four corner ordinates are center ± a ± b, with variance a² + b².
+function contactEdge(box, vertices) {
+  if (box.count !== 8) return box.bottom;
+  const center = (vertices[1] + vertices[3] + vertices[5] + vertices[7]) / 4;
+  let sum = 0;
+  for (let i = 1; i < 8; i += 2) sum += (vertices[i] - center) ** 2;
+  return Math.min(box.bottom, center + Math.sqrt(sum / 4));
+}
+
+// Measure the visible outline and the load-bearing anatomy separately.
+// The head marker and the two furniture surfaces reuse the same vertices.
+function sleepFrame(pose, vertices, roles) {
+  const parts = new Map();
+  let face, torso;
+  for (const slot of pose.drawOrder) {
+    const part = slot.getAttachment();
+    if (!part || slot.color.a <= 0 || part.color?.a <= 0 || slot.bone.active === false) continue;
+    const box = attachmentBox(slot, part, vertices);
+    if (!box) continue;
+    if (!roles.has(part)) roles.set(part, bodyPart(slot, part));
+    box.role = roles.get(part);
+    if (box.role) {
+      box.edge = contactEdge(box, vertices);
+      box.area = (box.right - box.left) * (box.bottom - box.top);
+      if (box.role === 'head' && (!face || box.area > face.area)) face = box;
+      if (box.role === 'trunk' && (!torso || box.area > torso.area)) torso = box;
+    }
+    parts.set(slot, box);
+  }
+  if (!parts.size) return null;
+
+  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+  const edges = { trunk: -Infinity, head: -Infinity, side: -Infinity, hand: -Infinity, foot: -Infinity, companion: -Infinity };
+  let bodyTop = Infinity;
+  for (const [slot, box] of parts) {
+    // Some rigs park a spare hand, mouth or picture many body lengths
+    // away, without turning off its slot. Require both anchors to reject it.
+    if (torso && face) {
+      const gap = Math.max(2 * (face.bottom - face.top), 2 * (torso.bottom - torso.top),
+        Math.abs(face.left - torso.right), Math.abs(face.right - torso.left));
+      if (box.right < Math.min(face.left, torso.left) - gap || box.left > Math.max(face.right, torso.right) + gap ||
+          box.bottom < Math.min(face.top, torso.top) - gap || box.top > Math.max(face.bottom, torso.bottom) + gap) {
+        parts.delete(slot);
+        continue;
+      }
+    }
+    left = Math.min(left, box.left);
+    right = Math.max(right, box.right);
+    top = Math.min(top, box.top);
+    bottom = Math.max(bottom, box.bottom);
+    if (box.role) {
+      edges[box.role] = Math.max(edges[box.role], box.edge);
+      if (box.role !== 'companion') bodyTop = Math.min(bodyTop, box.top);
+    }
+  }
+
+  const { trunk, head, side, hand, foot, companion } = edges;
+  const end = Math.max(hand, foot);
+  const body = Math.max(trunk, side);
+  const span = body - bodyTop;
+  const upright = torso && face &&
+    torso.top + torso.bottom - face.top - face.bottom >
+      Math.abs(torso.left + torso.right - face.left - face.right);
+  // A seated sleeper with concealed feet or a rider may be supported by
+  // a skirt or a mount. Keep the contour when the contact is ambiguous.
+  let support = null;
+  if (Number.isFinite(body) && (torso || face || Number.isFinite(foot)) &&
+      !(upright && !Number.isFinite(foot)) && companion < body + span / 2) {
+    // Keep the torso and the nearer shoulder/arm supported. One isolated
+    // limb or oversized head may extend a little beyond the contact line.
+    const [first, second] = [trunk, side, head, end].sort((a, b) => b - a);
+    const guard = Math.min(first - span * .08, first === head ? second + span * .03 : first);
+    support = first - second <= span * .02 ? first : Math.max(trunk, second, guard);
+    if (upright) support = Math.max(support, foot);
+  }
+  return { parts, left, right, top, bottom, support };
+}
+
 // Measure in skeleton space so the same anchor works with either facing.
 // Use the visible attachments: some outfits switch to a separate back view.
-function sleepingHead(skeleton, vertices) {
+function sleepingHead(skeleton, vertices, parts) {
   let center, best = 0;
   const edges = [];
   for (const slot of skeleton.slots) {
@@ -111,27 +236,9 @@ function sleepingHead(skeleton, vertices) {
     const face = /(?:^|_)(?:head|face|lian|tou(?!fa))/i.test(name);
     const eyes = /eye|mouth|zui/i.test(name);
     if (!face && !eyes && !/hair|bangs|ahoge|toufa|hat|hood|(?:^|_)ear|horn|helmet|cap(?:_|$)/i.test(name)) continue;
-    let count;
-    if (part.type === 2) {
-      count = part.worldVerticesLength;
-      part.computeWorldVertices(slot, 0, count, vertices, 0, 2);
-    } else if (part.type === 0) {
-      count = 8;
-      // Pixi draws sprites without initializing Spine's region offsets.
-      if (!part.offset.some(Boolean)) {
-        if (part.updateOffset) part.updateOffset();
-        else part.updateRegion();
-      }
-      part.computeWorldVertices(slot, vertices, 0, 2);
-    } else continue;
-    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
-    for (let i = 0; i < count; i += 2) {
-      left = Math.min(left, vertices[i]);
-      right = Math.max(right, vertices[i]);
-      top = Math.min(top, vertices[i + 1]);
-      bottom = Math.max(bottom, vertices[i + 1]);
-    }
-    if (!(right > left && bottom > top)) continue;
+    const box = parts ? parts.get(slot) : attachmentBox(slot, part, vertices);
+    if (!box) continue;
+    const { left, right, top, bottom } = box;
     const area = (right - left) * (bottom - top);
     const score = (primary ? 4 : face ? 3 : eyes ? 2 : 1) + area / (area + 10000);
     if (score > best) {
@@ -148,4 +255,4 @@ function sleepingHead(skeleton, vertices) {
   return { x: center, y };
 }
 
-if (typeof module !== 'undefined') module.exports = { prepareSleepPose, sleepingHead };
+if (typeof module !== 'undefined') module.exports = { prepareSleepPose, sleepFrame, sleepingHead };

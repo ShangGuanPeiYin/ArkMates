@@ -125,6 +125,13 @@ test('Spine mixes use real seconds independently of playback speed', () => {
   assert.equal(mixSeconds('move', 'move'), 0);
 });
 
+test('a sleeping occupant blends between seated and prone clips as the neighbouring seat changes', () => {
+  assert.equal(mixSeconds('sleep', 'sleep', 'Sit', 'sLeEp'), .60);
+  assert.equal(mixSeconds('sleep', 'sleep', 'Sleep', 'SIT'), .40);
+  assert.equal(mixSeconds('sleep', 'sleep', 'Sleep', 'Sleep'), 0);
+  assert.equal(mixSeconds('sleep', 'sleep', 'Sit', 'Sit'), 0);
+});
+
 test('seat fit reads the current frame, including a delayed frame', () => {
   const { advancePetFrame, seatedOffset, seatLift } = require('../src/renderer/pet');
   let drop = 0;

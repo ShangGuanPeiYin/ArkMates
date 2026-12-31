@@ -3,7 +3,7 @@
   <h1>ArkMates</h1>
   <p><strong>AI 等待审批或完成任务时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v2.0.2 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v2.0.3 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
 </div>
 
 ## 项目目标
@@ -79,7 +79,11 @@ Electron 主进程汇总工具事件并管理窗口。渲染进程通过 PixiJS 
   默认随机或使用指定家具    预留座位并走近
        └──────────┬──────────┘
                   ↓
-     对齐姿态并显示家具，保留提醒
+        在动作副本上采样完整周期
+                  ↓
+      坐姿按原点，睡姿按身体承托点对齐
+                  ↓
+      按完整轮廓防裁剪，显示家具和提醒
                   ↓
           起身释放座位，恢复活动
 ```

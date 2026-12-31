@@ -148,9 +148,13 @@ const FurnitureView = (() => {
     prepare?.({ skeleton: pose, state });
     const entry = state.setAnimation(0, name, true);
     const origin = new Point(), size = new Point(), vertices = [];
+    const sleep = name.toLowerCase() === 'sleep';
+    const frame = sleep && (typeof module !== 'undefined' ? require('./restPose').sleepFrame : sleepFrame);
+    const samples = sleep ? 24 : 8;
+    const contacts = [], roles = new Map();
     let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity, head = 0, count = 0;
-    for (let i = 0; i < 8; i++) {
-      if (i) state.update(entry.animation.duration / 8);
+    for (let i = 0; i < samples; i++) {
+      if (i) state.update(entry.animation.duration / samples);
       state.apply(pose);
       pose.updateWorldTransform();
       // Some Pixi region sprites never populate Spine's vertex offsets.
@@ -163,8 +167,18 @@ const FurnitureView = (() => {
         else copy.updateRegion();
         slot.setAttachment(copy);
       }
-      const face = findHead?.(pose, vertices);
-      if (Number.isFinite(face?.x)) { head += face.x; count++; }
+      if (sleep) {
+        const box = frame(pose, vertices, roles);
+        if (!box) continue;
+        if (Number.isFinite(box.support)) contacts.push(box.support);
+        const face = findHead?.(pose, vertices, box.parts);
+        if (Number.isFinite(face?.x)) { head += face.x; count++; }
+        left = Math.min(left, box.left);
+        right = Math.max(right, box.right);
+        top = Math.min(top, box.top);
+        bottom = Math.max(bottom, box.bottom);
+        continue;
+      }
       // Outfits can leave an unused weapon or back view far outside the
       // visible pose. Never use those to shrink the actor or move its feet.
       const order = pose.drawOrder;
@@ -177,18 +191,27 @@ const FurnitureView = (() => {
       top = Math.min(top, origin.y);
       bottom = Math.max(bottom, origin.y + size.y);
     }
-    return right > left && bottom > top ? { left, right, top, bottom, head: count ? head / count : null } : null;
+    if (!(right > left && bottom > top)) return null;
+    const bounds = { left, right, top, bottom, head: count ? head / count : null };
+    if (sleep) {
+      // Use the 75th percentile in downward-positive Y. Ignore transient
+      // extremes and require a majority of the cycle to agree on anatomy.
+      contacts.sort((a, b) => a - b);
+      bounds.support = contacts.length > samples / 2
+        ? Math.min(bottom, contacts[Math.floor(contacts.length * .75)]) : bottom;
+    }
+    return bounds;
   }
 
   // All values here are in actor-local CSS pixels, with (0,0) on the foot line.
-  // The seat is the rig origin. The bed supports the bottom of the prone pose.
+  // The seat is the rig origin. Decorations may overhang the mattress.
   function fit(plan, bounds, dir, scale, left, right, above, below) {
     const { item, width, height, dx, dy, flip, slot } = plan;
     const sleep = plan.phase === 'sleep';
     const lift = (1 - (sleep ? item.bed : item.seat)) * height - dy;
     const anchor = fraction => dx + (flip ? -1 : 1) * (fraction - .5) * width;
     if (!bounds) return { x: anchor(slot), lift, scale, dir };
-    const base = sleep ? bounds.bottom : 0;
+    const base = sleep ? bounds.support ?? bounds.bottom : 0;
     if (sleep) {
       left = Math.max(left, dx - width / 2);
       right = Math.min(right, dx + width / 2);
@@ -200,14 +223,36 @@ const FurnitureView = (() => {
     }
     if (right > left) scale = Math.min(scale, (right - left) / (bounds.right - bounds.left));
     if (above > lift && base > bounds.top) scale = Math.min(scale, (above - lift) / (base - bounds.top));
-    if (!sleep && below + lift > 0 && bounds.bottom > 0) scale = Math.min(scale, (below + lift) / bounds.bottom);
+    let raised = lift;
+    if (sleep) {
+      // Fit to the furniture bottom on both surfaces. A taskbar below a
+      // desktop actor must not change its scale or pillow alignment.
+      const floor = Math.min(dy, below);
+      const overhang = bounds.bottom - base;
+      if (overhang > 0) {
+        // At bed = 1 exact contact would require zero scale. Limit the
+        // fallback to the last eighth of the image so long accessories
+        // can still clear shallow mattresses without raising the body.
+        const available = Math.max(0, lift + floor);
+        const minimum = Math.min(scale / 2, height / 8 / overhang);
+        scale = Math.min(scale, Math.max(minimum, available / overhang));
+        if (above + floor > 0) scale = Math.min(scale, (above + floor) / (bounds.bottom - bounds.top));
+      }
+      raised = Math.max(lift + base * scale, bounds.bottom * scale - floor);
+    } else if (below + lift > 0 && bounds.bottom > 0) {
+      scale = Math.min(scale, (below + lift) / bounds.bottom);
+    }
     const alignHead = sleep && bounds.head != null;
     const target = alignHead ? anchor(item.pillow) : anchor(slot);
+    // A moving ear can extend a fraction of a pixel beyond two samples.
+    // Use spare horizontal space for antialiasing, never reduce the scale.
+    const spare = right - left - (bounds.right - bounds.left) * scale;
+    const inset = sleep ? Math.max(0, Math.min(.5, spare / 2)) : 0;
     function align(direction) {
       const a = direction < 0 ? -bounds.right : bounds.left;
       const b = direction < 0 ? -bounds.left : bounds.right;
       const desired = target - (alignHead ? bounds.head * direction * scale : 0);
-      const x = Math.max(left - a * scale, Math.min(right - b * scale, desired));
+      const x = Math.max(left + inset - a * scale, Math.min(right - inset - b * scale, desired));
       return { x, error: Math.abs(x - desired) };
     }
     let result = align(dir);
@@ -220,7 +265,7 @@ const FurnitureView = (() => {
         result = other;
       }
     }
-    return { x: result.x, lift: lift + base * scale, scale, dir };
+    return { x: result.x, lift: raised, scale, dir };
   }
 
   return { createLayers, requests, requestFor, measure, fit, clipHalf };

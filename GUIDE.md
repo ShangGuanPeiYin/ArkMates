@@ -213,6 +213,8 @@ ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT、Claude
 
 选一件已有底图的家具和本地造型。试坐时上下拖动黄色接触点对准座面。试躺时拖动交点对齐枕心与床面。也可选中接触点后用方向键调整。通过水平翻转、切换前层和双人并坐检查遮挡。点击「保存并返回图鉴」应用到同款家具。取消修改可以回到保存前的状态。退出整个应用前请先保存，草稿不会跨启动保留。
 
+预览与桌面会按当前造型的整段睡眠动作估算身体承托位置。换装时自动重算，呼吸和发饰摆动不会带着整只桌宠上下移动。若以前为某套造型手动调高了床面，可先试用「恢复内置建议值」，确认后再保存。家具校准由使用该件家具的造型共用。
+
 造型的姿势取决于实际动作。自动入睡时缺少 `Sleep` 会尝试 `Sit`，再退到待机，保留睡眠计时和 Zzz。手动试用缺失的动作时保持原姿势。缺图、图片损坏或没有合适空位时沿用默认作息。
 
 ## 03 AI 工具监测
@@ -583,6 +585,7 @@ ArkMates/
 | [furnitureSettings.test.js](./tests/furnitureSettings.test.js) | 搜索、收藏筛选、坐卧选项与摆放边界 |
 | [furnitureCoordinator.test.js](./tests/furnitureCoordinator.test.js) | 随身选择、固定寻座、双座互斥、拖放吸附、跨屏与释放 |
 | [furnitureView.test.js](./tests/furnitureView.test.js) | 动作回退、迟到请求、图层复用、镜像坐点与枕位对齐 |
+| [sleepSupport.test.js](./tests/sleepSupport.test.js) | 睡姿承托点、附件轮廓、跨周期稳定性、预览与桌面的坐标匹配 |
 | [walk.test.js](./tests/walk.test.js) | 步幅与动画同步、亚像素位置、巡逻边界、拖拽落地、阻尼回升、越界归位与中断 |
 | [daily.test.js](./tests/daily.test.js) | 语音开关持久化、启动去重、时区与游戏日、免打扰、补提醒、延后与打卡持久化 |
 | [walkGuide.test.js](./tests/walkGuide.test.js) | [巡逻标尺](./src/main/walkGuide.js) 的跨屏坐标、5% 最小区间、四种拖拽、键盘微调、穿透与退出清理 |

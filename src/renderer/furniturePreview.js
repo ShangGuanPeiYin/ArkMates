@@ -22,9 +22,10 @@ const FurniturePreview = (() => {
   // The viewport can zoom out, but must not move the normalized contacts.
   function viewport(width, height, size, bounds, scale, level) {
     const lift = size.height * (1 - level);
-    const above = bounds ? scale * (bounds.base - bounds.top) + lift : size.height;
+    const above = bounds ? scale * ((bounds.support ?? 0) - bounds.top) + lift : size.height;
     const extent = bounds ? Math.max(size.width, (bounds.right - bounds.left) * scale) : size.width;
-    const zoom = Math.min(1.25, (width - 32) / extent, (height - 36) / Math.max(size.height, above, 1));
+    const silhouette = bounds?.support != null ? scale * (bounds.bottom - bounds.top) : 0;
+    const zoom = Math.min(1.25, (width - 32) / extent, (height - 36) / Math.max(size.height, above, silhouette, 1));
     return { zoom, width: size.width * zoom, height: size.height * zoom,
       x: width / 2, bottom: height - 18 };
   }
@@ -140,7 +141,6 @@ const FurniturePreview = (() => {
         if (i === 0) {
           pose = FurnitureView.measure(actor, clip, sleep ? sleepingHead : null,
             sleep ? sample => prepareSleepPose(sample, idle, clip) : null);
-          if (pose) pose.base = sleep ? pose.bottom : 0;
         }
       }
     }
@@ -157,14 +157,17 @@ const FurniturePreview = (() => {
       const actual = animation?.phase || requested;
       const slots = actual === 'sleep' ? [.5] : Furniture.slots(item);
       const count = pair ? slots.length : 1;
-      let baseScale = (Number(cfg.scale) || .75) * .62;
+      let baseScale = (Number(cfg.scale) || .75) * .62, patchLift = -Infinity;
       if (animation?.name && !error) {
         try {
           ensureCanvas(width, height);
           prepare(animation, count);
           app.view.hidden = false;
-          if (body.fit) baseScale = PetAnimationPatches.fitPose(body.fit,
-            actors[0].skeleton.bones[0].x, baseScale).scale;
+          if (body.fit) {
+            const patched = PetAnimationPatches.fitPose(body.fit, actors[0].skeleton.bones[0].x, baseScale);
+            baseScale = patched.scale;
+            patchLift = patched.lift;
+          }
         } catch (err) {
           error = '造型预览失败，请检查造型和图形加速。';
           console.warn(error, err.message);
@@ -204,7 +207,7 @@ const FurniturePreview = (() => {
         const fit = FurnitureView.fit(plan, pose, cfg.flipX ? -1 : 1, baseScale,
           -180, 180, 396, 0);
         actor.scale.set(fit.scale * fit.dir * zoom, fit.scale * zoom);
-        actor.position.set(x + (center + fit.x) * zoom, bottom - fit.lift * zoom);
+        actor.position.set(x + (center + fit.x) * zoom, bottom - Math.max(fit.lift, patchLift) * zoom);
         actor.alpha = cfg.opacity ?? 1;
       });
       if (actors.length && !app.ticker.started) app.start();
