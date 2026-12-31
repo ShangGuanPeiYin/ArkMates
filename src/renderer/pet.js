@@ -58,153 +58,10 @@ function advancePetFrame(model, fit, now = Date.now()) {
   fit();
 }
 
-function prepareSleepPose(model, idle, sleep) {
-  if (!idle || sleep?.toLowerCase() !== 'sleep') return;
-  const { skeleton, state } = model;
-  function sample(name) {
-    const pose = new skeleton.constructor(skeleton.data);
-    const player = new state.constructor(state.data);
-    const entry = player.setAnimation(0, name, true);
-    player.apply(pose);
-    pose.updateWorldTransform();
-    return { bones: pose.bones, player, pose, entry };
-  }
-  const rest = sample(idle).bones;
-  const target = sample(sleep);
-  const face = rest.find(b => /^F_(Mouth|Zui)$/i.test(b.data.name))
-    || rest.find(b => /^F_(Head|Face|Tou)(_|$)/i.test(b.data.name));
-
-  // Only compensate a reflection inherited by the head. Lying to the left
-  // or right by itself says nothing about which way the character faces.
-  const parity = ({ matrix: m }) => Math.sign(m.a * m.d - m.b * m.c);
-  const mirrored = new Set(rest.filter((b, i) => parity(b) * parity(target.bones[i]) < 0));
-  const upper = face ? null : rest.slice().sort((a, b) => a.worldY - b.worldY).slice(0, Math.ceil(rest.length / 3));
-  const reverse = face ? mirrored.has(face) : upper.filter(b => mirrored.has(b)).length > upper.length / 2;
-  if (!reverse) {
-    // Two nested reflections can cancel at the head but still throw the
-    // parent joint across the body as the animation changes.
-    let ancestor = face?.parent;
-    while (ancestor && !mirrored.has(ancestor)) ancestor = ancestor.parent;
-    if (!ancestor) return;
-  }
-  const vertical = new Set(rest.filter(b => Math.abs(b.matrix.b) > Math.abs(b.matrix.a)));
-  // Precompute the reflection axes once. A nearly vertical bone needs
-  // its local Y axis reflected to mirror horizontal screen coordinates.
-  const axes = rest.map(base => {
-    const parent = reverse !== mirrored.has(base.parent);
-    const child = reverse !== mirrored.has(base);
-    // OnlyTranslation, NoRotationOrReflection and NoScaleOrReflection.
-    const world = [1, 2, 4].includes(base.data.transformMode);
-    const rotate = world ? reverse : parent;
-    const parentX = rotate && (world || !vertical.has(base.parent));
-    const childX = child && !vertical.has(base);
-    return { parent, child, rotate, invert: parentX !== childX,
-      y: vertical.has(base.parent), hand: /hand|shou/i.test(base.data.name) };
-  });
-  let lastTrack, start = 0, weight = 0;
-  const apply = state.apply.bind(state);
-  state.apply = sk => {
-    const result = apply(sk);
-    const track = state.tracks[0];
-    const entering = track?.animation.name === sleep;
-    const source = entering ? track : track?.mixingFrom;
-    if (source?.animation.name !== sleep) {
-      weight = 0;
-      lastTrack = null;
-      return result;
-    }
-    // A click can interrupt Sleep at any frame. Continue from the displayed
-    // weight, including when the same transition is reversed repeatedly.
-    if (track !== lastTrack) {
-      start = weight;
-      lastTrack = track;
-    }
-    const mix = track.mixingFrom && track.mixDuration ? Math.min(1, track.mixTime / track.mixDuration) : 1;
-    weight = start + ((entering ? 1 : 0) - start) * mix;
-    target.entry.trackTime = source.trackTime;
-    target.player.apply(target.pose);
-    for (let i = 0; i < rest.length; i++) {
-      const base = rest[i], b = sk.bones[i], t = target.bones[i];
-      const { parent, child, rotate, invert, y } = axes[i];
-      // An unused hand variant can be parked far offscreen in Sleep.
-      // Its attachment becomes visible immediately on waking, before its
-      // translation timeline has mixed back into place.
-      if (!entering && axes[i].hand && Math.hypot(t.x - base.x, t.y - base.y) > 120 &&
-          !target.pose.slots.some(slot => slot.bone === t && slot.getAttachment()) &&
-          sk.slots.some(slot => slot.bone === b && slot.getAttachment())) {
-        b.x = base.x;
-        b.y = base.y;
-      }
-      if (!parent && !child && !rotate) continue;
-      // A 180 degree shear reverses an axis just like a negative scale.
-      const xTurns = Math.round((t.shearX - base.shearX) / 180);
-      const yTurns = Math.round((t.shearY - base.shearY) / 180);
-      const flipX = (t.scaleX * base.scaleX < 0) !== (Math.abs(xTurns) % 2 === 1);
-      const angle = (rotate ? -t.rotation : t.rotation) + (invert !== flipX ? 180 : 0);
-      const delta = angle - base.rotation;
-      b.rotation = base.rotation + weight * (delta - 360 * Math.round(delta / 360));
-      if (parent) {
-        if (y) b.y = base.y - weight * (t.y + base.y);
-        else b.x = base.x - weight * (t.x + base.x);
-      }
-      const sign = rotate ? -1 : 1;
-      b.shearX = base.shearX + weight * (sign * (t.shearX - 180 * xTurns) - base.shearX);
-      b.shearY = base.shearY + weight * (sign * (t.shearY - 180 * yTurns) - base.shearY);
-      if (t.scaleX * base.scaleX < 0) b.scaleX = Math.sign(base.scaleX) * Math.abs(b.scaleX);
-      if (t.scaleY * base.scaleY < 0) b.scaleY = Math.sign(base.scaleY) * Math.abs(b.scaleY);
-    }
-    return result;
-  };
-}
-
-// Measure in skeleton space so the same anchor works with either facing.
-// Use the visible attachments: some outfits switch to a separate back view.
-function sleepingHead(skeleton, vertices) {
-  let center, best = 0;
-  const edges = [];
-  for (const slot of skeleton.slots) {
-    const part = slot.getAttachment();
-    if (!part || slot.color.a <= 0 || part.color?.a <= 0 || slot.bone.active === false) continue;
-    const name = part.name;
-    const primary = /^(?:[FB]_)?(?:head|face|lian|tou)(?:_?(?:\d+|[IVX]+))?$/i.test(name);
-    const face = /(?:^|_)(?:head|face|lian|tou(?!fa))/i.test(name);
-    const eyes = /eye|mouth|zui/i.test(name);
-    if (!face && !eyes && !/hair|bangs|ahoge|toufa|hat|hood|(?:^|_)ear|horn|helmet|cap(?:_|$)/i.test(name)) continue;
-    let count;
-    if (part.type === 2) {
-      count = part.worldVerticesLength;
-      part.computeWorldVertices(slot, 0, count, vertices, 0, 2);
-    } else if (part.type === 0) {
-      count = 8;
-      // Pixi draws sprites without initializing Spine's region offsets.
-      if (!part.offset.some(Boolean)) {
-        if (part.updateOffset) part.updateOffset();
-        else part.updateRegion();
-      }
-      part.computeWorldVertices(slot, vertices, 0, 2);
-    } else continue;
-    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
-    for (let i = 0; i < count; i += 2) {
-      left = Math.min(left, vertices[i]);
-      right = Math.max(right, vertices[i]);
-      top = Math.min(top, vertices[i + 1]);
-      bottom = Math.max(bottom, vertices[i + 1]);
-    }
-    if (!(right > left && bottom > top)) continue;
-    const area = (right - left) * (bottom - top);
-    const score = (primary ? 4 : face ? 3 : eyes ? 2 : 1) + area / (area + 10000);
-    if (score > best) {
-      best = score;
-      center = (left + right) / 2;
-    }
-    edges.push({ left, right, top });
-  }
-  if (!best) return null;
-  let y = Infinity;
-  for (const edge of edges) {
-    if (center >= edge.left - 25 && center <= edge.right + 25) y = Math.min(y, edge.top);
-  }
-  return { x: center, y };
+// Non-looping interactions can already have idle queued. Preserve that queue
+// unless a seated sleeper is changing its actual sleep clip.
+function keepsLoop(current, kind, track, clip) {
+  return current === kind && !!track && (kind !== 'sleep' || track.animation.name === clip);
 }
 
 function mixSeconds(from, to) {
@@ -241,7 +98,7 @@ function seatLift(scale, drop, room, bottomPadding = Infinity) {
   // Only move up by the overflow, leaving one pixel for rounding.
   return drop > 0 && room >= 0 ? Math.max(0, scale * drop - room + 1) : 0;
 }
-if (typeof module !== 'undefined') module.exports = { sleepingHead, prepareSleepPose, createIdleSpecial, advanceHiddenPose, statusPills, APPROVAL_LINE, seatedOffset, seatLift, mixSeconds, measureSeat, advancePetFrame };
+if (typeof module !== 'undefined') module.exports = { ...require('./restPose'), createIdleSpecial, advanceHiddenPose, statusPills, APPROVAL_LINE, seatedOffset, seatLift, keepsLoop, mixSeconds, measureSeat, advancePetFrame };
 
 function createPetActor(root, petId, api, acquireModel) {
   const part = name => root.querySelector('[data-part="' + name + '"]');
@@ -348,7 +205,7 @@ function createPetActor(root, petId, api, acquireModel) {
     const margin = 8;
     const minLeft = margin - renderActorX + halfW;
     const maxLeft = Math.max(minLeft, winW - margin - renderActorX - halfW);
-    const desiredLeft = Math.round(clampNum(ACTOR_W / 2, minLeft, maxLeft));
+    const desiredLeft = Math.round(clampNum(spineObj?.x ?? ACTOR_W / 2, minLeft, maxLeft));
     if (desiredLeft !== lastAppliedOverlayLeft) {
       lastAppliedOverlayLeft = desiredLeft;
       topOverlay.style.left = `${desiredLeft}px`;
@@ -361,7 +218,8 @@ function createPetActor(root, petId, api, acquireModel) {
     const x = settled ? renderQuality.snapToPhysicalPixel(renderActorX, window.devicePixelRatio)
       : renderActorX.toFixed(2);
     app.x = Number(x);
-    petActor.style.transform = `translate3d(${x}px, 0px, 0px)`;
+    petActor.style.setProperty('--pet-x', x + 'px');
+    if (furniturePlan && !furniturePlan.fixed) paintFurniture();
     updateOverlayEdgeClamp();
   }
 
@@ -423,6 +281,18 @@ function createPetActor(root, petId, api, acquireModel) {
   let poseFit, fitRoot, fittedRootX;
   let seatDrop = 0, poseMix = null, pendingPat = false;
   let queuedBehavior = null, behaviorTrack = null;
+  const requests = FurnitureView.requests(api.requestFurniture);
+  const measurements = new Map();
+  let intended = 'active', furniturePlan = null, changingModel = false;
+
+  function paintFurniture() {
+    api.showFurniture(furniturePlan, app.x + ACTOR_W / 2, (parseFloat(root.style.top) || 0) + GROUND);
+  }
+
+  function facing() {
+    return walkFacing !== null && (isWalkingNow || config.walk?.enabled !== false)
+      ? walkFacing : (config.flipX ? -1 : 1);
+  }
 
   function releaseBehavior() {
     queuedBehavior = null;
@@ -447,8 +317,23 @@ function createPetActor(root, petId, api, acquireModel) {
     releaseBehavior();
   }
 
-  api.onBehavior(kind => {
-    if (!drawing || !spineObj || (kind !== 'auto' && !resolveAnimations.available(spineObj).includes(kind))) return;
+  let trial;
+  function reportTrial(code) {
+    if (!trial) return;
+    api.furnitureResult(trial.id, code);
+    trial = null;
+  }
+  api.onBehavior((kind, requestId) => {
+    if (!drawing || !spineObj || changingModel || isDragging) {
+      if (requestId) api.furnitureResult(requestId, isDragging ? 'cancelled' : 'loading');
+      return;
+    }
+    if (kind !== 'auto' && !resolveAnimations.available(spineObj).includes(kind)) {
+      if (requestId) api.furnitureResult(requestId, 'missing');
+      return;
+    }
+    reportTrial('cancelled');
+    if (requestId) trial = { id: requestId, kind };
     api.setWalkPause('behavior', true);
     if (behaviorTrack) behaviorTrack.listener = null;
     behaviorTrack = null;
@@ -460,12 +345,13 @@ function createPetActor(root, petId, api, acquireModel) {
     queuedBehavior = kind;
     if (!spineObj.state.tracks[0]?.loop) currentAnimKind = null;
     tickRoutine(true, kind);
+    if (kind === 'auto') reportTrial('auto');
     resetSpecial();
     runBehavior();
   });
-  function alignPose(entry) {
-    const target = animMap[posture]?.toLowerCase() === 'sit' ? seatDrop : 0;
-    poseMix = { entry, from: seatOffset, target };
+  function alignPose(entry, origin) {
+    const target = animMap[furniturePlan?.phase || posture]?.toLowerCase() === 'sit' ? seatDrop : 0;
+    poseMix = { entry, from: seatOffset, target, origin, t: 0 };
     advancePosture();
   }
 
@@ -480,6 +366,7 @@ function createPetActor(root, petId, api, acquireModel) {
     const { entry, from, target } = poseMix;
     const t = drawing && entry && entry === spineObj.state.tracks[0] && entry.mixingFrom && entry.mixDuration
       ? Math.min(1, entry.mixTime / entry.mixDuration) : 1;
+    poseMix.t = t;
     const interpolated = from + (target - from) * t;
     // Bone rotation can extend a foot below the interpolated end points.
     seatOffset = t < 1 && (from || target)
@@ -494,36 +381,86 @@ function createPetActor(root, petId, api, acquireModel) {
       if (pendingPat && !isDragging && drawing) {
         api.setWalkPause('behavior', true);
         queuedBehavior = 'interact';
-      }
+      } else if (isWalkingNow && requests.pending) playAnim('move', true, false, walkTimeScale);
       pendingPat = false;
     }
     runBehavior();
   }
-  function tickRoutine(input = false, command) {
-    clearTimeout(routineTimer);
-    if (!config || lifecycle.signal.aborted) return;
-    const cfg = PetRoutine.clean(config.routine, config.routineDefaults || PetRoutine.defaults);
-    const next = routine.update(Date.now(), cfg, input || isDragging, command);
-    if (next !== posture) {
-      const track = spineObj?.state.tracks[0];
-      const finishing = !command && next === 'sit' && posture === 'active' && track && !track.loop && !track.isComplete();
-      if (!finishing) {
-        posture = next;
-        if (posture !== 'active') api.setWalkPause('rest', true);
-        releaseSpecial();
-        resetSpecial();
-        poseMix = null; // Interrupt an unfinished sit from its current blended pose.
-        const entry = playAnim(posture === 'active' ? 'idle' : posture);
-        if (spineObj) {
-          spineObj.update(0);
-          alignPose(entry);
-        } else if (posture === 'active') api.setWalkPause('rest', false);
-      }
+  function setPosture(next, plan = null) {
+    if (next !== 'active') api.setWalkPause('rest', true);
+    if (next !== posture || furniturePlan !== plan) {
+      const origin = spineObj && (furniturePlan || plan || poseMix?.origin) ? {
+        x: spineObj.x - ACTOR_W / 2, lift: GROUND - spineObj.y, scale: Math.abs(spineObj.scale.y),
+        dir: Math.sign(spineObj.scale.x),
+      } : null;
+      furniturePlan = plan;
+      paintFurniture();
+      posture = next;
+      releaseSpecial();
+      resetSpecial();
+      poseMix = null;
+      const entry = playAnim(posture === 'active' ? 'idle' : posture);
+      if (spineObj) {
+        spineObj.update(0);
+        alignPose(entry, origin);
+      } else if (posture === 'active') api.setWalkPause('rest', false);
     }
     sleepMark.hidden = !drawing || posture !== 'sleep';
     nextHeadSample = 0;
     sleepMark.classList.toggle('asleep', posture === 'sleep');
-    routineTimer = setTimeout(tickRoutine, next !== posture ? 250 : routine.delay(Date.now()));
+  }
+
+  function seek(phase, cfg, arrive, retry = false) {
+    if (!drawing || isDragging || changingModel || !spineObj || phase === 'active') return false;
+    const prefs = Furniture.preferences(config, petId);
+    if (!prefs.enabled || (phase === 'drop' && prefs.mode !== 'fixed')) return false;
+    const choice = prefs.mode !== 'fixed' ? prefs[phase] :
+      phase !== 'drop' && !Furniture.fixedEnabled(prefs, phase) ? 'none' : undefined;
+    const payload = FurnitureView.requestFor(phase, resolveAnimations.available(spineObj),
+      PetRoutine.nightStart(Date.now(), cfg) != null, facing(), choice);
+    if (!payload) return false;
+    if (retry) payload.retry = true;
+    // Leave the old reservation in place for a sit-to-sleep upgrade. The main
+    // process can reuse it without standing up or giving the seat to a sibling.
+    releaseBehavior();
+    releaseSpecial();
+    clearTimeout(interactPauseTimer);
+    api.setWalkPause('interact', false);
+    api.setWalkPause('rest', false);
+    requests.start(payload, arrive);
+    resetSpecial();
+    return true;
+  }
+
+  function tickRoutine(input = false, command, refresh = false, arrived = null, retry = false) {
+    clearTimeout(routineTimer);
+    if (!config || lifecycle.signal.aborted) return;
+    const cfg = PetRoutine.clean(config.routine, config.routineDefaults || PetRoutine.defaults);
+    const next = routine.update(Date.now(), cfg, input || isDragging, command);
+    if (trial && trial.kind !== 'auto' && (next !== trial.kind || !drawing || changingModel)) reportTrial('cancelled');
+    // A second explicit preview can take a seat that was occupied last time.
+    const preview = command === 'sit' || command === 'sleep';
+    if (next !== intended || refresh || preview || (input && requests.pending)) {
+      const track = spineObj?.state.tracks[0];
+      const finishing = !refresh && !command && next === 'sit' && posture === 'active' && track && !track.loop && !track.isComplete();
+      if (!finishing) {
+        intended = next;
+        const finish = (plan, code) => {
+          setPosture(next, plan);
+          if (plan && next === 'sit') routine.seated(Date.now());
+          if (trial?.kind === next) {
+            const expected = animMap[plan?.phase || next];
+            reportTrial(expected && spineObj?.state.tracks[0]?.animation.name === expected ? code : 'cancelled');
+          }
+        };
+        if (arrived) finish(arrived, 'arrived');
+        else if (!seek(next, cfg, finish, retry)) {
+          requests.cancel();
+          finish(null, 'rest');
+        }
+      }
+    }
+    routineTimer = setTimeout(tickRoutine, next !== intended ? 250 : routine.delay(Date.now()));
   }
 
   let specialTrack;
@@ -546,7 +483,7 @@ function createPetActor(root, petId, api, acquireModel) {
   );
 
   function resetSpecial() {
-    scheduleSpecial(posture === 'active' && drawing && animMap.special && !isWorking && !isDragging, config?.idleSpecialSeconds);
+    scheduleSpecial(posture === 'active' && !requests.pending && drawing && animMap.special && !isWorking && !isDragging, config?.idleSpecialSeconds);
   }
 
   function playAnim(kind, loop = true, fallbackToIdle = false, timeScale = 1.0) {
@@ -554,7 +491,8 @@ function createPetActor(root, petId, api, acquireModel) {
     if (posture !== 'active' && kind !== posture) return;
     if (poseMix && posture === 'active') return;
     if (kind === 'interact') resetSpecial();
-    const animName = animMap[kind] || animMap.idle;
+    // A sleeper may keep a shared seat when the other seat is occupied.
+    const animName = animMap[kind === 'sleep' && furniturePlan?.phase === 'sit' ? 'sit' : kind] || animMap.idle;
     if (!animName) {
       if (['idle','sit','sleep'].includes(kind)) {
         spineObj.state.clearTrack(0);
@@ -568,7 +506,7 @@ function createPetActor(root, petId, api, acquireModel) {
       const targetScale = kind === 'move' ? timeScale : 1.0;
       const state = spineObj.state;
       const prev = state.tracks[0];
-      if (loop && currentAnimKind === kind && prev) {
+      if (loop && keepsLoop(currentAnimKind, kind, prev, animName)) {
         if (kind === 'move') prev.timeScale = targetScale;
         return;
       }
@@ -608,7 +546,7 @@ function createPetActor(root, petId, api, acquireModel) {
   function positionSleepMark(now) {
     nextHeadSample = now + 100;
     const head = sleepingHead(spineObj.skeleton, headVertices);
-    const x = head ? spineObj.x + head.x * spineObj.scale.x : ACTOR_W / 2;
+    const x = head ? spineObj.x + head.x * spineObj.scale.x : spineObj.x;
     const y = head ? spineObj.y + head.y * spineObj.scale.y : cachedPetTopY ?? GROUND;
     const margin = 32;
     const left = clampNum(x, margin - renderActorX, viewportWidth - renderActorX - margin);
@@ -647,15 +585,44 @@ function createPetActor(root, petId, api, acquireModel) {
     const baseScale = (Number(config.scale) || 0.75) * 0.62;
     const room = Math.min(DRAW_H, window.innerHeight - (parseFloat(root.style.top) || 0)) - GROUND;
     const lift = seatLift(baseScale, seatOffset, room, ACTOR_H - GROUND);
-    const dir = walkFacing !== null && (isWalkingNow || config.walk?.enabled !== false) ? walkFacing : (config.flipX ? -1 : 1);
+    let dir = facing();
     fittedRootX = fitRoot?.x;
     const fit = poseFit && PetAnimationPatches.fitPose(poseFit, fittedRootX, baseScale);
-    const scale = fit ? fit.scale : baseScale;
+    let scale = fit ? fit.scale : baseScale;
+    let x = 0, raised = fit && !seatOffset ? fit.lift : lift;
+    if (furniturePlan) {
+      const { phase } = furniturePlan;
+      if (!measurements.has(phase)) {
+        const sleep = phase === 'sleep';
+        measurements.set(phase, FurnitureView.measure(spineObj, animMap[phase],
+          sleep ? sleepingHead : null,
+          sleep ? sample => prepareSleepPose(sample, animMap.idle, animMap.sleep) : null));
+      }
+      const half = ACTOR_W / 2;
+      const pose = FurnitureView.fit(furniturePlan, measurements.get(phase), dir, scale,
+        Math.max(-half, -app.x - half), Math.min(half, viewportWidth - app.x - half),
+        GROUND + Math.min(0, parseFloat(root.style.top) || 0), room);
+      x = pose.x;
+      dir = pose.dir;
+      raised = pose.lift;
+      scale = pose.scale;
+    }
+    if (poseMix?.origin) {
+      const { origin, t } = poseMix;
+      if (!furniturePlan && t < 1) dir = origin.dir || dir;
+      x = origin.x + (x - origin.x) * t;
+      scale = origin.scale + (scale - origin.scale) * t;
+      raised = origin.lift + (raised - origin.lift) * t;
+    }
+    if (furniturePlan || poseMix?.origin) {
+      // The animation patch and the mattress both describe a lift from the
+      // same foot line. Adding them would leave the actor floating above it.
+      raised = Math.max(raised, fit?.lift || 0, seatLift(scale, seatOffset, room, ACTOR_H - GROUND));
+    }
     spineObj.scale.set(scale * dir, scale);
     spineObj.alpha = Math.max(0.25, Math.min(1, Number(config.opacity) || 1));
-    spineObj.x = ACTOR_W / 2;
-    // A sit transition already measures the dangling legs.
-    spineObj.y = GROUND - (fit && !seatOffset ? fit.lift : lift);
+    spineObj.x = ACTOR_W / 2 + x;
+    spineObj.y = GROUND - raised;
     if (updateAnchor || !Number.isFinite(cachedPetTopY)) {
       requestAnimationFrame(() => {
         refreshRestHeadY();
@@ -665,9 +632,9 @@ function createPetActor(root, petId, api, acquireModel) {
   }
 
   listen('resize', () => {
-    if (seatOffset) applyVisualTransform(true);
-    overlayReady = false;
     viewportWidth = window.innerWidth || ACTOR_W;
+    if (seatOffset || furniturePlan) applyVisualTransform(true);
+    overlayReady = false;
     updateOverlayEdgeClamp();
   });
 
@@ -675,16 +642,15 @@ function createPetActor(root, petId, api, acquireModel) {
   let loadVersion = 0;
   async function loadOperator(operatorId, reload = false) {
     const request = ++loadVersion;
-    const assets = await api.getOperatorAssets(operatorId);
-    if (request !== loadVersion) return;
-    if (assets && !reload && spineObj && root.dataset.operator === assets.id) return;
-    if (!assets) {
-      showBubble('欢迎使用 ArkMates', '尚未配置干员素材库', '点击此气泡打开设置终端，可在线下载或选择已有目录', '__open_settings__', 0);
-      return;
-    }
-
-    let next;
+    let next, assets;
     try {
+      assets = await api.getOperatorAssets(operatorId);
+      if (request !== loadVersion) return;
+      if (assets && !reload && spineObj && root.dataset.operator === assets.id) return;
+      if (!assets) {
+        showBubble('欢迎使用 ArkMates', '尚未配置干员素材库', '点击此气泡打开设置终端，可在线下载或选择已有目录', '__open_settings__', 0);
+        return;
+      }
       next = await acquireModel(assets.skelUrl);
       const { resource } = next;
       if (request !== loadVersion) return;
@@ -710,11 +676,12 @@ function createPetActor(root, petId, api, acquireModel) {
       poseMix = null;
       pendingPat = false;
       spineObj = replacement;
+      measurements.clear();
       poseFit = fit;
       fitRoot = fit ? replacement.skeleton.bones[0] : null;
       seatOffset = 0;
       animMap = resolveAnimations(spineObj);
-      const clip = key => spineObj.skeleton.data.animations.find(a => a.name.toLowerCase() === key)?.name;
+      const clip = key => spineObj.skeleton.data.animations.find(a => a.duration > 0 && a.name.toLowerCase() === key)?.name;
       animMap.sit = clip('sit') || animMap.idle;
       animMap.sleep = clip('sleep') || animMap.sit;
       prepareSleepPose(spineObj, animMap.idle, animMap.sleep);
@@ -753,9 +720,16 @@ function createPetActor(root, petId, api, acquireModel) {
       root.dataset.error = String(err.message || err);
       window.arkPet?.modelFailure?.();
       if (document.querySelector('[data-pet]') === root) window.__petLoadError = root.dataset.error;
-      showBubble('模型加载失败', assets.name, String(err.message || err), null);
+      showBubble('模型加载失败', assets?.name || operatorId, root.dataset.error, null);
     } finally {
       next?.release();
+      // Reusing a cached model and keeping the old one after a failed
+      // lookup both need to restore its actions. A stale load must not.
+      if (request === loadVersion) {
+        changingModel = false;
+        api.furnitureActions(spineObj ? resolveAnimations.available(spineObj) : []);
+        tickRoutine(false, undefined, true);
+      }
     }
   }
 
@@ -954,7 +928,7 @@ function createPetActor(root, petId, api, acquireModel) {
     const visible = cfg.pets?.find(p => p.id === petId)?.visible !== false;
     if (visible === drawing) return;
     drawing = visible;
-    tickRoutine();
+    tickRoutine(false, undefined, true);
     resetSpecial();
     overlayReady = false;
     if (!visible) {
@@ -973,6 +947,7 @@ function createPetActor(root, petId, api, acquireModel) {
       return;
     }
     if (spineObj) {
+      if (!changingModel) api.furnitureActions(resolveAnimations.available(spineObj));
       advanceHiddenPose(spineObj);
       previousRegions = '';
     }
@@ -1041,6 +1016,11 @@ function createPetActor(root, petId, api, acquireModel) {
     if (dragMoved) {
       // Release the drag pause and start recovery atomically in the main process.
       api.saveWindowPos();
+      const cfg = PetRoutine.clean(config.routine, config.routineDefaults || PetRoutine.defaults);
+      seek('drop', cfg, plan => {
+        if (plan) tickRoutine(true, plan.phase, false, plan);
+        else resetSpecial();
+      });
       return;
     }
     api.setWalkPause('drag', false);
@@ -1111,6 +1091,10 @@ function createPetActor(root, petId, api, acquireModel) {
     const rootChanged = nextCfg.arkPetsRoot !== config?.arkPetsRoot;
     const opChanged = nextCfg.operatorId !== config?.operatorId || refreshOperator;
     const scaleChanged = !config || nextCfg.scale !== config.scale;
+    const refreshFurniture = config && (scaleChanged || nextCfg.flipX !== config.flipX ||
+      nextCfg.lockPosition !== config.lockPosition || JSON.stringify(nextCfg.walk) !== JSON.stringify(config.walk) ||
+      JSON.stringify(Furniture.preferences(nextCfg, petId)) !== JSON.stringify(Furniture.preferences(config, petId)) ||
+      JSON.stringify(nextCfg.furnitureRoom) !== JSON.stringify(config.furnitureRoom));
     if (config && nextCfg.flipX !== config.flipX) {
       walkFacing = null;
     }
@@ -1120,11 +1104,16 @@ function createPetActor(root, petId, api, acquireModel) {
         config?.approvalSpeech !== nextCfg.approvalSpeech) player.cancelAlert();
     const delayChanged = config?.idleSpecialSeconds !== nextCfg.idleSpecialSeconds;
     config = nextCfg;
-    tickRoutine();
-    if (delayChanged) resetSpecial();
-    syncDrawing(config);
     if (opChanged || rootChanged) {
-      await loadOperator(config.operatorId, rootChanged);
+      changingModel = true;
+      api.furnitureActions(null);
+    }
+    const wasDrawing = drawing;
+    syncDrawing(config);
+    if (drawing === wasDrawing) tickRoutine(false, undefined, Boolean(refreshFurniture || changingModel));
+    if (delayChanged) resetSpecial();
+    if (opChanged || rootChanged) {
+      await loadOperator(config.operatorId, rootChanged || refreshOperator);
     } else {
       if (scaleChanged) app.stage.resetBuffer();
       applyVisualTransform(scaleChanged);
@@ -1134,6 +1123,7 @@ function createPetActor(root, petId, api, acquireModel) {
   api.onWalkState((st) => {
     if (!st) return;
     isWalkingNow = Boolean(st.moving);
+    if (isWalkingNow && requests.pending && posture !== 'active') setPosture('active');
     if (st.facing === 1 || st.facing === -1) {
       walkFacing = st.facing;
     }
@@ -1316,6 +1306,12 @@ function createPetActor(root, petId, api, acquireModel) {
 
   api.onPetReact(() => playAnim('interact', false, true));
   api.onRoutineResume(() => tickRoutine());
+  api.onFurnitureReload(() => tickRoutine(false, undefined, true));
+  api.onFurnitureRetry(version => {
+    if (requests.isCurrent(version) && intended !== 'active' && drawing && !isDragging && !changingModel) {
+      tickRoutine(false, undefined, true, null, true);
+    }
+  });
 
   window.petSurface.boot(petId).then(data => {
     if (!data || lifecycle.signal.aborted || config) return;
@@ -1327,7 +1323,8 @@ function createPetActor(root, petId, api, acquireModel) {
 
   return {
     onBandMoved() {
-      if (seatOffset) applyVisualTransform(true);
+      if (furniturePlan && !furniturePlan.fixed) paintFurniture();
+      if (seatOffset || furniturePlan) applyVisualTransform(true);
     },
     setSolo(value) {
       if (value === solo) return;
@@ -1340,6 +1337,8 @@ function createPetActor(root, petId, api, acquireModel) {
       if (!solo && drawing && !root.hidden) publishHitRegions();
     },
     dispose() {
+      reportTrial('cancelled');
+      requests.cancel();
       clearTimeout(routineTimer);
       releaseBehavior();
       api.setWalkPause('rest', false);

@@ -1,5 +1,22 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+// Decoding stays in the isolated preload. The page receives neither source
+// paths nor image bytes from this check, only the eventual import report.
+ipcRenderer.on('furniture:decode-webp', async ({ ports }, bytes) => {
+  const port = ports[0];
+  if (!port) return;
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/webp' }));
+    port.postMessage({ width: bitmap.width, height: bitmap.height });
+  } catch {
+    port.postMessage(null);
+  } finally {
+    bitmap?.close();
+    port.close();
+  }
+});
+
 function subscribe(channel, cb) {
   const handler = (_event, data) => cb(data);
   ipcRenderer.on(channel, handler);
@@ -7,6 +24,7 @@ function subscribe(channel, cb) {
 }
 
 contextBridge.exposeInMainWorld('arkPet', {
+  onShowFurniture: cb => subscribe('settings:furniture', cb),
   onDailyOpen: cb => subscribe('daily:open', cb),
   daily: (...args) => ipcRenderer.invoke('daily:action', ...args),
   modelFailure: () => ipcRenderer.send('report:pet', 'model-load'),
@@ -18,6 +36,7 @@ contextBridge.exposeInMainWorld('arkPet', {
   updatePet: (id, patch) => ipcRenderer.invoke('pets:update', id, patch),
   togglePetVisible: id => ipcRenderer.invoke('pets:toggle-visible', id),
   getConfig: () => ipcRenderer.invoke('config:get'),
+  furniture: (...args) => ipcRenderer.invoke('furniture:library', ...args),
   openCompanionNote: id => ipcRenderer.invoke('note:open', id),
   getUpdateState: () => ipcRenderer.invoke('updates:get'),
   updateAction: (name, value) => ipcRenderer.invoke('updates:action', name, value),
@@ -41,6 +60,7 @@ contextBridge.exposeInMainWorld('arkPet', {
   getOperatorAssets: (id) => ipcRenderer.invoke('catalog:get', id),
   getCatalogMeta: () => ipcRenderer.invoke('catalog:meta'),
   pickAssetFolder: () => ipcRenderer.invoke('catalog:pick-folder'),
+  retryAssetFolder: () => ipcRenderer.invoke('catalog:retry-folder'),
   syncCatalogIndex: (opts) => ipcRenderer.invoke('catalog:sync-index', opts),
   downloadOperator: (id) => ipcRenderer.invoke('catalog:download-operator', id),
   downloadBatch: (mode) => ipcRenderer.invoke('catalog:download-batch', mode),
@@ -131,6 +151,7 @@ contextBridge.exposeInMainWorld('arkPet', {
 contextBridge.exposeInMainWorld('petSurface', {
   contextLost: lost => ipcRenderer.send('surface:context-lost', lost),
   boot: id => ipcRenderer.invoke('surface:boot', id),
+  furniture: (id, payload) => ipcRenderer.invoke('furniture:request', id, payload),
   onLayout: cb => subscribe('surface:layout', cb),
   regions: rows => ipcRenderer.send('surface:regions', rows),
   onEvent: cb => { ipcRenderer.on('surface:event', (_event, id, channel, ...args) => cb(id, channel, ...args)); },

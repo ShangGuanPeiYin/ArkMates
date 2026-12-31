@@ -1,7 +1,7 @@
 {
   "name": "ark-ai-pet",
   "productName": "ArkMates",
-  "version": "1.10.16",
+  "version": "2.0.1",
   "license": "GPL-3.0-only",
   "description": "ArkMates — 明日方舟干员桌面伴侣，支持本地 Spine 渲染、全屏自动隐藏与 Antigravity、Codex、DSH、Claude Code、MiniMax Code、Kimi Code、MiMo Code 任务提醒",
   "main": "src/main/index.js",
@@ -53,7 +53,11 @@
         "filter": [
           "icon.*",
           "tray-icon.png",
-          "animation-patches/*.json"
+          "animation-patches/*.json",
+          "furniture/manifest.json",
+          "furniture/NOTICE.md",
+          "furniture/*.back.png",
+          "furniture/*.front.png"
         ]
       }
     ],
@@ -155,11 +159,12 @@
     "undici": "6.29.2"
   },
   "devDependencies": {
+    "@electron/asar": "3.4.1",
     "electron": "36.9.5",
     "electron-builder": "^26.18.0",
-    "pixi.js": "^7.4.3",
     "pixi-spine": "^4.0.6",
-    "@electron/asar": "3.4.1"
+    "pixi.js": "^7.4.3",
+    "pngjs": "7.0.0"
   },
   "homepage": "https://github.com/ShangGuanPeiYin/ArkMates"
 }

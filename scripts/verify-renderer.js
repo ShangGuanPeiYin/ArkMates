@@ -5,7 +5,8 @@ const asar = require('@electron/asar');
 
 // The renderer loads browser bundles directly. Check the actual archive on every platform.
 module.exports = async ({ appOutDir, packager }) => {
-  const archive = path.join(packager.getResourcesDir(appOutDir), 'app.asar');
+  const resources = packager.getResourcesDir(appOutDir);
+  const archive = path.join(resources, 'app.asar');
   for (const page of ['pet', 'settings']) {
     const html = asar.extractFile(archive, path.join('src', 'renderer', page + '.html')).toString();
     for (const [, src] of html.matchAll(/<script[^>]*\bsrc=["']([^"']+)["']/g)) {
@@ -15,5 +16,14 @@ module.exports = async ({ appOutDir, packager }) => {
         assert.ok(asar.extractFile(archive, file).equals(fs.readFileSync(file)), 'Bundle mismatch: ' + file);
       }
     }
+  }
+  // Built-ins live next to the archive so a user override never writes
+  // inside the application. Verify the copied files in every OS build.
+  const pack = path.join('assets', 'furniture');
+  for (const file of fs.readdirSync(pack)) {
+    if (!/^(?:NOTICE\.md|manifest\.json|furni_.*\.(?:back|front)\.png)$/.test(file)) continue;
+    const source = path.join(pack, file);
+    assert.ok(fs.readFileSync(path.join(resources, source)).equals(fs.readFileSync(source)),
+      'Furniture pack mismatch: ' + file);
   }
 };

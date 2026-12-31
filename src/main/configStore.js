@@ -1,5 +1,6 @@
 const fs = require('fs');
 const routineConfig = require('../renderer/routine');
+const furniture = require('./furnitureConfig');
 const path = require('path');
 const { DEFAULT_KEY, validKey } = require('./petShortcut');
 
@@ -37,6 +38,8 @@ const DEFAULT_CONFIG = {
   lockPosition: false,
   idleSpecialSeconds: 30,
   routineDefaults: routineConfig.defaults,
+  furnitureDefaults: furniture.preferences(null, true),
+  furnitureRoom: furniture.room(),
   windowX: null,
   windowY: null,
   soundEnabled: true,
@@ -196,7 +199,7 @@ const petFields = ['operatorId','scale','opacity','flipX','lockPosition','idleSp
 const aiFields = ['chatEnabled','doubleClickChat','userNickname','companionNote','memoryScope'];
 const pick = (obj, keys) => Object.fromEntries(keys.filter(k => obj?.[k] !== undefined).map(k => [k, obj[k]]));
 
-function normalizePet(raw, defaults) {
+function normalizePet(raw, defaults, savedFurnitureDefaults) {
   const base = pick(DEFAULT_CONFIG, petFields);
   const pet = deepMerge(base, pick(raw, petFields));
   for (const key of petFields) {
@@ -219,6 +222,7 @@ function normalizePet(raw, defaults) {
   const followGlobal = raw.audio?.followGlobal !== false;
   const audio = followGlobal ? defaults : normalizeAudio({ defaults: { ...defaults, ...raw.audio } }).defaults;
   return { ...pet, walk, routine: routineConfig.clean(raw.routine), id: raw.id, name: typeof raw.name === 'string' ? raw.name : '',
+    furniture: furniture.preferences(raw.furniture, false, savedFurnitureDefaults),
     visible: raw.visible !== false, audio: { ...audio, followGlobal }, ai, ttsOverride: normalizeTtsOverride(raw.ttsOverride),
     monitors: { receiveAlerts: raw.monitors?.receiveAlerts !== false, walkWhileWorking: raw.monitors?.walkWhileWorking !== false },
     reminders: { receiveReminders: raw.reminders?.receiveReminders !== false } };
@@ -227,6 +231,12 @@ function normalizePet(raw, defaults) {
 function normalizeConfig(input) {
   const config = deepMerge(DEFAULT_CONFIG, input);
   config.routineDefaults = routineConfig.clean(input?.routineDefaults, DEFAULT_CONFIG.routineDefaults);
+  config.furnitureDefaults = furniture.preferences(input?.furnitureDefaults, true);
+  config.furnitureRoom = furniture.room(input?.furnitureRoom);
+  delete config.furniture;
+  if (typeof config.arkPetsRoot !== 'string' || !config.arkPetsRoot.trim() || config.arkPetsRoot.includes('\0')) {
+    config.arkPetsRoot = '';
+  }
   config.includeMaximized = config.includeMaximized === true;
   config.hideOnFullscreen = config.hideOnFullscreen === true;
   config.petShortcutEnabled = config.petShortcutEnabled === true && validKey(config.petShortcut);
@@ -264,7 +274,7 @@ function normalizeConfig(input) {
   for (const raw of Array.isArray(config.pets) ? config.pets : []) {
     if (typeof raw?.id !== 'string' || !raw.id || ids.has(raw.id)) continue;
     ids.add(raw.id);
-    pets.push(normalizePet(raw, audio.defaults));
+    pets.push(normalizePet(raw, audio.defaults, input?.furnitureDefaults ?? {}));
   }
   if (!pets.length) {
     const override = audio.perOperator[resolveOperatorBaseId(config.operatorId)];
@@ -304,7 +314,7 @@ class ConfigStore {
   getAll(id = this.data.activePetId) {
     const cfg = structuredClone(this.data);
     const pet = cfg.pets.find(p => p.id === id) || cfg.pets[0];
-    return { ...cfg, ...pick(pet, petFields), routine: pet.routine, ai: { ...cfg.ai, ...pet.ai } };
+    return { ...cfg, ...pick(pet, petFields), routine: pet.routine, furniture: pet.furniture, ai: { ...cfg.ai, ...pet.ai } };
   }
 
   updatePet(id, patch) {

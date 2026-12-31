@@ -37,7 +37,12 @@ const PetRoutine = (() => {
 
   function create(random = Math.random) {
     let phase = 'active', since, lastInput, night, range, due, deadline;
-    let manual, manualUntil;
+    let manual, manualUntil, seatedAt;
+    // Starting a long walk is not the same as sitting down. Keep the
+    // original wall clock and give a late arrival time to finish its mix.
+    function seated(now) {
+      if (!manual && phase === 'sit' && night != null) seatedAt ??= now;
+    }
     function update(now, cfg, input = false, command) {
       if (command === 'sit' || command === 'sleep') {
         manual = command;
@@ -59,17 +64,19 @@ const PetRoutine = (() => {
       if (input || since == null || now < since || (night != null && start == null)) {
         phase = 'active';
         since = now;
+        seatedAt = null;
         range = null;
       }
       if (start != null) {
         if (phase === 'sleep' && night === start && !input) return phase;
-        const elapsed = now - Math.max(start, lastInput);
-        if (elapsed >= (cfg.before + cfg.settle)*60000) phase = 'sleep';
-        else if (elapsed >= cfg.before*60000 || phase === 'sit') phase = 'sit';
+        if (seatedAt > now || night !== start) seatedAt = null;
+        const sitAt = Math.max(start, lastInput) + cfg.before*60000;
+        const sleepAt = Math.max(sitAt + cfg.settle*60000, seatedAt == null ? 0 : seatedAt + 2500);
+        if (now >= sleepAt) phase = 'sleep';
+        else if (now >= sitAt || phase === 'sit') phase = 'sit';
         else phase = 'active';
         if (phase !== 'sleep') {
-          const duration = cfg.before + (phase === 'sit' ? cfg.settle : 0);
-          deadline = Math.min(deadline, now + duration*60000 - elapsed);
+          deadline = Math.min(deadline, phase === 'sit' ? sleepAt : sitAt);
         }
         night = start;
         return phase;
@@ -98,7 +105,7 @@ const PetRoutine = (() => {
       deadline = Math.min(deadline,due);
       return phase;
     }
-    return { update, delay: now => Math.max(1, deadline - now) };
+    return { update, seated, delay: now => Math.max(1, deadline - now) };
   }
   return { defaults, clean, create, nightStart };
 })();

@@ -7,7 +7,8 @@ const { createLoginStartup } = require('../src/main/loginStartup');
 
 test('both startup controls belong only to the fifth software settings tab', () => {
   const html = fs.readFileSync(path.join(__dirname, '../src/renderer/settings.html'), 'utf8');
-  const tabs = [...html.matchAll(/<button [^>]*role="tab"[^>]*>([\s\S]*?)<\/button>/g)];
+  const mainNav = html.match(/<nav [^>]*role="tablist"[^>]*>([\s\S]*?)<\/nav>/)[1];
+  const tabs = [...mainNav.matchAll(/<button [^>]*role="tab"[^>]*>([\s\S]*?)<\/button>/g)];
   assert.equal(tabs.length, 5);
   assert.match(tabs[4][0], /aria-controls="tab-software"/);
   assert.match(tabs[4][0], /data-tab="software"/);

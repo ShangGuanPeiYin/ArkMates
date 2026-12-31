@@ -81,7 +81,7 @@ function createPetSurface({ BrowserWindow, screen, suspended = false, onSessionE
       // dragged or falling. Otherwise other actors jump for one compositor
       // frame each time the window moves ahead of the new DOM offsets.
       const next = { ...active[0].bounds };
-      if (members.size > 1) {
+      if (members.size > 1 || active[0].fixedFurniture) {
         // On hotplug the old primary may become a secondary display.
         // Match the band by its visible anchor, even for negative origins.
         const display = screen.getDisplayNearestPoint({
@@ -92,6 +92,11 @@ function createPetSurface({ BrowserWindow, screen, suspended = false, onSessionE
         next.height = display.height;
       } else {
         next.height = surfaceBounds(next, screen).height;
+        // A different window can own the fixed prop. A high drag can put
+        // its snap point below this actor's usual transparent band.
+        if (Number.isFinite(active[0].hintY)) {
+          next.height = Math.max(next.height, Math.ceil(active[0].hintY - next.y + 14));
+        }
       }
       if (Object.keys(next).some(k => bounds[k] !== next[k])) {
         bounds = next;
@@ -169,7 +174,7 @@ function createPetSurface({ BrowserWindow, screen, suspended = false, onSessionE
       for (const m of members.values()) m.emit('closed');
       members.clear();
     });
-    if (members.size > 1) layout();
+    if (members.size > 1 || first.fixedFurniture) layout();
     win.loadFile(path.join(__dirname, '..', 'renderer', 'pet.html'), { query: { petId: first.id } })
       ?.catch(error => {
         if (current === win && !current.isDestroyed() && !ready) loadingFailed(error);
@@ -216,6 +221,20 @@ function createPetSurface({ BrowserWindow, screen, suspended = false, onSessionE
         updateInput();
       },
       setBounds(next) { member.bounds = next; layout(); },
+      setFurnitureHint(y) {
+        if (member.hintY !== y) {
+          member.hintY = y;
+          if (!member.isDestroyed()) layout();
+        }
+        return bounds?.y ?? member.bounds.y;
+      },
+      // Fixed props stay on the screen, independently of their owner's band.
+      // Keep hit-testing in band coordinates and don't add any prop hit areas.
+      setFixedFurniture(value) {
+        if (!!member.fixedFurniture === value) return;
+        member.fixedFurniture = value;
+        layout();
+      },
       setTaskbarOverlap(value) {
         if (member.overTaskbar === value) return;
         member.overTaskbar = value;

@@ -164,6 +164,7 @@ class WalkController {
     this.onPositionUpdate = typeof options.onPositionUpdate === 'function' ? options.onPositionUpdate : null;
     this.onPositionPersist = typeof options.onPositionPersist === 'function' ? options.onPositionPersist : () => {};
     this.onLanded = typeof options.onLanded === 'function' ? options.onLanded : () => {};
+    this.onConversationEnd = options.onConversationEnd;
     this.random = typeof options.random === 'function' ? options.random : Math.random;
 
     this.walkCfg = normalizeWalkConfig(options.walkCfg);
@@ -249,14 +250,62 @@ class WalkController {
 
   cancelTripForDisplayChange() {
     if (!this.trip) return;
+    if (this.trip.finish) return this.cancelFurnitureWalk();
     this.trip = null;
     this._resetMotion();
     this._emitVisual(false);
   }
 
+  // A furniture journey uses the normal stride, braking and facing logic, but
+  // must never bypass a locked position or a disabled/out-of-bounds patrol.
+  walkToFurniture(target, finish) {
+    if (!this.initialized) this._syncPositionFromWindow();
+    const track = this._getTrack();
+    if (!this.initialized || this.trip || this.pendingReturn !== null || this.lockPosition ||
+        !this.walkCfg.enabled || !Number.isFinite(target) ||
+        target < track.minWinX || target > track.maxWinX ||
+        this.pauseReasons.has('drag') || this.pauseReasons.has('hidden')) return false;
+    this.trip = { target, finish };
+    this._resetMotion();
+    this._emitVisual(false);
+    this._emitPosition(false);
+    return true;
+  }
+
+  cancelFurnitureWalk() {
+    const finish = this.trip?.finish;
+    if (!finish) return;
+    this.trip = null;
+    this._resetMotion();
+    this._emitVisual(false);
+    this._emitPosition(false);
+    finish(false);
+  }
+
+  // An explicit drop can interrupt the fall started by releaseFromDrag. Keep
+  // the ordinary position persistence path, but land exactly on the anchor.
+  dropOnFurniture(x, y, realign = false) {
+    if (this.lockPosition || !Number.isFinite(x) || !Number.isFinite(y)) return false;
+    const track = this._getTrack();
+    if (x < track.minWinX || x > track.maxWinX) return false;
+    this._resetMotion();
+    this.pendingReturn = null;
+    this.posX = x;
+    this.posY = y;
+    this.initialized = true;
+    this.setWindowBounds(x, y, this.winW, this.winH);
+    this._emitVisual(false);
+    // The same sofa can change from one cushion to a full-length bed. Let
+    // the renderer glide to its centre while blending the two poses.
+    this._emitPosition(false, track, !realign);
+    if (!realign) this.onPositionPersist(x, y);
+    return true;
+  }
+
   // A menu trip bypasses only the automatic walk and position switches.
   // Preserve the original anchor even across repeated commands and rests.
   requestManualWalk(start) {
+    this.cancelFurnitureWalk();
     if (!this.initialized) this._syncPositionFromWindow();
     if (!this.initialized) return;
     const home = this.trip?.home ?? (this.lockPosition ? this.posX : null);
@@ -282,6 +331,8 @@ class WalkController {
   }
 
   setPauseReason(reason, active) {
+    if (active && ['hidden', 'drag', 'track-edit'].includes(reason)) this.cancelFurnitureWalk();
+    const ending = !active && (reason === 'chat' || reason === 'alert') && this.pauseReasons.has(reason);
     const wasPaused = this.isPaused();
     const wasHidden = this.pauseReasons.has('hidden');
     if (active) {
@@ -302,6 +353,11 @@ class WalkController {
       this._syncPositionFromWindow();
       if (this.pendingReturn !== null) this.returnToTrack(this.pendingReturn);
     }
+    if (ending && !this.conversationOpen()) this.onConversationEnd?.();
+  }
+
+  conversationOpen() {
+    return this.pauseReasons.has('chat') || this.pauseReasons.has('alert');
   }
 
   setWorking(working) {
@@ -341,6 +397,7 @@ class WalkController {
       prevCfg.snapToGround !== this.walkCfg.snapToGround ||
       prevCfg.enabled !== this.walkCfg.enabled;
 
+    if (trackChanged || wasLocked !== this.lockPosition) this.cancelFurnitureWalk();
     if (wasLocked !== this.lockPosition) this.trip = null;
     if (this.trip && !trackChanged) return;
     if (this.lockPosition) {
@@ -357,6 +414,7 @@ class WalkController {
   }
 
   releaseFromDrag(persist = true) {
+    this.cancelFurnitureWalk();
     if (!this.lockPosition) this.trip = null;
     this.pauseReasons.delete('drag');
     this._syncPositionFromWindow();
@@ -576,8 +634,14 @@ class WalkController {
       this.mode = 'idle';
       this.targetX = null;
       this.idleRemainingSec = 4 + this.random() * 6;
-      this._emitPosition(false, track, false);
+      const finish = this.trip?.finish;
+      this._emitPosition(false, track, !!finish);
       this._emitVisual(false);
+      if (finish) {
+        this.trip = null;
+        finish(true);
+        return;
+      }
       const home = this.trip?.home;
       this.trip = home != null && home !== target ? { home, target: home } : null;
       if (home == null) this.onPositionPersist(Math.round(this.posX), Math.round(this.posY));
@@ -615,6 +679,7 @@ class WalkController {
   }
 
   stop() {
+    this.cancelFurnitureWalk();
     this.started = false;
     this.stopTimer();
   }

@@ -1,22 +1,25 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, protocol, net, globalShortcut, nativeImage, screen, dialog, shell, powerMonitor } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, MessageChannelMain, protocol, net, globalShortcut, nativeImage, screen, dialog, shell, powerMonitor } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { readAnimationPatch } = require('./animationPatches');
+const { validateWebP } = require('./furnitureWebP');
+const { FurnitureLibrary } = require('./furnitureLibrary');
+const { registerFurnitureIpc } = require('./furnitureIpc');
 const { ConfigStore } = require('./configStore');
-const { defaultAssetRoot, resolveAssetRoot, confirmAssetRoot, targetCatalog } = require('./assetRoot');
+const { defaultAssetRoot, loadAssetLibrary, targetCatalog } = require('./assetRoot');
+const { createAssetLocation } = require('./assetLocation');
 const { createLoginStartup } = require('./loginStartup');
 const { createUpdateHost } = require('./updateHost');
 const { AudioCache, AUDIO_EXTENSIONS, audioRoot, cachePath, customAudioPath } = require('./audioCache');
 const { chatShortcutEnabled, syncChatShortcut, chatMenuLabel } = require('./chatShortcut');
 const { createPetShortcut } = require('./petShortcut');
 const {
-  AssetCatalog,
   rewriteAtlasTextureUrls,
   resolveVirtualSkeletonFile,
   resolveAssetFilePath,
 } = require('./assetCatalog');
-const { downloadCatalogIndex, downloadOperatorAssets, downloadOperatorBatch } = require('./assetDownloader');
+const { downloadOperatorAssets, downloadOperatorBatch } = require('./assetDownloader');
 const { PetManager, MAX_PETS } = require('./petManager');
 const { createFullscreenWatch, createFullscreenDisplayWatch } = require('./fullscreenPets');
 const { isFullscreen } = require('./updateQuiet');
@@ -54,13 +57,14 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-let manager;
+let manager, furnitureLibrary;
 let fullscreenWatch;
 let configurePetShortcut;
 let shortcutUnavailable = false;
 let fullscreenDisplayWatch;
 let fullscreenDisplayProbe;
 let settingsWindow = null;
+let quitting = false;
 let noteWindows;
 let tray = null;
 let restarting = false;
@@ -165,6 +169,7 @@ function registerAssetProtocol() {
   protocol.handle('arkpet', (request) => {
     try {
       const url = new URL(request.url);
+      if (url.hostname === 'furniture') return furnitureLibrary.response(url);
       if (url.hostname === 'audio') {
         let file;
         if (url.pathname.startsWith('/cache/')) {
@@ -219,12 +224,13 @@ function registerAssetProtocol() {
 }
 
 function openSettingsWindow(target = false) {
-  const page = target === true ? 'memory' : (['memory', 'lore', 'ai-setup', 'daily'].includes(target) ? target : '');
+  const page = target === true ? 'memory' : (['memory', 'lore', 'ai-setup', 'daily', 'furniture'].includes(target) ? target : '');
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.show();
     settingsWindow.focus();
     if (page === 'daily') settingsWindow.webContents.send('daily:open');
-    if (page === 'lore') settingsWindow.webContents.send('settings:lore');
+    else if (page === 'furniture') settingsWindow.webContents.send('settings:furniture');
+    else if (page === 'lore') settingsWindow.webContents.send('settings:lore');
     else if (page === 'ai-setup') settingsWindow.webContents.send('settings:ai-setup');
     else if (page === 'memory') settingsWindow.webContents.send('settings:memory');
     return;
@@ -246,6 +252,14 @@ function openSettingsWindow(target = false) {
     },
   });
 
+  // Local calibration drafts never enter the config until Save. A native
+  // close or reload should offer the same choice as the in-page Back button.
+  settingsWindow.webContents.on('will-prevent-unload', event => {
+    if (quitting || dialog.showMessageBoxSync(settingsWindow, {
+      type: 'question', message: '放弃未保存的家具校准？',
+      buttons: ['继续编辑', '放弃修改'], defaultId: 0, cancelId: 0,
+    }) === 1) event.preventDefault();
+  });
   settingsWindow.webContents.on('did-finish-load', () => manager.active?.walkGuide.publish());
   settingsWindow.webContents.on('did-start-loading', () => manager.active?.walkGuide.stop());
   settingsWindow.webContents.on('render-process-gone', () => manager.active?.walkGuide.stop());
@@ -278,6 +292,11 @@ function buildContextMenu(id, available = []) {
     ...(daily?.c.enabled ? [dailyMenu(id)] : []),
     { label: '触发行为', submenu: behaviorMenu(available, kind =>
       manager.instances.get(id)?.send('pet:behavior', kind)) },
+    { label: '管理宿舍家具', click: () => {
+      if (!manager.instances.has(id)) return;
+      manager.setActivePet(id);
+      openSettingsWindow('furniture');
+    } },
     { label: chatMenuLabel(chatShortcutEnabled(cfg.ai)), enabled: cfg.ai.chatEnabled, click: () => chatWith(id) },
     { label: cfg.lockPosition ? '解锁此桌宠位置' : '锁定此桌宠位置',
       click: () => manager.updatePet(id, { lockPosition: !cfg.lockPosition }) },
@@ -342,9 +361,6 @@ function createTray() {
 function applyConfigPatch(patch, id) {
   const prev = configStore.getAll();
   const next = configStore.update(patch, id);
-  if (patch.arkPetsRoot && (patch.arkPetsRoot !== prev.arkPetsRoot || patch.arkPetsRoot !== catalog.arkPetsRoot)) {
-    catalog.setRoot(next.arkPetsRoot);
-  }
   manager.sync(prev, next);
   publishConfig(prev, next, patch);
   return next;
@@ -588,6 +604,10 @@ function registerIpc() {
     }
     return noteWindows.open(id);
   });
+  registerFurnitureIpc(ipcMain, {
+    manager, settings: () => settingsWindow, screen, dialog, library: furnitureLibrary,
+    preview: (pet, kind) => manager.furniture.preview(pet, kind),
+  });
   registerSurfaceIpc(ipcMain, manager, {
     chat: chatWith,
     menu: (pet, available) => buildContextMenu(pet.id, available).popup({ window: pet.petWindow }),
@@ -644,18 +664,20 @@ function registerIpc() {
       shortcutUnavailable = false;
       return result;
     }
-    if (activeDownloadController && Object.hasOwn(patch, 'arkPetsRoot') &&
-        patch.arkPetsRoot !== configStore.getAll().arkPetsRoot) {
-      throw new Error('素材任务进行中，请稍后切换目录');
-    }
+    if ('arkPetsRoot' in patch) throw new Error('请在素材库管理中选择目录');
     if ('pets' in patch || 'activePetId' in patch) throw new Error('请使用队列管理操作');
     return applyConfigPatch(patch, sender(_e)?.id);
   });
 
   // Lock before opening the folder dialog too, so no download can start while it is open.
   const fetchImpl = (url, opts) => net.fetch(url, opts);
+  function fromSettings(event) {
+    return settingsWindow && !settingsWindow.isDestroyed() && event.sender === settingsWindow.webContents &&
+      event.senderFrame === settingsWindow.webContents.mainFrame;
+  }
   function catalogTask(channel, task) {
-    ipcMain.handle(channel, async (_event, ...args) => {
+    ipcMain.handle(channel, async (event, ...args) => {
+      if (!fromSettings(event)) return { ok: false, error: '请从设置中心管理素材' };
       if (activeDownloadController) {
         return { ok: false, error: '正在下载素材、同步或选择目录，请稍后再试' };
       }
@@ -671,54 +693,24 @@ function registerIpc() {
     });
   }
 
-  function confirmDownload(controller, action) {
-    return confirmAssetRoot({
-      current: catalog.arkPetsRoot, action, dialog, parent: settingsWindow, signal: controller.signal,
-    });
-  }
-
+  const location = createAssetLocation({
+    store: configStore, current: () => catalog, proposed: defaultCacheRoot,
+    parent: () => settingsWindow, dialog, fetchImpl,
+    onActivated(nextCatalog, prev, next, patch) {
+      catalog = nextCatalog;
+      manager.sync(prev, next, true);
+      publishConfig(prev, next, patch);
+    },
+  });
   ipcMain.handle('catalog:meta', () => ({
-    ...catalog.getCatalogMeta(),
-    defaultCacheRoot,
+    ...location.meta(),
     isDownloading: Boolean(downloadProgress),
     downloadProgress,
   }));
+  catalogTask('catalog:pick-folder', location.pick);
+  catalogTask('catalog:retry-folder', location.retry);
 
-  catalogTask('catalog:pick-folder', async (controller) => {
-    const parentWin = settingsWindow && !settingsWindow.isDestroyed() ? settingsWindow : undefined;
-    const res = await dialog.showOpenDialog(parentWin, {
-      title: '选择 ArkPets / Ark-Models 素材根目录（需包含 models_data.json）',
-      properties: ['openDirectory'],
-    });
-    if (res.canceled || !res.filePaths || !res.filePaths[0]) {
-      return { ok: false, canceled: true };
-    }
-    const chosen = res.filePaths[0];
-    if (!fs.existsSync(path.join(chosen, 'models_data.json'))) {
-      return {
-        ok: false,
-        error: '所选文件夹中未找到 models_data.json，请选择完整的 ArkPets 或 Ark-Models 根目录。',
-      };
-    }
-    controller.signal.throwIfAborted();
-    applyConfigPatch({ arkPetsRoot: chosen });
-    return { ok: true, meta: catalog.getCatalogMeta() };
-  });
-
-  catalogTask('catalog:sync-index', async (controller, opts = {}) => {
-    const cfg = configStore.getAll();
-    const mirror = opts.mirror || cfg.assetSource?.mirror || 'jsdelivr';
-    const customBaseUrl = opts.customBaseUrl ?? cfg.assetSource?.customBaseUrl ?? '';
-    const targetRoot = await confirmDownload(controller, '下载并同步干员目录');
-    if (!targetRoot) return { ok: false, canceled: true };
-
-    await downloadCatalogIndex(targetRoot, { mirror, customBaseUrl, fetchImpl, signal: controller.signal });
-    const patch = { assetSource: { mirror, customBaseUrl } };
-    if (cfg.arkPetsRoot !== targetRoot || catalog.arkPetsRoot !== targetRoot) patch.arkPetsRoot = targetRoot;
-    else catalog.load();
-    applyConfigPatch(patch);
-    return { ok: true, meta: catalog.getCatalogMeta() };
-  });
+  catalogTask('catalog:sync-index', location.syncIndex);
 
   catalogTask('catalog:download-operator', async (controller, id) => {
     const requested = catalog.getEntry(id);
@@ -726,7 +718,7 @@ function registerIpc() {
       return { ok: false, error: '干员不存在于当前目录索引中' };
     }
     const cfg = configStore.getAll();
-    const targetRoot = await confirmDownload(controller, '下载「' + requested.name + '」的模型素材');
+    const targetRoot = await location.confirmDownload(controller, '下载「' + requested.name + '」的模型素材');
     if (!targetRoot) return { ok: false, canceled: true };
     const target = targetCatalog(catalog, targetRoot);
     const entry = target.getEntry(id);
@@ -747,9 +739,9 @@ function registerIpc() {
       if (target.getEntry(id) !== entry || !target.refreshEntryStatus(id)) {
         throw new Error('素材目录已变更或文件不完整，请重新选择服装。');
       }
-      if (target !== catalog) applyConfigPatch({ arkPetsRoot: targetRoot });
+      if (target !== catalog) location.select(targetRoot);
       broadcastDownloadProgress({ ...progress, phase: 'done', completed: progress.total });
-      return { ok: true, meta: catalog.getCatalogMeta() };
+      return { ok: true, meta: location.meta() };
     } catch (err) {
       const cancelled = controller.signal.aborted;
       broadcastDownloadProgress({ ...progress, phase: cancelled ? 'cancelled' : 'failed', errorSummary: err.message });
@@ -762,7 +754,7 @@ function registerIpc() {
     if (!catalog.hasIndex) {
       return { ok: false, error: '请先获取在线干员目录' };
     }
-    const targetRoot = await confirmDownload(controller, mode === 'all' ? '下载全部模型素材' : '下载热门干员素材');
+    const targetRoot = await location.confirmDownload(controller, mode === 'all' ? '下载全部模型素材' : '下载热门干员素材');
     if (!targetRoot) return { ok: false, canceled: true };
     const target = targetCatalog(catalog, targetRoot);
 
@@ -785,21 +777,19 @@ function registerIpc() {
         signal: controller.signal,
         onProgress: (p) => broadcastDownloadProgress({ ...p, mode }),
       });
-      if (target === catalog) catalog.load();
-      else if (!result.cancelled && result.phase !== 'failed') applyConfigPatch({ arkPetsRoot: targetRoot });
-      for (const i of manager.instances.values()) i.send('config:changed', configStore.getAll(i.id), true);
+      location.finishBatch(target, result);
       if (result.phase === 'failed') {
         return { ok: false, result, error: `${result.failed} 个模型下载失败：${result.errorSummary}` };
       }
-      return { ok: true, result, meta: catalog.getCatalogMeta() };
+      return { ok: true, result, meta: location.meta() };
     } catch (err) {
       broadcastDownloadProgress({ ...downloadProgress, phase: 'failed', mode, errorSummary: err.message });
       return { ok: false, error: String(err.message || err) };
     }
   });
 
-  ipcMain.handle('catalog:cancel-download', () => {
-    if (activeDownloadController) {
+  ipcMain.handle('catalog:cancel-download', event => {
+    if (fromSettings(event) && activeDownloadController) {
       activeDownloadController.abort(new Error('User cancelled download'));
       return { ok: true };
     }
@@ -1047,11 +1037,9 @@ app.whenReady().then(async () => {
     userData: userDataDir, packaged: app.isPackaged,
     appPath: app.getAppPath(), exe: process.execPath, platform: process.platform, appImage: process.env.APPIMAGE,
   });
-  const effectiveRoot = resolveAssetRoot(cfg.arkPetsRoot, defaultCacheRoot, userDataDir);
-  catalog = new AssetCatalog(effectiveRoot);
-  if (catalog.hasIndex && effectiveRoot !== cfg.arkPetsRoot) {
-    configStore.update({ arkPetsRoot: effectiveRoot });
-  }
+  const library = loadAssetLibrary({ configured: cfg.arkPetsRoot, proposed: defaultCacheRoot, userData: userDataDir });
+  catalog = library.catalog;
+  if (library.remember) configStore.update({ arkPetsRoot: library.remember });
   memoryStore = new MemoryStore(path.join(userDataDir, 'companion-memory.json'), name =>
     catalog.getAllEntries().find(item => item.type === 'Operator' && item.name === name)?.id);
   speech = new TtsService({ emit: (owner, channel, payload) => {
@@ -1089,7 +1077,12 @@ app.whenReady().then(async () => {
     manager.monitorStatus({ ...evt, mutedByFocus, ...monitorManager.statusLists() });
   });
 
+  furnitureLibrary = new FurnitureLibrary(path.join(userDataDir, 'furniture'),
+    bytes => nativeImage.createFromBuffer(bytes),
+    (bytes, info) => validateWebP(settingsWindow, MessageChannelMain, bytes, info),
+    path.join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'assets', 'furniture'));
   manager = new PetManager({ BrowserWindow, screen, configStore, context,
+    furnitureItems: () => furnitureLibrary.items(),
     settings: () => settingsWindow, changed: publishConfig });
   configurePetShortcut = createPetShortcut(globalShortcut, manager);
   if (!isSmokeTest && cfg.petShortcutEnabled && !configurePetShortcut(true, cfg.petShortcut)) {
@@ -1219,6 +1212,7 @@ app.on('before-quit', event => {
     event.preventDefault();
     return;
   }
+  quitting = true;
   updates?.stop();
   clearInterval(dailyTimer);
   fullscreenWatch?.stop();

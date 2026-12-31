@@ -7,7 +7,13 @@ function registerSurfaceIpc(ipc, manager, actions) {
   ipc.handle('surface:boot', (event, id) => {
     const pet = sender(event, id);
     if (!pet) return null;
+    manager.furniture.publish(pet);
     return { config: manager.store.getAll(id), position: pet.position() };
+  });
+  ipc.handle('furniture:request', (event, id, payload) => {
+    const pet = sender(event, id);
+    if (!pet || event.senderFrame !== event.sender.mainFrame) return null;
+    return manager.furniture.request(pet, payload);
   });
   ipc.on('surface:regions', (event, rows) => {
     if (!Array.isArray(rows) || rows.length > MAX_PETS) return;
@@ -27,6 +33,12 @@ function registerSurfaceIpc(ipc, manager, actions) {
     // let alert rendering and pause releases through until it is shown.
     if (!pet.layer.visible && !(action === 'pause' && (args[0] === 'alert' || args[1] === false))) return;
     switch (action) {
+      case 'furniture-actions':
+        if (event.senderFrame === event.sender.mainFrame) manager.furniture.setActions(pet, args[0]);
+        break;
+      case 'furniture-result':
+        if (event.senderFrame === event.sender.mainFrame) manager.furniture.finishPreview(pet, args[0], args[1]);
+        break;
       case 'hit': return pet.hit(args[0], args[1], args[2]);
       case 'move': return pet.move(...args);
       case 'save': return pet.save();
