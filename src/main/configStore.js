@@ -21,6 +21,10 @@ const DEFAULT_CONFIG = {
       perTool: Object.fromEntries(TOOL_IDS.map(id => [id, { sound: 'inherit', customPath: '' }])),
     },
   },
+  tts: {
+    enabled: false, apiBase: '', apiKey: '', model: '', voice: '',
+    autoRead: true, volume: 0.65, timeoutSeconds: 600,
+  },
   chatWindow: { width: 380, height: 480, alwaysOnTop: true },
   operatorId: '002_amiya',
   arkPetsRoot: '',
@@ -167,6 +171,29 @@ function normalizeAudio(audio) {
   };
 }
 
+function normalizeTts(value) {
+  const defaults = DEFAULT_CONFIG.tts;
+  const result = { ...defaults };
+  for (const key of ['enabled', 'autoRead']) {
+    if (typeof value?.[key] === 'boolean') result[key] = value[key];
+  }
+  for (const key of ['apiBase', 'apiKey', 'model', 'voice']) {
+    if (typeof value?.[key] === 'string') result[key] = value[key].trim();
+  }
+  if (Number.isFinite(value?.volume)) result.volume = Math.max(0, Math.min(1, value.volume));
+  if (Number.isFinite(value?.timeoutSeconds)) {
+    result.timeoutSeconds = Math.max(10, Math.min(3600, Math.round(value.timeoutSeconds)));
+  }
+  return result;
+}
+
+function normalizeTtsOverride(value) {
+  return {
+    voice: typeof value?.voice === 'string' ? value.voice.trim() : '',
+    autoRead: typeof value?.autoRead === 'boolean' ? value.autoRead : null,
+  };
+}
+
 
 const petFields = ['operatorId','scale','opacity','flipX','lockPosition','idleSpecialSeconds','windowX','windowY','randomWalk','walk'];
 const aiFields = ['chatEnabled','doubleClickChat','userNickname','companionNote','memoryScope'];
@@ -196,7 +223,7 @@ function normalizePet(raw, defaults, savedFurnitureDefaults) {
   const audio = followGlobal ? defaults : normalizeAudio({ defaults: { ...defaults, ...raw.audio } }).defaults;
   return { ...pet, walk, routine: routineConfig.clean(raw.routine), id: raw.id, name: typeof raw.name === 'string' ? raw.name : '',
     furniture: furniture.preferences(raw.furniture, false, savedFurnitureDefaults),
-    visible: raw.visible !== false, audio: { ...audio, followGlobal }, ai,
+    visible: raw.visible !== false, audio: { ...audio, followGlobal }, ai, ttsOverride: normalizeTtsOverride(raw.ttsOverride),
     monitors: { receiveAlerts: raw.monitors?.receiveAlerts !== false, walkWhileWorking: raw.monitors?.walkWhileWorking !== false },
     reminders: { receiveReminders: raw.reminders?.receiveReminders !== false } };
 }
@@ -256,7 +283,8 @@ function normalizeConfig(input) {
   for (const key of petFields) delete config[key];
   for (const key of aiFields) delete ai[key];
   const activePetId = ids.has(config.activePetId) ? config.activePetId : pets[0].id;
-  return { ...config, pets, activePetId, ai, chatWindow, chatGuideSeen: config.chatGuideSeen === true, audio };
+  return { ...config, pets, activePetId, ai, chatWindow, chatGuideSeen: config.chatGuideSeen === true, audio,
+    tts: normalizeTts(config.tts) };
 }
 
 class ConfigStore {

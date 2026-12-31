@@ -1066,6 +1066,120 @@
   function editPet(patch) {
     return window.arkPet.updatePet(currentCfg.activePetId, patch).then(() => flashSaved()).catch(report);
   }
+
+  const settingsSpeech = createSpeechPlayer(window.arkPet);
+  window.addEventListener('beforeunload', () => settingsSpeech?.dispose?.());
+  const ttsControls = {
+    enabled: document.getElementById('tts-enabled'), apiBase: document.getElementById('tts-base'),
+    apiKey: document.getElementById('tts-key'), model: document.getElementById('tts-model'),
+    voice: document.getElementById('tts-voice'), autoRead: document.getElementById('tts-auto'),
+    volume: document.getElementById('tts-volume'), timeoutSeconds: document.getElementById('tts-timeout'),
+  };
+  const ttsPetVoice = document.getElementById('tts-pet-voice');
+  const ttsPetAuto = document.getElementById('tts-pet-auto');
+  const ttsFeedback = document.getElementById('tts-feedback');
+  const ttsTest = document.getElementById('tts-test');
+  let ttsPetId, ttsProbeId = 0;
+
+  function ttsValue(key, control) {
+    if (control.type === 'checkbox') return control.checked;
+    if (key === 'volume') return control.valueAsNumber / 100;
+    if (key === 'timeoutSeconds') {
+      const value = control.valueAsNumber;
+      return Number.isFinite(value) ? Math.max(10, Math.min(3600, Math.round(value))) : 600;
+    }
+    return control.value.trim();
+  }
+
+  function syncTts(cfg) {
+    for (const [key, control] of Object.entries(ttsControls)) {
+      if (control.type === 'checkbox') control.checked = cfg.tts[key];
+      else if (document.activeElement !== control) {
+        control.value = key === 'volume' ? Math.round(cfg.tts.volume * 100) : cfg.tts[key];
+      }
+    }
+    document.getElementById('tts-volume-value').textContent = Math.round(cfg.tts.volume * 100) + '%';
+    const override = cfg.pets.find(pet => pet.id === cfg.activePetId)?.ttsOverride;
+    if (ttsPetId !== cfg.activePetId || document.activeElement !== ttsPetVoice) {
+      ttsPetVoice.value = override?.voice || '';
+    }
+    ttsPetVoice.placeholder = cfg.tts.voice ? '留空使用 ' + cfg.tts.voice : '留空使用默认声线';
+    ttsPetAuto.value = override?.autoRead == null ? 'inherit' : String(override.autoRead);
+    ttsPetId = cfg.activePetId;
+    document.getElementById('tts-note').textContent = cfg.tts.enabled
+      ? cfg.tts.model ? '已启用 · ' + cfg.tts.model : '请配置语音服务' : '未启用';
+  }
+
+  for (const [key, control] of Object.entries(ttsControls)) {
+    control.addEventListener('change', async () => {
+      const value = ttsValue(key, control);
+      if (key === 'timeoutSeconds') control.value = value;
+      try {
+        const cfg = await window.arkPet.updateConfig({ tts: { [key]: value } });
+        syncTts(cfg);
+        flashSaved();
+      } catch {
+        syncTts(currentCfg);
+        feedback(ttsFeedback, '语音设置保存失败，请重试。', 'error');
+      }
+    });
+  }
+  ttsControls.volume.addEventListener('input', () => {
+    document.getElementById('tts-volume-value').textContent = ttsControls.volume.value + '%';
+  });
+
+  function saveTtsOverride(control, value) {
+    control.addEventListener('change', async () => {
+      const patch = control === ttsPetVoice ? { voice: value() } : { autoRead: value() };
+      try {
+        const cfg = await window.arkPet.updatePet(currentCfg.activePetId, { ttsOverride: patch });
+        syncTts(cfg);
+        flashSaved();
+      } catch {
+        syncTts(currentCfg);
+        feedback(ttsFeedback, '桌宠朗读偏好保存失败，请重试。', 'error');
+      }
+    });
+  }
+  saveTtsOverride(ttsPetVoice, () => ttsPetVoice.value.trim());
+  saveTtsOverride(ttsPetAuto, () => ttsPetAuto.value === 'inherit' ? null : ttsPetAuto.value === 'true');
+
+  ttsTest.addEventListener('click', async () => {
+    const draft = Object.fromEntries(Object.entries(ttsControls).map(([key, control]) => [key, ttsValue(key, control)]));
+    if (!endpoint(draft.apiBase)) {
+      feedback(ttsFeedback, '请填写有效的 HTTP 或 HTTPS 语音服务地址。', 'error');
+      return;
+    }
+    if (!draft.model || !draft.voice) {
+      feedback(ttsFeedback, '请填写语音模型和默认声线后再试听。', 'error');
+      return;
+    }
+    const probeId = ++ttsProbeId;
+    ttsTest.disabled = true;
+    feedback(ttsFeedback, '正在合成并播放试听，首次加载可能需要等待…');
+    try {
+      const result = await window.arkPet.testTtsConnection(draft);
+      if (probeId !== ttsProbeId) return;
+      feedback(ttsFeedback, result.ok ? '试听完成。' : result.error || '语音试听失败，请检查服务配置。', result.ok ? 'success' : 'error');
+    } catch {
+      if (probeId === ttsProbeId) feedback(ttsFeedback, '语音试听失败，请检查服务配置。', 'error');
+    } finally {
+      if (probeId === ttsProbeId) ttsTest.disabled = false;
+    }
+  });
+  document.getElementById('tts-stop').addEventListener('click', async () => {
+    const probeId = ++ttsProbeId;
+    ttsTest.disabled = true;
+    try {
+      await window.arkPet.stopSpeech();
+      if (probeId === ttsProbeId) feedback(ttsFeedback, '已停止朗读。');
+    } catch {
+      if (probeId === ttsProbeId) feedback(ttsFeedback, '无法停止朗读，请重试。', 'error');
+    } finally {
+      if (probeId === ttsProbeId) ttsTest.disabled = false;
+    }
+  });
+
   petAdd.onclick = () => petSettings(currentCfg, window.arkPet).add({}).catch(report);
   petName.onchange = () => editPet({ name: petName.value.trim() });
   const flags = {
@@ -1149,6 +1263,7 @@
     syncRoutine(cfg);
     syncFurniture(cfg);
     renderSquad();
+    syncTts(cfg);
     if (previous && (previous.activePetId !== cfg.activePetId || previous.pets?.length !== cfg.pets?.length)) {
       audioPreview.cancelClick();
       renderOperators(opSearch.value, true);

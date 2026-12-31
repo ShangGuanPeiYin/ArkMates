@@ -4,6 +4,12 @@
   const pin = byId('pin');
   const timer = byId('timer');
   let config, lore, pending, failure;
+  let speechState = null, speechError = '';
+  const speechPlayer = createSpeechPlayer(api, state => {
+    speechState = ['queued', 'synthesizing', 'playing'].includes(state.state) ? state : null;
+    speechError = state.error || '';
+    updateSend();
+  });
   const chatMessages = document.getElementById('chat-messages');
   const chatForm = document.getElementById('chat-form');
   const chatInput = document.getElementById('chat-input');
@@ -49,7 +55,10 @@
 
   function updateSend() {
     chatSend.disabled = !memory || !!pending || !chatInput.value.trim();
-    byId('status').textContent = pending ? byId('name').textContent + ' 正在回复…' : '';
+    const speaking = { queued: '语音等待中…', synthesizing: '正在合成语音…', playing: '正在朗读…' };
+    byId('status').textContent = pending ? byId('name').textContent + ' 正在回复…'
+      : speechState ? speaking[speechState.state] : speechError;
+    byId('speech-stop').hidden = !speechState;
     byId('action').textContent = pending ? '■ 停止' : '＋ 新对话';
     byId('action').classList.toggle('busy', !!pending);
   }
@@ -79,6 +88,14 @@
     if (m.finishReason === 'length') node(box, 'small', '已到输出上限，可以请我继续。');
     if (m.finishReason === 'cancelled') node(box, 'small', '已停止');
     const tools = node(box, 'div', '', 'tools');
+    if (m.role === 'assistant' && config?.tts?.enabled) {
+      button(tools, '朗读', async () => {
+        speechError = '';
+        const result = await api.readMessage({ messageId: m.id, conversationId: memory.conversationId,
+          operatorBaseId: memory.operatorBaseId }).catch(() => ({ ok: false, error: '朗读启动失败，请重试。' }));
+        if (result.error) { speechError = result.error; updateSend(); }
+      });
+    }
     const copy = button(tools, '复制', async () => {
       try { await navigator.clipboard.writeText(m.content); copy.textContent = '已复制'; }
       catch { copy.textContent = '请选中复制'; }
@@ -130,7 +147,7 @@
 
   function syncMemory(snapshot) {
     const changed = snapshot.conversationId !== memory?.conversationId || snapshot.operatorBaseId !== memory?.operatorBaseId;
-    if (changed || !snapshot.messages.length) failure = null;
+    if (changed || !snapshot.messages.length) { failure = null; speechError = ''; }
     if (changed) {
       pending = null;
       chatInput.value = '';
@@ -146,6 +163,7 @@
 
   function start(message, regenerate = false) {
     if (!memory || pending || (!message && !regenerate)) return;
+    speechError = '';
     const payload = { requestId: crypto.randomUUID(), conversationId: memory.conversationId,
       operatorBaseId: memory.operatorBaseId, message };
     pending = { ...payload, text: '', regenerate };
@@ -205,6 +223,7 @@
     }
   });
   byId('create').onclick = () => session(api.newSession);
+  byId('speech-stop').onclick = () => api.stopSpeech();
   byId('action').onclick = () => pending ? api.cancelRequest(pending.requestId) : session(api.newSession);
   byId('style').onchange = e => api.updateConfig({ ai: { replyStyle: e.target.value } });
   byId('archive').onclick = () => api.openSettings('lore');
@@ -232,9 +251,10 @@
     pin.title = state.alwaysOnTop ? '取消置顶' : '窗口置顶';
   }
   function setConfig(next) {
+    if (config && (config.activePetId !== next.activePetId || config.operatorId !== next.operatorId)) speechError = '';
     config = next;
     byId('style').value = config.ai.replyStyle || 'natural';
-    if (!memory?.messages.length) renderChat();
+    renderChat();
   }
   function setLore(status) {
     lore = status;
@@ -274,6 +294,7 @@
   api.onPomodoroTick(setTimer);
   api.onChatState(setPin);
   api.onChatFocus(() => chatInput.focus());
+  globalThis.addEventListener('pagehide', () => { speechPlayer.dispose(); api.stopSpeech(); }, { once: true });
   Promise.all([
     api.getMemory().then(snapshot => { if (!memory) syncMemory(snapshot); }),
     api.getConfig().then(setConfig), api.getLoreStatus().then(setLore),

@@ -724,6 +724,65 @@
         </div>
 
         <div id="chat-options" class="hidden">
+          <details class="panel chat-drawer" id="panel-tts">
+            <summary>
+              <span class="panel-title">对话朗读</span>
+              <span class="drawer-note" id="tts-note">未启用</span>
+            </summary>
+            <p class="toggle-sub">连接兼容 OpenAI Speech 的语音合成服务，与对话模型分别配置。朗读会跳过括号中的情境描述，原文保留。</p>
+            <label class="toggle-row">
+              <span class="toggle-title">启用对话朗读 <span class="scope shared">全局共享</span></span>
+              <span class="switch"><input id="tts-enabled" type="checkbox" /><span class="slider" aria-hidden="true"></span></span>
+            </label>
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="tts-base">语音服务地址 <span class="scope shared">全局共享</span></label>
+                <input id="tts-base" class="field-input" type="url" placeholder="https://example.com/v1" spellcheck="false" autocomplete="off" aria-describedby="tts-base-hint" />
+                <span id="tts-base-hint" class="toggle-sub">填写含 /v1 的服务地址，或完整的 /audio/speech 地址。</span>
+              </div>
+              <div class="form-field">
+                <label for="tts-key">语音 API Key（可选）</label>
+                <input id="tts-key" class="field-input" type="password" placeholder="服务无需密钥时留空" autocomplete="off" spellcheck="false" />
+              </div>
+              <div class="form-field">
+                <label for="tts-model">语音模型</label>
+                <input id="tts-model" class="field-input" type="text" placeholder="服务提供的模型名称" spellcheck="false" />
+              </div>
+              <div class="form-field">
+                <label for="tts-voice">默认声线</label>
+                <input id="tts-voice" class="field-input" type="text" placeholder="服务提供的声线标识" spellcheck="false" />
+              </div>
+              <div class="form-field">
+                <label for="tts-timeout">语音合成超时（秒）</label>
+                <input id="tts-timeout" class="field-input" type="number" min="10" max="3600" step="1" placeholder="默认 600" />
+              </div>
+              <div class="form-field">
+                <div class="slider-head"><label for="tts-volume">朗读音量</label><output id="tts-volume-value" class="value-chip" for="tts-volume">65%</output></div>
+                <input id="tts-volume" class="range-input" type="range" min="0" max="100" value="65" />
+              </div>
+            </div>
+            <label class="toggle-row">
+              <span class="toggle-copy"><span class="toggle-title">自动朗读新回复</span><span class="toggle-sub">完整回复生成后按句朗读，也可以在对话中手动播放。</span></span>
+              <span class="switch"><input id="tts-auto" type="checkbox" checked /><span class="slider" aria-hidden="true"></span></span>
+            </label>
+            <h3>桌宠朗读偏好 <span class="scope pet-scope"></span></h3>
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="tts-pet-voice">当前桌宠声线</label>
+                <input id="tts-pet-voice" class="field-input" type="text" placeholder="留空使用默认声线" spellcheck="false" />
+              </div>
+              <div class="form-field">
+                <label for="tts-pet-auto">当前桌宠自动朗读</label>
+                <select id="tts-pet-auto" class="field-input"><option value="inherit">跟随全局设置</option><option value="true">开启</option><option value="false">关闭</option></select>
+              </div>
+            </div>
+            <p class="toggle-sub">设置自动保存。试听使用上方的全局配置，会实际合成并播放语音。</p>
+            <div class="memory-actions">
+              <button type="button" class="btn-primary" id="tts-test">合成试听</button>
+              <button type="button" class="btn-ghost" id="tts-stop">停止朗读</button>
+            </div>
+            <div class="connection-feedback" id="tts-feedback" role="status" aria-live="polite"></div>
+          </details>
           <details class="panel chat-drawer" id="panel-persona">
             <summary>
               <span class="panel-title">干员人设与档案 <span class="scope pet-scope"></span></span>
@@ -1331,6 +1390,7 @@
   <script src="../voiceLanguages.js"></script>
   <script src="./renderQuality.js"></script>
   <script src="./audioPlayer.js"></script>
+  <script src="./speechPlayer.js"></script>
   <script src="./chatGuide.js"></script>
   <script src="./modelCache.js"></script>
   <script src="./updateUI.js"></script>
