@@ -74,7 +74,7 @@ ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT、Claude
 3. **选择干员。** 搜索干员，点击带「云端」标记的卡片，确认下载目录后即可下载并部署。已有的本地模型可直接使用。
 4. **按需配置 AI 对话。** 工具监测、桌面巡逻、点击互动和番茄钟都不需要 API Key。如果想和干员聊天，需在「04 番茄钟与对话」点击「配置模型」，填写你自己的模型 API Key（或连接本地 Ollama）。
 
-坐下时保持设置的大小，任务栏上方优先保持坐点，超出屏幕的脚尖或装饰可能被裁切，起身后回到原高度。右键点击桌宠，打开「触发行为」，可选择待机、行走、坐下、睡觉、互动、专属动作或恢复自动作息。当前模型缺少的动作会置灰。即使关闭自动行走，也可以手动走一次。锁定位置时，桌宠会走回原位。途中选择坐下或睡觉，会在休息结束或主动唤醒后再返回。
+未使用家具时，坐下保持设置的大小，任务栏上方优先保持坐点，超出屏幕的脚尖或装饰可能被裁切，起身后回到原高度。右键点击桌宠，打开「触发行为」，可选择待机、行走、坐下、睡觉、互动、专属动作或恢复自动作息。当前模型缺少的动作会置灰。即使关闭自动行走，也可以手动走一次。锁定位置时，桌宠会走回原位。途中选择坐下或睡觉，会在休息结束或主动唤醒后再返回。
 
 关掉设置窗口后，桌宠会继续运行。双击系统托盘图标即可重新打开设置。需要重新加载程序时，右键托盘图标选择「重启软件」。重启会中断正在进行的对话生成、下载和番茄钟。
 
@@ -165,6 +165,23 @@ ArkMates 会在干员头顶显示 Antigravity、OpenAI Codex、DSH NEXT、Claude
 桌宠和设置页预览台会随显示器缩放调整渲染分辨率，上限为 CSS 尺寸的 4 倍。行走时保留亚像素位移，停稳后对齐物理像素。WebGL 2 下支持 Mipmap、三线性过滤和最高 4 倍各向异性过滤。
 
 </details>
+
+### 宿舍家具
+
+打开「02 行为与巡逻 → 宿舍家具」。家具**默认关闭**，可先整理目录，再按「全局默认」或「当前桌宠」启用。单宠设置可逐项恢复或选择「全部跟随全局」。目录含 193 件《明日方舟》宿舍家具的名称、主题和建议参数，不含图片。请自行导入有权使用的原图。
+
+1. **找家具。** 按名称、主题或游戏 ID 搜索，可筛选分类、收藏和导入状态。选中一件后点击「导入原图」，文件名不限。可再「导入前层」遮住扶手或床沿后方的身体部位。两层宽高须相同，换底图时尺寸不符的旧前层副本会自动移除。
+2. **批量导入。** 把图片放在所选文件夹的第一层，底图用 `ID.png` 或 `ID.back.png`，前层用 `ID.front.png`。例如瓷色大床可用 `furni_s1_bed_01.png`。单件与批量均支持静态 PNG、WebP，单张不超过 8 MB，宽高各不超过 4096 像素，总像素不超过 8,388,608。
+3. **校准。** 展开「校准坐卧点与尺寸」，按预览调整基准宽度、坐卧动作和座位数。座面与床垫从图顶向下量，枕心从左向右量。校准结果和收藏由所有桌宠共享。
+
+| 使用方式 | 操作与效果 |
+| --- | --- |
+| 随休息出现 | 分别选择坐具和睡具，也可从已导入或收藏的适用家具中随机选取。起身后收起，可调整缩放、朝向跟随和不透明度。 |
+| 固定摆放 | 选择屏幕，点击「摆放所选家具」，在示意图上沿底边拖动或用左右键微调，可逐件缩放、翻转和撤下。每屏独立布置，所有屏幕合计最多 24 件。仅在同屏有可见桌宠启用此模式时显示，使用全局不透明度。 |
+
+固定模式下，桌宠会寻找附近可到达的空位。也可将桌宠拖近空位后松手。双座可坐两只，躺下须独占整件。无法入座时，请检查位置锁定、自主行走、巡逻范围和水平线高度。
+
+「桌面试用」按当前可见桌宠已保存的设置执行「试坐」或「试躺」。结束后点「恢复自动作息」，也可点击或拖动桌宠唤醒。缺图、图片损坏或无合适座位时仍按原作息休息。自动入睡时缺少 `Sleep` 动作会先尝试 `Sit`，再回退到待机，照常计时并显示 Zzz。手动试用缺失的动作时保持原姿势。
 
 ## 03 AI 工具监测
 
@@ -349,6 +366,8 @@ Windows 和 macOS 会监听 Codex 与 DSH 会话目录的变化，合并短时�
 | 内容 | 保存位置 |
 | --- | --- |
 | 设置、API Key、自定义音频路径 | `%APPDATA%\ArkMates\config.json` |
+| 家具偏好、收藏、校准与各屏摆放位置 | 用户数据目录的 `config.json`，不保存临时占座状态 |
+| 家具图片副本 | 用户数据目录下的 `furniture` 文件夹，Windows 正式版为 `%APPDATA%\ArkMates\furniture`。移除库中副本不会删除导入来源或校准记录 |
 | 更新偏好、版本摘要、提醒时间和已读记录 | `%APPDATA%\ArkMates\update-state.json` |
 | 会话、摘要和长期记忆 | `%APPDATA%\ArkMates\companion-memory.json` |
 | 干员档案与专属补充 | `%APPDATA%\ArkMates` 下的 `operator-lore.json`、`operator-lore-notes.json` |
@@ -387,6 +406,8 @@ node scripts/verify.mjs --full
 
 在 macOS 打包后执行 `bash scripts/verify-macos.sh`，分别解压 ZIP 和挂载 DMG，检查应用和嵌套组件的签名、架构与版本，并用本机架构的可执行文件运行 Electron 的 Node 模式。此项检查不验证 Apple 公证或首次打开时的系统放行结果。
 
+家具功能的数据来源、分层和校准方法见[宿舍家具设计与验收](./doc/furniture.md)。单独回归可运行 `node --test tests/furniture*.test.js`。前后层遮挡、不同体型的坐卧点和多屏拖放仍需用有权使用的原图在 Windows 正式安装版验收。
+
 Windows 透明无框窗口依赖 [Electron 的失焦重绘修复](https://github.com/electron/electron/pull/47957)，请确认构建时的运行时版本与锁文件一致。
 
 <details>
@@ -408,6 +429,7 @@ ArkMates/
 ├── scripts/release-install.md      # 发布页的通用检查更新与安装说明
 ├── scripts/verify-macos.sh         # 校验两种架构的 DMG 和 ZIP 内的应用
 ├── src/
+│   ├── furniture.js                # 家具偏好合并、建议参数、座位与显示尺寸
 │   ├── petLimit.js                 # 队列、托盘和桌面点击区域共用的部署上限
 │   ├── voiceLanguages.js           # 全局和当前桌宠的语种、随机选项与回退提示
 │   ├── main/
@@ -436,6 +458,9 @@ ArkMates/
 │   │   ├── chatWindow.js           # 独立对话窗、停靠避让、尺寸与置顶
 │   │   ├── companionNoteWindow.js / companionNotePreload.js  # 按桌宠打开设定窗口、保存与关闭确认
 │   │   ├── chatShortcut.js         # 对话总开关与热键联动、注册和注销
+│   │   ├── furnitureCatalog.json / furnitureConfig.js  # 宿舍家具目录和配置校验
+│   │   ├── furnitureLibrary.js / furnitureIpc.js  # 本地图片导入、校验与试用
+│   │   ├── furnitureCoordinator.js  # 按屏摆放、寻座、预留与释放
 │   │   ├── assetRoot.js            # 下载路径确认、旧库识别与新目录初始化
 │   │   ├── assetCatalog.js         # 本地与云端索引、模型内容去重、骨骼格式识别、贴图路径与 PMA 标记处理
 │   │   ├── assetDownloader.js      # 流式进度、断流换源、取消、原子写入与批量统计
@@ -471,6 +496,8 @@ ArkMates/
 │       ├── companionNote.* / noteLength.js  # 对话设定编辑器与字数统计
 │       ├── audioPlayer.js          # 日常语音、解码缓存、输出预热、顺序播放、超时恢复与取消
 │       ├── click-fallback.wav      # 本地合成的备用点击音，含预热段
+│       ├── furnitureSettings.*     # 家具目录、摆放和校准界面
+│       ├── furnitureView.js        # 前后图层、姿势测量与坐卧对齐
 │       ├── petHost.js              # 桌宠挂载、独立事件分发和统一命中采样
 │       ├── petScene.js             # 单只直绘、多只遮罩分组、浮层遮挡判断、合并恢复绘制与显卡兼容回退
 │       ├── petStage.js             # 保持原投影与像素密度，三边透明区域裁剪、遮罩保护与按姿势扩缩
@@ -512,6 +539,10 @@ ArkMates/
 | [sessionMonitor.test.js](./tests/sessionMonitor.test.js) | 长任务恢复、文件时间不更新、多会话并行、启动顺序、分段写入、DSH 压缩日志分次写入、延迟缓存去重、中断和短任务 |
 | [claudeCodeMonitor.test.js](./tests/claudeCodeMonitor.test.js) | 无安装环境、自定义目录、历史去重、工具调用、思考、子代理、异常中断、并发项目、四工具共存和独立通知音 |
 | [idleSpecial.test.js](./tests/idleSpecial.test.js) | 专属待机默认时长、分宠保存、自定义计时、延后、重置和取消 |
+| [furnitureLibrary.test.js](./tests/furnitureLibrary.test.js) | 目录、全局与单宠配置、分层导入、损坏缓存、图片协议和窗口权限 |
+| [furnitureSettings.test.js](./tests/furnitureSettings.test.js) | 搜索、收藏筛选、坐卧选项与摆放边界 |
+| [furnitureCoordinator.test.js](./tests/furnitureCoordinator.test.js) | 随身选择、固定寻座、双座互斥、拖放吸附、跨屏与释放 |
+| [furnitureView.test.js](./tests/furnitureView.test.js) | 动作回退、迟到请求、图层复用、镜像坐点与枕位对齐 |
 | [walk.test.js](./tests/walk.test.js) | 步幅与动画同步、亚像素位置、巡逻边界、拖拽落地、阻尼回升、越界归位与中断 |
 | [daily.test.js](./tests/daily.test.js) | 语音开关持久化、启动去重、时区与游戏日、免打扰、补提醒、延后与打卡持久化 |
 | [walkGuide.test.js](./tests/walkGuide.test.js) | [巡逻标尺](./src/main/walkGuide.js) 的跨屏坐标、5% 最小区间、四种拖拽、键盘微调、穿透与退出清理 |

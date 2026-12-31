@@ -3,6 +3,8 @@
   const acquire = createModelCache(PIXI.Assets);
   const actors = new Map();
   const template = document.getElementById('pet-template');
+  const room = FurnitureView.createLayers(
+    document.getElementById('furniture-back'), document.getElementById('furniture-front'));
 
   // Sample once per window. Direct interaction (release/chat/guide) still
   // publishes immediately instead of waiting for this timer.
@@ -39,7 +41,11 @@
     const listeners = new Map();
     const on = channel => listener => listeners.set(channel, listener);
     const send = action => (...args) => bridge.command(id, action, ...args);
+    listeners.set('furniture:layout', rows => room.layout(id, rows));
     const api = {
+      requestFurniture: payload => bridge.furniture(id, payload),
+      showFurniture: (plan, x, y) => room.follow(id, plan, x, y),
+      onFurnitureReload: on('furniture:reload'),
       getOperatorAssets: window.arkPet.getOperatorAssets,
       focusTool: window.arkPet.focusTool,
       resolveClickAudio: options => bridge.clickAudio(id, options),
@@ -66,6 +72,7 @@
     for (const [id, row] of actors) {
       if (layout.some(p => p.id === id)) continue;
       actors.delete(id);
+      room.clear(id);
       row.actor.dispose();
       row.root.remove();
     }
@@ -78,6 +85,7 @@
         row.actor.onBandMoved();
       }
       row.root.hidden = !visible;
+      if (!visible) room.clear(id);
       row.actor.setSolo(solo);
     }
   });

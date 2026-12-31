@@ -3,6 +3,8 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { readAnimationPatch } = require('./animationPatches');
+const { FurnitureLibrary } = require('./furnitureLibrary');
+const { registerFurnitureIpc } = require('./furnitureIpc');
 const { ConfigStore } = require('./configStore');
 const { defaultAssetRoot, resolveAssetRoot, confirmAssetRoot, targetCatalog } = require('./assetRoot');
 const { createLoginStartup } = require('./loginStartup');
@@ -52,7 +54,7 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-let manager;
+let manager, furnitureLibrary;
 let fullscreenWatch;
 let configurePetShortcut;
 let shortcutUnavailable = false;
@@ -163,6 +165,7 @@ function registerAssetProtocol() {
   protocol.handle('arkpet', (request) => {
     try {
       const url = new URL(request.url);
+      if (url.hostname === 'furniture') return furnitureLibrary.response(url);
       if (url.hostname === 'audio') {
         let file;
         if (url.pathname.startsWith('/cache/')) {
@@ -581,6 +584,9 @@ function registerIpc() {
       throw new Error('请从当前桌宠的设置页打开编辑窗口');
     }
     return noteWindows.open(id);
+  });
+  registerFurnitureIpc(ipcMain, {
+    manager, settings: () => settingsWindow, screen, dialog, library: furnitureLibrary,
   });
   registerSurfaceIpc(ipcMain, manager, {
     chat: chatWith,
@@ -1050,7 +1056,10 @@ app.whenReady().then(async () => {
     manager.monitorStatus({ ...evt, mutedByFocus, ...monitorManager.statusLists() });
   });
 
+  furnitureLibrary = new FurnitureLibrary(path.join(userDataDir, 'furniture'),
+    bytes => !nativeImage.createFromBuffer(bytes).isEmpty());
   manager = new PetManager({ BrowserWindow, screen, configStore, context,
+    furnitureItems: () => furnitureLibrary.items(),
     settings: () => settingsWindow, changed: publishConfig });
   configurePetShortcut = createPetShortcut(globalShortcut, manager);
   if (!isSmokeTest && cfg.petShortcutEnabled && !configurePetShortcut(true, cfg.petShortcut)) {

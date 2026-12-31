@@ -1,6 +1,7 @@
 const { createPetSurface } = require('./petSurface');
 const { WalkController, computeTrackBounds } = require('./walkController');
 const { createWalkGuide } = require('./walkGuide');
+const { FurnitureCoordinator } = require('./furnitureCoordinator');
 const PET_WIN_W = 360;
 const PET_WIN_H = 420;
 
@@ -8,6 +9,7 @@ const MAX_PETS = require('../petLimit');
 
 class PetInstance {
   constructor(id, deps) {
+    const instance = this;
     const { screen, configStore, context, settings, updatePet } = deps;
     const getConfig = () => configStore.getAll(id);
     const isActive = () => configStore.data.activePetId === id;
@@ -193,6 +195,7 @@ class PetInstance {
         x: Math.round(dragPosition.x + anchorX),
         y: Math.round(dragPosition.y + anchorY),
       });
+      const crossed = petDisplayId !== display.id;
       petDisplayId = display.id;
       const area = areaOf(display);
       if (area.x !== petBandWorkArea.x || area.y !== petBandWorkArea.y) {
@@ -203,6 +206,7 @@ class PetInstance {
       const maxY = area.y + area.height - anchorY;
       syncPetBandWindow(area, Math.max(minY, Math.min(maxY, dragPosition.y)));
       sendPetActorPos({ x: petActorScreenX, vx: 0, immediate: true });
+      if (crossed) deps.furniture?.displayChanged(instance);
     }
     function cancelDrag() {
       if (!walkController?.pauseReasons.has('drag')) return;
@@ -232,7 +236,10 @@ class PetInstance {
         if (isActive()) context.record('touch', getConfig().ai.context);
       }
       if (reason === 'drag') {
-        if (active) walkGuide?.stop();
+        if (active) {
+          walkGuide?.stop();
+          deps.furniture?.release(instance);
+        }
         petMouse.setDragging(Boolean(active));
         dragPosition = null;
       }
@@ -367,6 +374,7 @@ class PetManager {
   constructor(deps) {
     this.store = deps.configStore;
     this.instances = new Map();
+    this.furniture = new FurnitureCoordinator(this, deps.furnitureItems);
     this.screen = deps.screen;
     this.suspended = false;
     this.shortcutHidden = false;
@@ -378,6 +386,7 @@ class PetManager {
       ? createPetSurface({ ...deps, onSessionEnd }) : null;
     this.create = deps.create || (id => new PetInstance(id, {
       ...deps, surface: this.surface, suspended: this.suspended, onSessionEnd, updatePet: this.updatePet.bind(this),
+      furniture: this.furniture,
       fullscreen: displayId => this.fullscreenDisplays.has(displayId),
       beforeCrossing: key => this.splitGroup(this.instances.get(key)),
     }));
@@ -391,9 +400,9 @@ class PetManager {
     if (!wc || this.suspended) return undefined;
     if (id !== undefined) {
       const i = this.instances.get(id);
-      return i && !i.petWindow.isDestroyed() && i.petWindow.webContents === wc ? i : undefined;
+      return i?.petWindow && !i.petWindow.isDestroyed() && i.petWindow.webContents === wc ? i : undefined;
     }
-    return [...this.instances.values()].find(i => !i.petWindow.isDestroyed() && i.petWindow.webContents === wc);
+    return [...this.instances.values()].find(i => i.petWindow && !i.petWindow.isDestroyed() && i.petWindow.webContents === wc);
   }
 
   initFromConfig() {
@@ -401,6 +410,7 @@ class PetManager {
       if (this.instances.has(id)) continue;
       const instance = this.create(id);
       this.instances.set(id, instance);
+      this.furniture.attach(instance);
       (instance.layer || instance.petWindow.webContents).on(instance.layer ? 'ready' : 'did-finish-load', () => {
         if (this.instances.has(id)) this.sendStatus(this.pet(id), { state: 'idle' });
       });
@@ -431,6 +441,7 @@ class PetManager {
       const id = instance.getDisplayId?.();
       if (previous.has(id) === next.has(id)) continue;
       instance.handleDisplayChange();
+      this.furniture?.displayChanged(instance);
     }
   }
 
@@ -493,6 +504,7 @@ class PetManager {
   }
 
   sync(prev, next) {
+    this.furniture.sync(prev, next);
     for (const pet of next.pets) {
       const i = this.instances.get(pet.id);
       const old = prev.pets.find(p => p.id === pet.id);
@@ -600,6 +612,7 @@ class PetManager {
       }
     }
     for (const i of this.instances.values()) i.handleDisplayChange();
+    this.furniture.displayChanged();
   }
   destroyAll() {
     for (const i of this.instances.values()) i.destroy();

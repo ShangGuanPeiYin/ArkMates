@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('arkPet', {
   updatePet: (id, patch) => ipcRenderer.invoke('pets:update', id, patch),
   togglePetVisible: id => ipcRenderer.invoke('pets:toggle-visible', id),
   getConfig: () => ipcRenderer.invoke('config:get'),
+  furniture: (...args) => ipcRenderer.invoke('furniture:library', ...args),
   openCompanionNote: id => ipcRenderer.invoke('note:open', id),
   getUpdateState: () => ipcRenderer.invoke('updates:get'),
   updateAction: (name, value) => ipcRenderer.invoke('updates:action', name, value),
@@ -125,6 +126,7 @@ contextBridge.exposeInMainWorld('arkPet', {
 contextBridge.exposeInMainWorld('petSurface', {
   contextLost: lost => ipcRenderer.send('surface:context-lost', lost),
   boot: id => ipcRenderer.invoke('surface:boot', id),
+  furniture: (id, payload) => ipcRenderer.invoke('furniture:request', id, payload),
   onLayout: cb => subscribe('surface:layout', cb),
   regions: rows => ipcRenderer.send('surface:regions', rows),
   onEvent: cb => { ipcRenderer.on('surface:event', (_event, id, channel, ...args) => cb(id, channel, ...args)); },

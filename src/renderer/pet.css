@@ -36,6 +36,28 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* The composite canvas can be prepended to body. Keep its backdrop below
+   even that canvas, without creating interactive rectangles on the desktop. */
+body { isolation: isolate; }
+#furniture-back, #furniture-front {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+#furniture-front { z-index: 2; }
+:is(#furniture-back, #furniture-front) img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+  animation: furniture-arrive .24s var(--ease-out);
+}
+@keyframes furniture-arrive {
+  from { opacity: 0; }
+}
+
 [data-part="sleep-mark"] {
   position: absolute;
   left: 50%;
@@ -74,7 +96,22 @@ body {
   width: 360px;
   height: 420px;
   will-change: transform;
-  transform: translate3d(0px, 0px, 0px);
+  transform: translate3d(var(--pet-x, 0px), 0, 0);
+}
+
+/* When a foreground exists it must cover the legs, never alerts or controls.
+   Move each sibling separately to avoid trapping the HUD in a stacking context. */
+body:has(#furniture-front > img) [data-part="app"] { isolation: auto; }
+body:has(#furniture-front > img) [data-part="pet-actor"] {
+  transform: none;
+  will-change: auto;
+}
+body:has(#furniture-front > img) :is([data-part="stage-wrap"], [data-part="top-overlay"]) {
+  translate: var(--pet-x, 0px) 0;
+}
+body:has(#furniture-front > img) [data-part="sleep-mark"] {
+  translate: calc(var(--pet-x, 0px) - 50%) 0;
+  z-index: 3;
 }
 
 [data-part="stage-wrap"] {
@@ -494,6 +531,7 @@ body {
 [data-part="track-guide"] .guide-tools [data-part="guide-done"]:hover { background: #0076ab; color: white; }
 
 @media (prefers-reduced-motion: reduce) {
+  :is(#furniture-back, #furniture-front) img,
   [data-part="stage-wrap"].pet-land,
   .pulse-dot,
   [data-part="alert-bubble"] {

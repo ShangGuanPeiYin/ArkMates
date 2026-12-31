@@ -7,7 +7,13 @@ function registerSurfaceIpc(ipc, manager, actions) {
   ipc.handle('surface:boot', (event, id) => {
     const pet = sender(event, id);
     if (!pet) return null;
+    manager.furniture.publish(pet);
     return { config: manager.store.getAll(id), position: pet.position() };
+  });
+  ipc.handle('furniture:request', (event, id, payload) => {
+    const pet = sender(event, id);
+    if (!pet || event.senderFrame !== event.sender.mainFrame) return null;
+    return manager.furniture.request(pet, payload);
   });
   ipc.on('surface:regions', (event, rows) => {
     if (!Array.isArray(rows) || rows.length > MAX_PETS) return;

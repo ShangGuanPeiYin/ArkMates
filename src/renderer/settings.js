@@ -1054,10 +1054,12 @@
   }
 
   const syncRoutine = setupRoutineSettings();
+  const syncFurniture = setupFurnitureSettings(petLabel);
   function syncForm(cfg) {
     const previous = currentCfg;
     currentCfg = cfg;
     syncRoutine(cfg);
+    syncFurniture(cfg);
     renderSquad();
     if (previous && (previous.activePetId !== cfg.activePetId || previous.pets?.length !== cfg.pets?.length)) {
       audioPreview.cancelClick();
