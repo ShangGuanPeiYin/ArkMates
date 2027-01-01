@@ -243,6 +243,23 @@ test('fullscreen suspension and closing settings intentionally do not fail start
   await assert.rejects(waitForBootRenderers(managerFor(null)), /窗口创建失败/);
 });
 
+test('startup skips covered displays before and during launch while still requiring the visible pet', async () => {
+  const visible = windowFixture(), covered = windowFixture();
+  const manager = managerFor(null, visible, covered);
+  manager.instances.get('p0').surface = { suspended: true };
+  let finished = false;
+  const pending = waitForBootRenderers(manager, null, 100).then(() => { finished = true; });
+  const pet = manager.instances.get('p2');
+  pet.surface = { suspended: true };
+  pet.layer.emit('hide');
+  covered.webContents.emit('render-process-gone');
+  covered.emit('closed');
+  await Promise.resolve();
+  assert.equal(finished, false);
+  visible.ack('p1');
+  await pending;
+});
+
 test('a native window closing all registered layers before their first frame is not a successful boot', async () => {
   const win = windowFixture();
   const manager = managerFor(win, win);

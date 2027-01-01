@@ -875,23 +875,6 @@
                 <span class="slider" aria-hidden="true"></span>
               </span>
             </label>
-            <label class="toggle-row">
-              <span class="toggle-copy">
-                <span class="toggle-title">全屏时自动隐藏桌宠</span>
-                <span class="toggle-sub">前台应用全屏时卸载所有桌宠以节省内存，退出全屏后恢复原有显示状态</span>
-              </span>
-              <span class="switch">
-                <input id="cfg-hide-fullscreen" name="hideOnFullscreen" type="checkbox" />
-                <span class="slider" aria-hidden="true"></span>
-              </span>
-            </label>
-            <label class="toggle-row" id="maximized-row" style="display:none">
-              <span class="toggle-copy"><span class="toggle-title">窗口最大化时也隐藏桌宠</span></span>
-              <span class="switch">
-                <input id="cfg-maximized" name="includeMaximized" type="checkbox" />
-                <span class="slider" aria-hidden="true"></span>
-              </span>
-            </label>
             <div class="toggle-row static-row">
               <div class="toggle-copy">
                 <label class="toggle-title" for="cfg-pet-shortcut">全局快捷键隐藏或显示桌宠</label>
@@ -904,6 +887,116 @@
               </label>
             </div>
           </div>
+        </div>
+
+        <div class="panel" id="visibility-panel">
+          <h2 class="panel-title">全屏与最大化</h2>
+          <div class="visibility-stack">
+            <label class="toggle-row">
+              <span class="toggle-copy">
+                <span class="toggle-title">全屏时自动隐藏桌宠</span>
+                <span class="toggle-sub" id="fullscreen-note"></span>
+              </span>
+              <span class="switch">
+                <input id="cfg-hide-fullscreen" name="hideOnFullscreen" type="checkbox" />
+                <span class="slider" aria-hidden="true"></span>
+              </span>
+            </label>
+            <div id="fullscreen-options" class="visibility-stack hidden">
+              <label class="toggle-row" id="maximized-row">
+                <span class="toggle-title">窗口最大化时也隐藏桌宠</span>
+                <span class="switch">
+                  <input id="cfg-maximized" name="includeMaximized" type="checkbox" />
+                  <span class="slider" aria-hidden="true"></span>
+                </span>
+              </label>
+              <label class="toggle-row static-row" id="maximized-mode-row">
+                <span class="toggle-copy">
+                  <span class="toggle-title">最大化窗口检测</span>
+                  <span class="toggle-sub" id="maximized-note"></span>
+                </span>
+                <select class="field-input" id="cfg-maximized-mode" name="maximizedMode">
+                  <option value="visible">所有可见窗口</option>
+                  <option value="foreground">仅前台窗口</option>
+                </select>
+              </label>
+              <div class="software-grid">
+                <label>隐藏范围
+                  <select class="field-input" id="cfg-hide-scope" name="hideScope">
+                    <option value="display">仅应用所在屏幕</option>
+                    <option value="all">所有屏幕</option>
+                  </select>
+                </label>
+                <label>退出后恢复延迟
+                  <select class="field-input" id="cfg-restore-delay" name="restoreDelayMs">
+                    <option value="0">立即恢复</option>
+                    <option value="800">0.8 秒</option>
+                    <option value="1500">1.5 秒</option>
+                    <option value="3000">3 秒</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+          </div>
+          <p id="visibility-error" class="software-error" role="alert"></p>
+        </div>
+
+        <div class="panel" id="performance-panel">
+          <h2 class="panel-title">性能与功耗</h2>
+          <div class="performance-modes" role="radiogroup" aria-label="性能模式">
+            <label><input type="radio" name="performance-mode" value="quality" />画质优先<small>60 帧 · 2×</small></label>
+            <label><input type="radio" name="performance-mode" value="balanced" />均衡<small>30 帧 · 1.5×</small></label>
+            <label><input type="radio" name="performance-mode" value="eco" />省电<small>24 帧 · 1×</small></label>
+            <label><input type="radio" name="performance-mode" value="custom" />自定义<small>手动调节</small></label>
+          </div>
+          <div id="battery-status" role="status"></div>
+          <label class="toggle-row">
+            <span class="toggle-copy">
+              <span class="toggle-title">使用电池时自动省电</span>
+              <span class="toggle-sub">临时切至省电模式，接通电源后恢复所选参数</span>
+            </span>
+            <span class="switch">
+              <input type="checkbox" id="perf-onBattery" />
+              <span class="slider" aria-hidden="true"></span>
+            </span>
+          </label>
+          <details id="performance-details">
+            <summary>详细参数 <span id="performance-summary"></span></summary>
+            <p class="toggle-sub">渲染参数仅影响桌宠，不改变干员大小或动作速度。调整任一参数将切换至自定义。</p>
+            <div class="software-grid">
+              <label>桌宠帧率上限<select class="field-input" id="perf-fps"></select></label>
+              <label>渲染倍率<select class="field-input" id="perf-scale"></select></label>
+              <label>GPU 偏好<select class="field-input" id="perf-gpu"></select></label>
+              <label>各向异性过滤<select class="field-input" id="perf-anisotropy"></select></label>
+              <label>鼠标位置检测间隔<select class="field-input" id="perf-mouseMs"></select></label>
+              <label>点击区域更新间隔<select class="field-input" id="perf-hitMs"></select></label>
+              <label>工具监控轮询间隔<select class="field-input" id="perf-monitorMs"></select></label>
+              <p class="toggle-sub">间隔越长，鼠标响应或工具提醒可能越慢。GPU 由系统分配，切换偏好时可能短暂重绘。</p>
+            </div>
+            <div class="toggle-grid">
+              <label class="toggle-row">
+                <span class="toggle-copy">
+                  <span class="toggle-title">自适应帧率</span>
+                  <span class="toggle-sub">待机和行走最多 30 帧，坐下 20 帧，睡觉 15 帧。同一窗口的桌宠共用较高帧率。</span>
+                </span>
+                <span class="switch">
+                  <input type="checkbox" id="perf-adaptive" />
+                  <span class="slider" aria-hidden="true"></span>
+                </span>
+              </label>
+              <label class="toggle-row">
+                <span class="toggle-copy">
+                  <span class="toggle-title">交互时提高帧率</span>
+                  <span class="toggle-sub">互动时可暂时突破帧率上限，提高至 60 帧</span>
+                </span>
+                <span class="switch">
+                  <input type="checkbox" id="perf-boost" />
+                  <span class="slider" aria-hidden="true"></span>
+                </span>
+              </label>
+            </div>
+          </details>
+          <p id="performance-error" class="software-error" role="alert"></p>
         </div>
 
         <div class="panel" id="update-panel">
@@ -1334,6 +1427,8 @@
   <script src="./chatGuide.js"></script>
   <script src="./modelCache.js"></script>
   <script src="./updateUI.js"></script>
+  <script src="./performanceConfig.js"></script>
+  <script src="./softwareSettings.js"></script>
   <script src="./noteLength.js"></script>
   <script src="./resolveAnimations.js"></script>
   <script src="./routine.js"></script>

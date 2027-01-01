@@ -1,5 +1,7 @@
 const fs = require('fs');
 const routineConfig = require('../renderer/routine');
+const { normalizePerformance } = require('../renderer/performanceConfig');
+const { desktopSession } = require('./windowCoverage');
 const furniture = require('./furnitureConfig');
 const path = require('path');
 const { DEFAULT_KEY, validKey } = require('./petShortcut');
@@ -55,6 +57,10 @@ const DEFAULT_CONFIG = {
   openSettingsOnStart: true,
   hideOnFullscreen: false,
   includeMaximized: false,
+  maximizedMode: 'visible',
+  hideScope: 'display',
+  restoreDelayMs: 1500,
+  performance: normalizePerformance(),
   petShortcutEnabled: false,
   petShortcut: DEFAULT_KEY,
   ignoredUpdateVersion: '',
@@ -212,6 +218,12 @@ function normalizeConfig(input) {
   }
   config.includeMaximized = config.includeMaximized === true;
   config.hideOnFullscreen = config.hideOnFullscreen === true;
+  if (!['visible', 'foreground'].includes(config.maximizedMode)) config.maximizedMode = DEFAULT_CONFIG.maximizedMode;
+  if (!['display', 'all'].includes(config.hideScope)) config.hideScope = DEFAULT_CONFIG.hideScope;
+  if (![0, 800, 1500, 3000].includes(config.restoreDelayMs)) config.restoreDelayMs = DEFAULT_CONFIG.restoreDelayMs;
+  config.performance = normalizePerformance(input?.performance);
+  delete config.fullscreenPlatform;
+  delete config.onBatteryPower;
   config.petShortcutEnabled = config.petShortcutEnabled === true && validKey(config.petShortcut);
   if (!validKey(config.petShortcut)) config.petShortcut = DEFAULT_KEY;
   if (input?.walk?.enabled === undefined && typeof input?.randomWalk === 'boolean') {
@@ -274,7 +286,13 @@ class ConfigStore {
       if (fs.existsSync(this.configPath)) {
         const raw = fs.readFileSync(this.configPath, 'utf8');
         const saved = JSON.parse(raw);
+        if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return normalizeConfig({});
         if (saved.ai?.memoryScope === 'global' && !saved.ai.policyVersion) saved.ai.memoryScope = 'hybrid';
+        // Migrate only a saved profile. A fresh install gets the balanced
+        // preset instead of inheriting the old unrestricted render loop.
+        if (!Object.hasOwn(saved, 'performance')) saved.performance = { mode: 'custom' };
+        if (!Object.hasOwn(saved, 'hideScope')) saved.hideScope = 'all';
+        if (!Object.hasOwn(saved, 'restoreDelayMs')) saved.restoreDelayMs = 800;
         return normalizeConfig(saved);
       }
     } catch {
@@ -286,7 +304,8 @@ class ConfigStore {
   getAll(id = this.data.activePetId) {
     const cfg = structuredClone(this.data);
     const pet = cfg.pets.find(p => p.id === id) || cfg.pets[0];
-    return { ...cfg, ...pick(pet, petFields), routine: pet.routine, furniture: pet.furniture, ai: { ...cfg.ai, ...pet.ai } };
+    return { ...cfg, ...pick(pet, petFields), routine: pet.routine, furniture: pet.furniture, ai: { ...cfg.ai, ...pet.ai },
+      fullscreenPlatform: desktopSession(), onBatteryPower: this.onBatteryPower === true };
   }
 
   updatePet(id, patch) {

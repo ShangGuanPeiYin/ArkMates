@@ -197,10 +197,12 @@ test('shortcut and fullscreen hiding preserve each other and individual visibili
 
 function setup(t, displays = 1, suspended = false, BrowserWindow = Window) {
   const primary = {
+    id: 1,
     bounds: { x: 0, y: 0, width: 1400, height: 1040 },
     workArea: { x: 0, y: 0, width: 1400, height: 1000 },
   };
   const other = {
+    id: 2,
     bounds: { x: -1100, y: 0, width: 1100, height: 840 },
     workArea: { x: -1100, y: 0, width: 1100, height: 800 },
   };
@@ -233,7 +235,8 @@ function setup(t, displays = 1, suspended = false, BrowserWindow = Window) {
     context: { record() {} },
   });
   t.after(() => manager.destroyAll());
-  if (suspended) manager.setSuspended(true);
+  if (Array.isArray(suspended)) manager.setAutoHide(false, suspended);
+  else if (suspended) manager.setSuspended(true);
   manager.initFromConfig();
   const [a, b] = manager.instances.values();
   for (const w of new Set([a.petWindow, b.petWindow])) w?.ready();
@@ -564,6 +567,87 @@ test('starting fullscreen defers even the first window and respects changes whil
   assert.equal(a.petWindow.isVisible(), false);
   assert.equal(added.petWindow.isVisible(), true);
   assert.equal(manager.instances.size, 2);
+});
+
+test('only the covered display unloads, even when a global shortcut is toggled', t => {
+  const { manager, a, b, win } = setup(t, 2);
+  b.move(-700, 0);
+  b.save();
+  const previous = b.petWindow;
+  const pos = b.coordinates();
+  manager.setAutoHide(false, [2]);
+  assert.equal(manager.suspended, false);
+  assert.equal(a.petWindow, win);
+  assert.ok(a.walkController.timer);
+  assert.ok(previous.dead);
+  assert.equal(b.petWindow, null);
+  assert.equal(b.walkController.timer, null);
+  assert.equal(manager.getByWebContents(previous.webContents, b.id), undefined);
+  manager.setSuspended(true, 'shortcut');
+  assert.equal(manager.suspended, true);
+  assert.equal(a.petWindow, null);
+  manager.setSuspended(false, 'shortcut');
+  a.petWindow.ready();
+  assert.ok(a.petWindow.isVisible());
+  assert.equal(b.petWindow, null);
+  manager.togglePetVisible(b.id);
+  manager.setAutoHide(false, []);
+  b.petWindow.ready();
+  assert.equal(b.petWindow.isVisible(), false);
+  assert.deepEqual(b.coordinates(), pos);
+  assert.equal(b.walkController.timer, null);
+});
+
+test('crossing into a covered monitor ends the drag and preserves the new position', t => {
+  const { manager, a, b, win } = setup(t, 2, [2]);
+  b.pause('drag', true);
+  b.move(-700, 0);
+  assert.equal(a.petWindow, win);
+  assert.equal(b.petWindow, null);
+  assert.equal(b.walkController.pauseReasons.has('drag'), false);
+  assert.equal(manager.pet(b.id).windowX, b.coordinates().x);
+  manager.setAutoHide(false, []);
+  b.petWindow.ready();
+  assert.equal(b.petWindow.bounds.x, -1100);
+  assert.ok(b.walkController.timer);
+});
+
+test('alerts move to a visible pet when the usual speaker is on a covered monitor', t => {
+  const { manager, a, b } = setup(t, 2);
+  a.move(-700, 0);
+  a.save();
+  const speakers = [];
+  for (const pet of [a, b]) {
+    pet.send = (channel, event) => {
+      if (channel === 'monitor:status' && event.speaker) speakers.push(pet.id);
+    };
+  }
+  const notify = () => manager.monitorStatus({ state: 'approval', approvalTools: ['codex'] });
+  notify();
+  manager.setAutoHide(false, [2]);
+  notify();
+  manager.setAutoHide(true, []);
+  notify();
+  manager.setAutoHide(false, []);
+  a.petWindow.ready();
+  b.petWindow.ready();
+  notify();
+  assert.deepEqual(speakers, ['a', 'b', 'a']);
+});
+
+test('startup defers windows on covered monitors without blocking actors added elsewhere', t => {
+  const { manager, a, b } = setup(t, 2, [1]);
+  assert.equal(manager.suspended, true);
+  assert.ok(!a.petWindow && !b.petWindow && !a.walkController.timer);
+  manager.addPet({ windowX: -700, windowY: 300 });
+  const added = manager.active;
+  added.petWindow.ready();
+  assert.equal(manager.suspended, false);
+  assert.ok(added.petWindow.isVisible());
+  manager.removePet(added.id);
+  assert.equal(manager.suspended, true);
+  manager.setAutoHide(false, []);
+  assert.ok(a.petWindow && b.petWindow);
 });
 
 test('menu trip targets its sender and temporary positions never replace a locked home', t => {

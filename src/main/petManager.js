@@ -1,3 +1,4 @@
+const { petConfig } = require('./powerPolicy');
 const { createPetSurface } = require('./petSurface');
 const { WalkController, computeTrackBounds } = require('./walkController');
 const { createWalkGuide } = require('./walkGuide');
@@ -120,6 +121,9 @@ class PetInstance {
         : screen.getPrimaryDisplay();
       petDisplayId = display.id;
       const workArea = areaOf(display);
+      // The first probe can precede window creation. Avoid opening even a
+      // transient renderer on a display that is already covered.
+      if (deps.displayHidden?.(display.id)) surface.setSuspended(true);
       const { x, y } = placement(workArea, cfg, cfg.windowX, cfg.windowY);
 
       petBandWorkArea = {
@@ -196,17 +200,21 @@ class PetInstance {
         y: Math.round(dragPosition.y + anchorY),
       });
       const crossed = petDisplayId !== display.id;
-      petDisplayId = display.id;
       const area = areaOf(display);
       if (area.x !== petBandWorkArea.x || area.y !== petBandWorkArea.y) {
         deps.beforeCrossing?.(id);
       }
+      petDisplayId = display.id;
       petActorScreenX = Math.max(area.x - anchorX, Math.min(area.x + area.width - anchorX, dragPosition.x));
       const minY = area.y - anchorY;
       const maxY = area.y + area.height - anchorY;
       syncPetBandWindow(area, Math.max(minY, Math.min(maxY, dragPosition.y)));
       sendPetActorPos({ x: petActorScreenX, vx: 0, immediate: true });
-      if (crossed) deps.furniture?.displayChanged(instance);
+      if (crossed) {
+        deps.furniture?.displayChanged(instance);
+        deps.afterCrossing?.();
+        if (surface.suspended) return;
+      }
       deps.furniture?.dragHint(instance);
     }
     function cancelDrag() {
@@ -383,16 +391,20 @@ class PetManager {
     this.suspended = false;
     this.shortcutHidden = false;
     this.fullscreenHidden = false;
+    this.hiddenDisplays = new Set();
     this.fullscreenDisplays = new Set();
     // Windows logout/shutdown can skip app's before-quit event.
     const onSessionEnd = () => this.savePositions();
     this.surface = (deps.grouped ?? deps.screen?.getAllDisplays?.().length === 1)
       ? createPetSurface({ ...deps, onSessionEnd }) : null;
     this.create = deps.create || (id => new PetInstance(id, {
-      ...deps, surface: this.surface, suspended: this.suspended, onSessionEnd, updatePet: this.updatePet.bind(this),
+      ...deps, surface: this.surface, suspended: this.shortcutHidden || this.fullscreenHidden,
+      onSessionEnd, updatePet: this.updatePet.bind(this),
       furniture: this.furniture,
       fullscreen: displayId => this.fullscreenDisplays.has(displayId),
+      displayHidden: displayId => this.hiddenDisplays.has(displayId),
       beforeCrossing: key => this.splitGroup(this.instances.get(key)),
+      afterCrossing: () => this.refreshSuspension(),
     }));
     this.activeTools = [];
     this.approvalTools = [];
@@ -419,21 +431,33 @@ class PetManager {
         if (this.instances.has(id)) this.sendStatus(this.pet(id), { state: 'idle' });
       });
     }
+    if (this.hiddenDisplays.size) this.refreshSuspension();
   }
 
   setSuspended(hidden, reason = 'fullscreen') {
     if (reason === 'shortcut') this.shortcutHidden = hidden;
     else this.fullscreenHidden = hidden;
-    const value = this.shortcutHidden || this.fullscreenHidden;
-    if (this.suspended === value) return;
-    if (value) {
-      this.active?.walkGuide.stop();
-      this.savePositions();
+    this.refreshSuspension();
+  }
+
+  setAutoHide(all, displays) {
+    this.fullscreenHidden = all;
+    this.hiddenDisplays = new Set(displays);
+    this.refreshSuspension();
+  }
+
+  refreshSuspension() {
+    const all = this.shortcutHidden || this.fullscreenHidden;
+    // A group shares one display. Crossing a monitor seam splits the group
+    // before the moving pet's new display ID takes effect.
+    const targets = new Map();
+    for (const pet of this.instances.values()) {
+      if (pet.surface) targets.set(pet.surface, all || this.hiddenDisplays.has(pet.getDisplayId()));
     }
-    this.suspended = value;
-    const surfaces = new Set([...this.instances.values()].map(i => i.surface));
-    if (this.surface) surfaces.add(this.surface);
-    for (const surface of surfaces) surface.setSuspended(value);
+    if (this.surface && !targets.has(this.surface)) targets.set(this.surface, all);
+    this.suspended = all || (targets.size > 0 && [...targets.values()].every(Boolean));
+    if ([...targets].some(([surface, hidden]) => hidden && !surface.suspended)) this.savePositions();
+    for (const [surface, hidden] of targets) surface.setSuspended(hidden);
   }
 
   setFullscreenDisplays(displayIds) {
@@ -492,7 +516,10 @@ class PetManager {
   monitorStatus(event) {
     this.activeTools = Array.isArray(event.activeTools) ? event.activeTools : [];
     this.approvalTools = event.approvalTools || [];
-    const speaker = this.store.data.pets.find(pet => pet.visible && pet.monitors.receiveAlerts);
+    // A suspended display retains its pets' visibility preference but has
+    // no renderer to play audio. Let another subscribed pet speak.
+    const speaker = this.store.data.pets.find(pet => pet.visible && pet.monitors.receiveAlerts &&
+      this.instances.get(pet.id)?.petWindow);
     for (const pet of this.store.data.pets) this.sendStatus(pet, event, pet === speaker);
   }
 
@@ -521,7 +548,7 @@ class PetManager {
         this.sendStatus(pet, { state: 'idle' });
       }
       if (!pet.visible || !pet.reminders.receiveReminders) i.send('reminder:pomodoro-state', { active: false });
-      i.send('config:changed', this.store.getAll(pet.id), refreshAssets || old?.operatorId !== pet.operatorId);
+      i.send('config:changed', petConfig(this.store, pet.id), refreshAssets || old?.operatorId !== pet.operatorId);
     }
   }
 
@@ -616,6 +643,7 @@ class PetManager {
       }
     }
     for (const i of this.instances.values()) i.handleDisplayChange();
+    this.refreshSuspension();
     this.furniture.displayChanged();
   }
   destroyAll() {

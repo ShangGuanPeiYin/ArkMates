@@ -1,3 +1,4 @@
+const { petConfig } = require('./powerPolicy');
 const { MAX_PETS } = require('./petManager');
 
 // Use the window AND the actor id when routing a command. Never fall back to
@@ -8,7 +9,7 @@ function registerSurfaceIpc(ipc, manager, actions) {
     const pet = sender(event, id);
     if (!pet) return null;
     manager.furniture.publish(pet);
-    return { config: manager.store.getAll(id), position: pet.position() };
+    return { config: petConfig(manager.store, id), position: pet.position() };
   });
   ipc.handle('furniture:request', (event, id, payload) => {
     const pet = sender(event, id);

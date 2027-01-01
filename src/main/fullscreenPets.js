@@ -1,15 +1,14 @@
 const { isFullscreen } = require('./updateQuiet');
 
-// The X11 probe is asynchronous. Serialize checks and discard results from
-// a previous enable cycle. A short grace period avoids reloading during Alt+Tab.
+// Auto-hide polling is independent of the update prompt and the macOS Dock
+// geometry watcher. Each covered display has its own exit deadline.
 function createFullscreenWatch(onChange, probe = isFullscreen, interval = 800) {
   let cycle, timer;
-  let hidden = false;
+  const hidden = new Map(); // display id (or "all") -> remaining grace time
 
-  function apply(value) {
-    if (value === hidden) return;
-    onChange(value);
-    hidden = value;
+  function publish() {
+    const ids = [...hidden.keys()].filter(id => id !== 'all');
+    onChange(hidden.has('all'), ids);
   }
 
   function stop() {
@@ -17,20 +16,51 @@ function createFullscreenWatch(onChange, probe = isFullscreen, interval = 800) {
     clearTimeout(timer);
   }
 
-  function enable(enabled) {
+  function enable(enabled, config = {}) {
     stop();
-    if (!enabled) return apply(false);
-    const current = cycle = {};
-    let misses = 0;
-    async function check() {
-      let full = false;
-      try { full = await probe(); } catch { /* A missing desktop helper should not strand pets. */ }
-      if (cycle !== current) return;
-      misses = full ? 0 : misses + 1;
-      if (full || misses >= 2) apply(full);
-      if (cycle === current) timer = setTimeout(check, interval).unref();
+    if (!enabled) {
+      if (hidden.size) {
+        hidden.clear();
+        publish();
+      }
+      return;
     }
-    return check();
+    const { includeMaximized, maximizedMode, hideScope } = config;
+    const current = cycle = { includeMaximized, maximizedMode, hideScope };
+    const delay = config.restoreDelayMs ?? 800;
+    async function check(elapsed) {
+      let result;
+      try { result = await probe(current); }
+      catch { result = false; } // A missing helper should not strand pets.
+      if (cycle !== current) return;
+      const hits = new Set(Array.isArray(result) ? result : []);
+      if (result === true || (hits.size && hideScope !== 'display')) {
+        hits.clear();
+        hits.add('all');
+      }
+      let changed = false;
+      let wait = interval;
+      for (const [id, remaining] of hidden) {
+        if (hits.has(id)) continue;
+        // A configuration change takes effect immediately. For normal polls
+        // count from the first confirmed miss, rechecking before restoration.
+        const left = elapsed === 0 ? 0 : remaining === null ? delay : remaining - elapsed;
+        if (left <= 0) {
+          hidden.delete(id);
+          changed = true;
+        } else {
+          hidden.set(id, left);
+          wait = Math.min(wait, left);
+        }
+      }
+      for (const id of hits) {
+        if (!hidden.has(id)) changed = true;
+        hidden.set(id, null);
+      }
+      if (changed) publish();
+      if (cycle === current) timer = setTimeout(() => check(wait), wait).unref();
+    }
+    return check(0);
   }
 
   return { enable, stop };

@@ -7,6 +7,7 @@ const { validateWebP } = require('./furnitureWebP');
 const { FurnitureLibrary } = require('./furnitureLibrary');
 const { registerFurnitureIpc } = require('./furnitureIpc');
 const { ConfigStore } = require('./configStore');
+const { bindPowerPolicy, petConfig } = require('./powerPolicy');
 const { defaultAssetRoot, loadAssetLibrary, targetCatalog } = require('./assetRoot');
 const { createAssetLocation } = require('./assetLocation');
 const { createLoginStartup } = require('./loginStartup');
@@ -24,6 +25,7 @@ const {
 const { downloadOperatorAssets, downloadOperatorBatch } = require('./assetDownloader');
 const { PetManager, MAX_PETS } = require('./petManager');
 const { createFullscreenWatch, createFullscreenDisplayWatch } = require('./fullscreenPets');
+const { createWindowCoverage } = require('./windowCoverage');
 const { isFullscreen } = require('./updateQuiet');
 const { createFullscreenDisplayProbe } = require('./fullscreenDisplayProbe');
 const { registerSurfaceIpc, behaviorMenu } = require('./surfaceIpc');
@@ -109,6 +111,7 @@ const consolidatingThreads = new Set();
 let catalog = null;
 let defaultCacheRoot;
 let monitorManager = null;
+let powerPolicy;
 
 let pomodoroTimer = null;
 let pomodoroEndAt = 0;
@@ -372,7 +375,8 @@ function applyConfigPatch(patch, id) {
 }
 
 function publishConfig(prev, next, patch) {
-  if (prev.hideOnFullscreen !== next.hideOnFullscreen) fullscreenWatch?.enable(next.hideOnFullscreen);
+  if (['hideOnFullscreen', 'includeMaximized', 'maximizedMode', 'hideScope', 'restoreDelayMs']
+    .some(key => prev[key] !== next[key])) fullscreenWatch?.enable(next.hideOnFullscreen, next);
   const switched = prev.activePetId !== next.activePetId;
   if (switched) {
     context.reset('interaction');
@@ -403,6 +407,7 @@ function publishConfig(prev, next, patch) {
   if (chatShortcutEnabled(prev.ai) !== chatShortcutEnabled(next.ai)) {
     syncChatShortcut(globalShortcut, chatShortcutEnabled(next.ai), toggleChat);
   }
+  if (patch.performance) powerPolicy?.apply();
   if (patch.monitors) {
     monitorManager.applyConfig(next.monitors);
     manager.monitorStatus({ state: 'idle', ...monitorManager.statusLists() });
@@ -1027,6 +1032,19 @@ app.whenReady().then(async () => {
     react: () => manager.active.send('pet:react'),
   });
   monitorManager = new MonitorManager(cfg.monitors);
+  powerPolicy = bindPowerPolicy({
+    store: configStore, screen, monitors: monitorManager, power: powerMonitor,
+    changed() {
+      if (configStore.data.performance.onBattery && manager) {
+        for (const [id, pet] of manager.instances) {
+          pet.send('config:changed', petConfig(configStore, id), false);
+        }
+      }
+      if (settingsWindow && !settingsWindow.isDestroyed()) {
+        settingsWindow.webContents.send('power:changed', configStore.onBatteryPower);
+      }
+    },
+  });
 
   monitorManager.on('status', async (evt) => {
     if (evt.state === 'completed') context.record('task', configStore.getAll().ai.context);
@@ -1068,19 +1086,27 @@ app.whenReady().then(async () => {
   });
   registerIpc();
   if (!isSmokeTest) {
-    fullscreenWatch = createFullscreenWatch(hidden => manager.setSuspended(hidden), () =>
-      process.platform === 'win32'
-        ? isFullscreen({ includeMaximized: configStore.data.includeMaximized === true })
-        : foregroundFullscreen());
+    let macDisplays = [];
     if (process.platform === 'darwin') {
       fullscreenDisplayProbe = createFullscreenDisplayProbe();
       fullscreenDisplayWatch = createFullscreenDisplayWatch(
         displays => manager.setFullscreenDisplays(displays),
-        () => fullscreenDisplayProbe.query(screen.getAllDisplays().map(display => display.id)),
+        async () => {
+          try {
+            const state = await fullscreenDisplayProbe.query(screen.getAllDisplays().map(display => display.id));
+            macDisplays = state.displays;
+            return state;
+          } catch (error) {
+            macDisplays = [];
+            throw error;
+          }
+        },
       );
       await fullscreenDisplayWatch.enable(true);
     }
-    if (cfg.hideOnFullscreen) await fullscreenWatch.enable(true);
+    fullscreenWatch = createFullscreenWatch((all, displays) => manager.setAutoHide(all, displays),
+      createWindowCoverage({ screen, foregroundFullscreen, spaces: () => macDisplays }));
+    if (cfg.hideOnFullscreen) await fullscreenWatch.enable(true, cfg);
   }
   manager.initFromConfig();
   powerMonitor.on('resume', () => {
@@ -1203,6 +1229,7 @@ app.on('will-quit', () => {
   updates?.commitOnQuit?.();
   globalShortcut.unregisterAll();
   manager?.destroyAll();
+  powerPolicy?.dispose();
   if (monitorManager) monitorManager.stopAll();
   stopPomodoro();
   if (waterTimer) clearInterval(waterTimer);

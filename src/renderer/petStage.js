@@ -1,9 +1,19 @@
 // Keep the full projection. A left inset must translate the viewport and
 // the output by opposite whole pixel amounts at both resolutions.
+function petPixelStep(dpr, resolution) {
+  // At 135% the two grids meet every 20 CSS pixels, or every 40 for 1.5×.
+  // Fractional DPR can be a float32 value when Chromium reports it.
+  const aligned = px => Math.abs(px - Math.round(px)) < 1e-5;
+  for (let step = 8; step <= 64; step++) {
+    if (aligned(dpr * step) && aligned(resolution * step)) return step;
+  }
+  return 0;
+}
+
 function bufferExtent(bounds, previous, width, height, dpr, resolution) {
-  const step = 8;
+  const step = petPixelStep(dpr, resolution);
   const pad = 16;
-  if (!Number.isInteger(dpr * step) || !Number.isInteger(resolution * step) ||
+  if (!step ||
       !Number.isFinite(bounds?.right) || !Number.isFinite(bounds?.y) ||
       !Number.isFinite(bounds.x ?? 0) || (bounds.x ?? 0) >= bounds.right ||
       !(bounds.width > 0 && bounds.height > 0)) {

@@ -50,6 +50,7 @@ contextBridge.exposeInMainWorld('arkPet', {
   resolveAlertAudio: options => ipcRenderer.invoke('audio:resolve-alert', options),
   pickAudioFile: () => ipcRenderer.invoke('audio:pick-file'),
   updateConfig: (patch) => ipcRenderer.invoke('config:update', patch),
+  onPowerChanged: cb => subscribe('power:changed', cb),
   onConfigChanged: (cb) => {
     const handler = (_e, cfg, refreshOperator) => cb(cfg, refreshOperator);
     ipcRenderer.on('config:changed', handler);

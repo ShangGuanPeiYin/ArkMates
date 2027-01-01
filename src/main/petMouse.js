@@ -14,17 +14,27 @@ function hitsRegion(point, bounds, zoom, regions) {
 // One native cursor query per polling interval, regardless of pet count.
 // Region/drag updates still sample immediately, even between timer ticks.
 const pointerPolls = new WeakMap();
+const pointerIntervals = new WeakMap();
+
+function setPointerInterval(screen, ms) {
+  if (![20, 32, 50].includes(ms) || (pointerIntervals.get(screen) ?? 20) === ms) return;
+  pointerIntervals.set(screen, ms);
+  const poll = pointerPolls.get(screen);
+  if (!poll) return;
+  clearInterval(poll.timer);
+  poll.timer = setInterval(poll.tick, ms);
+}
 
 function subscribePointer(screen, refresh) {
   let poll = pointerPolls.get(screen);
   if (!poll) {
     const listeners = new Set();
-    const timer = setInterval(() => {
+    const tick = () => {
       let point;
       const sample = () => point ??= screen.getCursorScreenPoint();
       for (const update of listeners) update(sample);
-    }, 20);
-    poll = { listeners, timer };
+    };
+    poll = { listeners, tick, timer: setInterval(tick, pointerIntervals.get(screen) ?? 20) };
     pointerPolls.set(screen, poll);
   }
   poll.listeners.add(refresh);
@@ -116,4 +126,4 @@ function createPetMouse(win, screen, repairInput = createInputRepair(win)) {
   };
 }
 
-module.exports = { createPetMouse, hitsRegion };
+module.exports = { createPetMouse, hitsRegion, setPointerInterval };

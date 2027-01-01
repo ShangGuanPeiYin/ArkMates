@@ -144,6 +144,9 @@
         }
       }
     },
+    "appImage": {
+      "compression": "gzip"
+    },
     "compression": "maximum",
     "electronLanguages": [
       "zh-CN",

@@ -8,6 +8,30 @@ function createPetLayer(options) {
   return petScene.add(options);
 }
 
+// The entire window uses one WebGL scene. Visible actors share the fastest
+// requested cadence so a sleeping pet never slows its moving neighbours.
+function petFrameRate(options, actors, now) {
+  const cap = options.fps || Infinity;
+  if (!options.adaptive && !options.boost) return cap;
+  let fps = options.adaptive ? 0 : cap;
+  for (const actor of actors) {
+    if (options.boost && (now < actor.boostUntil || actor.interacting?.())) return Math.max(60, fps || 0);
+    if (!options.adaptive) continue;
+    const phase = actor.phase?.();
+    const limit = phase === 'sleep' ? 15 : phase === 'sit' ? 20 : 30;
+    fps = Math.max(fps, Math.min(cap, limit));
+  }
+  return fps || cap;
+}
+
+// Carry fractional deadlines across VSync ticks. Rounding each interval to
+// whole display frames, for example, would turn 24 FPS on a 60 Hz panel into 20.
+function nextPetFrame(now, due, fps) {
+  if (!Number.isFinite(fps)) return 0;
+  const interval = 1000 / fps;
+  return (due && now - due < interval ? due : now) + interval;
+}
+
 // Layout is in CSS pixels. The original projection is anchored at the lower
 // left of each cell. Extra space between cells isolates the bilinear samples.
 function packPetCells(actors, resolution, limit) {
@@ -28,18 +52,21 @@ function packPetCells(actors, resolution, limit) {
 function packRows(actors, indices, columns, resolution, limit) {
   let x = 0, y = 0, row = 0, width = 0;
   let count = 0;
+  // Copy-mode atlases can have fractional DPR. Snap every cell origin to
+  // the backing store, including the gutter between consecutive cells.
+  const afterGap = edge => Math.round((edge + 8) * resolution) / resolution;
   const cells = [];
   for (const index of indices) {
     const { extent } = actors[index];
     if (count === columns || (x && (x + extent.width) * resolution > Math.min(4096, limit))) {
-      y += row + 8;
+      y = afterGap(y + row);
       x = row = count = 0;
     }
     cells[index] = { x, y };
     count++;
     row = Math.max(row, extent.height);
     width = Math.max(width, x + extent.width);
-    x += extent.width + 8;
+    x = afterGap(x + extent.width);
   }
   const height = y + row;
   // Avoid very large contiguous multisample allocations. Larger models can
@@ -153,21 +180,53 @@ function checkPetTarget(renderer, framebuffer, samples, clipping) {
 }
 
 function createPetScene(width, height) {
-  renderQuality.configurePixiClarity(PIXI);
-  const renderer = new PIXI.Renderer({
-    width: 1, height: 1, backgroundAlpha: 0, antialias: true,
-    powerPreference: 'high-performance', resolution: 1, autoDensity: true,
-  });
-  renderer.events.setTargetElement(null);
-  const sheet = renderer.view;
-  Object.assign(sheet.style, { position: 'absolute', left: '0', pointerEvents: 'none' });
+  let renderer, sheet, contextEvents, gpu;
+  let options = {};
+  // Defer WebGL creation until boot has supplied the effective power profile.
+  // GPU selection is a context attribute. Swap only the renderer on a change
+  // so all actor poses, model leases and input handlers remain live.
+  function ensureRenderer() {
+    const requested = options.gpu || 'high-performance';
+    if (renderer && gpu === requested) return;
+    renderQuality.configurePixiClarity(PIXI, options);
+    let next;
+    try {
+      next = new PIXI.Renderer({
+        width: 1, height: 1, backgroundAlpha: 0, antialias: true,
+        powerPreference: requested, resolution: 1, autoDensity: true,
+      });
+    } catch (error) {
+      if (!renderer) throw error;
+      console.warn('无法切换 GPU 偏好，保留当前渲染器', error);
+      gpu = requested;
+      return;
+    }
+    if (renderer) {
+      contextEvents.abort();
+      releaseAtlas();
+      renderQuality.releaseRendererResources(renderer, PIXI);
+      renderer.destroy(true);
+    }
+    renderer = next;
+    gpu = requested;
+    renderer.events.setTargetElement(null);
+    sheet = renderer.view;
+    Object.assign(sheet.style, { position: 'absolute', left: '0', pointerEvents: 'none' });
+    contextEvents = new AbortController();
+    sheet.addEventListener('webglcontextlost', onContextLost, { signal: contextEvents.signal });
+    sheet.addEventListener('webglcontextrestored', onContextRestored, { signal: contextEvents.signal });
+    limits();
+    dirty = true;
+  }
+
   const members = new Set();
   const output = new PIXI.Container();
   const pass = new PIXI.Container();
   const full = new PIXI.Rectangle(0, 0, width, height);
   const events = new AbortController();
   let visible = [], atlases = [], plan, stripe, mode, scale, dpr, limit, samples;
-  let frame = null, releaseTimer, lost = false, dirty = true, fallback = false;
+  let frame = null, wakeTimer = null, due = 0, releaseTimer;
+  let lost = false, dirty = true, fallback = false;
 
   function limits() {
     const gl = renderer.gl;
@@ -176,7 +235,6 @@ function createPetScene(width, height) {
     samples = gl.getParameter(gl.SAMPLES);
     fallback = false;
   }
-  limits();
 
   function releaseAtlas() {
     for (const sprite of output.removeChildren()) {
@@ -216,8 +274,10 @@ function createPetScene(width, height) {
       for (let i = 0; i < actors.length; i++) {
         const { stage, extent } = actors[i];
         const { x, y } = plan.cells[i];
-        gl.scissor(x * scale, y * scale, extent.width * scale, extent.height * scale);
-        target.framebuffer.setViewport((x - (extent.left || 0)) * scale, y * scale, width * scale, height * scale);
+        gl.scissor(Math.round(x * scale), Math.round(y * scale),
+          Math.round(extent.width * scale), Math.round(extent.height * scale));
+        target.framebuffer.setViewport(Math.round((x - (extent.left || 0)) * scale), Math.round(y * scale),
+          Math.round(width * scale), Math.round(height * scale));
         stage.render(target);
         target.batch.flush();
       }
@@ -230,8 +290,8 @@ function createPetScene(width, height) {
   let layeredUntil = 0;
   function layoutMode() {
     if (visible.length === 1) return 'direct';
-    if (fallback || renderer.context.webGLVersion < 2 || !Number.isInteger(dpr * 8) ||
-        !Number.isInteger(scale * 8)) return 'serial';
+    if (fallback || renderer.context.webGLVersion < 2) return 'serial';
+    if (!Number.isInteger(dpr * 8) || !Number.isInteger(scale * 8)) return 'copy';
     if (samples < 2 || renderer.framebuffer.detectSamples(samples) !== samples) return 'copy';
     // Switch immediately on contact. Let passing actors clear the boundary
     // before reallocating the output if hair or a tail crosses it repeatedly.
@@ -386,11 +446,11 @@ function createPetScene(width, height) {
       const { width: w, height: h } = actor.copy.canvas;
       let x = 0, y = 0;
       if (mode === 'serial') {
-        x = (actor.extent.left || 0) * scale;
+        x = Math.round((actor.extent.left || 0) * scale);
         renderer.render(actor.stage, { clear: true, skipUpdateTransform: true });
       } else {
-        x = plan.cells[i].x * scale;
-        y = plan.cells[i].y * scale;
+        x = Math.round(plan.cells[i].x * scale);
+        y = Math.round(plan.cells[i].y * scale);
       }
       // No CPU pixel readback. Preserve the original CSS transform, clip and
       // stacking context whenever another actor may cover this actor's HUD.
@@ -400,10 +460,10 @@ function createPetScene(width, height) {
 
   let preferred;
   function draw() {
-    if (lost || renderer.context.isLost) return;
+    if (lost || renderer?.context.isLost) return;
     if (dpr !== window.devicePixelRatio) {
       dpr = window.devicePixelRatio;
-      scale = renderQuality.computeRenderResolution(dpr);
+      scale = renderQuality.computeRenderResolution(dpr, options);
       for (const actor of members) actor.stage.resetBuffer();
       dirty = true;
     }
@@ -417,12 +477,14 @@ function createPetScene(width, height) {
     if (visible.length !== count) dirty = true;
     visible.length = count;
     if (!count) {
+      if (!renderer) return;
       sheet.style.display = 'none';
       releaseTimer ??= setTimeout(releaseHidden, 10000);
       return;
     }
     clearTimeout(releaseTimer);
     releaseTimer = null;
+    ensureRenderer();
     const next = layoutMode();
     if (dirty || preferred !== next) {
       preferred = next;
@@ -441,21 +503,49 @@ function createPetScene(width, height) {
     }
   }
 
+  function requestFrame() {
+    wakeTimer = null;
+    if (frame === null && !lost) frame = requestAnimationFrame(tick);
+  }
+
   function schedule() {
-    if (frame !== null || lost) return;
-    frame = requestAnimationFrame(now => {
-      frame = null;
-      for (const actor of members) {
-        if (actor.active && !actor.root.hidden) actor.beforeRender?.(now);
-      }
-      draw();
-      for (const actor of members) {
-        if (actor.active && !actor.root.hidden && (actor.stage.children.length || actor.animating())) {
-          schedule();
-          break;
-        }
-      }
-    });
+    // First paint, visibility changes and input never queue behind a sleeping
+    // actor. Multiple changes in the same event loop still share a frame.
+    due = 0;
+    clearTimeout(wakeTimer);
+    requestFrame();
+  }
+
+  function waitForFrame() {
+    // Sleep for the bulk of long intervals, leaving one 60 Hz refresh for
+    // VSync. An early callback does no animation, bounds or GL work.
+    const delay = due ? due - performance.now() - 17 : 0;
+    if (delay > 1) wakeTimer = setTimeout(requestFrame, delay);
+    else requestFrame();
+  }
+
+  function tick(now) {
+    frame = null;
+    if (lost) return;
+    if (due && now + 0.5 < due) return waitForFrame();
+    let gliding = false;
+    for (const actor of members) {
+      if (!actor.active || actor.root.hidden) continue;
+      actor.beforeRender?.(now);
+      if (actor.animating?.()) gliding = true;
+    }
+    draw();
+    if (frame !== null || lost || (!visible.length && !gliding)) return;
+    due = nextPetFrame(now, due, petFrameRate(options, visible, now));
+    waitForFrame();
+  }
+
+  function setPerformance(next = {}) {
+    if (['fps', 'scale', 'adaptive', 'boost', 'gpu', 'anisotropy'].every(key => options[key] === next[key])) return;
+    if (options.scale !== next.scale) dpr = undefined;
+    if (options.anisotropy !== next.anisotropy) renderQuality.configurePixiClarity(PIXI, next);
+    options = next;
+    if (visible.length) schedule();
   }
 
   const listener = { signal: events.signal };
@@ -465,7 +555,7 @@ function createPetScene(width, height) {
     stripe = null;
     if (preferred === 'composite' && mode !== 'composite') dirty = true;
   }, listener);
-  sheet.addEventListener('webglcontextlost', event => {
+  function onContextLost(event) {
     // Pixi's context system requests restoration and allocates a new UID.
     // Detach old per-context texture slots while the old UID is still valid.
     event.preventDefault();
@@ -473,29 +563,36 @@ function createPetScene(width, height) {
     window.petSurface?.contextLost?.(true);
     window.arkPet?.contextFailure?.();
     cancelAnimationFrame(frame);
+    clearTimeout(wakeTimer);
     frame = null;
     releaseAtlas();
     renderQuality.releaseRendererResources(renderer, PIXI);
-  }, listener);
-  sheet.addEventListener('webglcontextrestored', () => {
+  }
+  function onContextRestored() {
     lost = false;
     limits();
     dirty = true;
     schedule();
     window.petSurface?.contextLost?.(false);
-  }, listener);
+  }
 
-  function add({ root, stageWrap, separate, overlayBounds, beforeRender, animating, onFirstFrame }) {
+  function add({ root, stageWrap, separate, overlayBounds, beforeRender, animating, onFirstFrame, phase, interacting }) {
     const stage = new PIXI.Container();
     const actor = {
       root, stageWrap, stage, separate, overlayBounds, beforeRender, animating, onFirstFrame, active: false, x: 0,
-      history: {},
+      history: {}, phase, interacting, setPerformance, boostUntil: 0,
+      interact() {
+        if (!options.boost || !actor.active || actor.root.hidden) return;
+        const now = performance.now();
+        if (now >= actor.boostUntil) schedule();
+        actor.boostUntil = now + 900;
+      },
       start(onResume) {
         actor.active = true;
         if (onResume) actor.onResume = onResume;
         schedule();
       },
-      stop() { actor.active = false; actor.onResume = null; schedule(); },
+      stop() { actor.active = false; actor.onResume = null; actor.boostUntil = 0; schedule(); },
       destroy() {
         if (!members.delete(actor)) return;
         releaseCopy(actor);
@@ -505,14 +602,18 @@ function createPetScene(width, height) {
           return;
         }
         cancelAnimationFrame(frame);
+        clearTimeout(wakeTimer);
         clearTimeout(releaseTimer);
         if (lost) window.petSurface?.contextLost?.(false);
         events.abort();
         releaseAtlas();
         output.destroy();
         pass.destroy();
-        renderQuality.releaseRendererResources(renderer, PIXI);
-        renderer.destroy(true);
+        if (renderer) {
+          contextEvents.abort();
+          renderQuality.releaseRendererResources(renderer, PIXI);
+          renderer.destroy(true);
+        }
         petScene = null;
       },
     };
@@ -524,7 +625,8 @@ function createPetScene(width, height) {
     stage.render = function (target) {
       if (mode === 'direct' && target === renderer && !target.renderTexture.current) {
         target.projection.update(full, full, scale, true);
-        target.framebuffer.setViewport(-(actor.extent.left || 0) * scale, 0, width * scale, height * scale);
+        target.framebuffer.setViewport(-Math.round((actor.extent.left || 0) * scale), 0,
+          Math.round(width * scale), Math.round(height * scale));
       }
       PIXI.Container.prototype.render.call(this, target);
     };
@@ -535,4 +637,4 @@ function createPetScene(width, height) {
   return { add };
 }
 
-if (typeof module !== 'undefined') module.exports = { packPetCells, planPetAtlases, preparePetSlots, needsPetLayers, checkPetTarget };
+if (typeof module !== 'undefined') module.exports = { petFrameRate, nextPetFrame, packPetCells, planPetAtlases, preparePetSlots, needsPetLayers, checkPetTarget };

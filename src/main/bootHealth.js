@@ -4,7 +4,7 @@ function waitForBootRenderers(manager, settings, timeoutMs = 20000, modelTimeout
   const windows = new Map();
   if (!manager.suspended) {
     for (const pet of manager.instances.values()) {
-      if (!pet.layer.visible) continue;
+      if (!pet.layer.visible || pet.surface?.suspended) continue;
       const win = pet.petWindow;
       if (!win || win.isDestroyed()) return Promise.reject(new Error('桌宠窗口创建失败'));
       if (!windows.has(win)) windows.set(win, new Map());
@@ -44,7 +44,7 @@ function waitForBootRenderers(manager, settings, timeoutMs = 20000, modelTimeout
       for (const [id, layer] of pending) {
         if (!layer) continue;
         listen(layer, 'hide', () => {
-          if (!layer.visible || manager.suspended) ready(id);
+          if (!layer.visible || manager.suspended || manager.instances.get(id)?.surface?.suspended) ready(id);
         });
         // PetManager detaches a removed pet before destroying its layer.
         // A native window failure instead closes still-registered layers.
@@ -68,7 +68,7 @@ function waitForBootRenderers(manager, settings, timeoutMs = 20000, modelTimeout
       });
       listen(contents, 'preload-error', () => fail('窗口预加载失败'));
       listen(contents, 'render-process-gone', () => {
-        if (win === settings || !manager.suspended) fail('窗口进程中断');
+        if (pending.size && (win === settings || !manager.suspended)) fail('窗口进程中断');
       });
       listen(win, 'closed', () => {
         if (win === settings || manager.suspended) {

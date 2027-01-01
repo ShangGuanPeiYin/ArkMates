@@ -157,6 +157,8 @@ function createPetActor(root, petId, api, acquireModel) {
       guide.dataset.mode !== 'off' || performance.now() < guideFadingUntil,
     overlayBounds,
     animating: () => gliding,
+    phase: () => (gliding || isWalkingNow || poseMix) ? 'move' : posture,
+    interacting: () => isDragging || Boolean(guideDrag || behaviorTrack),
     beforeRender: now => {
       if (gliding) glide(now);
       advancePetFrame(spineObj, advancePosture);
@@ -190,7 +192,7 @@ function createPetActor(root, petId, api, acquireModel) {
   let lastAppliedOverlayLeft = null;
   let lastStatusToolsKey = '';
 
-  // VSync 165Hz GPU actor glide state
+  // Glide uses elapsed time at both capped and display-native refresh rates.
   let renderActorX = 0;
   let targetActorX = 0;
   let targetActorVx = 0;
@@ -237,7 +239,7 @@ function createPetActor(root, petId, api, acquireModel) {
   }
 
   function glide(now) {
-    const dtSec = clampNum((now - lastGlideFrameAt) / 1000, 0.001, 0.05);
+    const dtSec = clampNum((now - lastGlideFrameAt) / 1000, 0.001, 0.1);
     lastGlideFrameAt = now;
 
     if (Math.abs(targetActorVx) > 0.01) {
@@ -347,6 +349,7 @@ function createPetActor(root, petId, api, acquireModel) {
     }
     reportTrial('cancelled');
     if (requestId) trial = { id: requestId, kind };
+    app.interact?.();
     api.setWalkPause('behavior', true);
     if (behaviorTrack) behaviorTrack.listener = null;
     behaviorTrack = null;
@@ -503,7 +506,10 @@ function createPetActor(root, petId, api, acquireModel) {
     if (!spineObj || behaviorTrack) return;
     if (posture !== 'active' && kind !== posture) return;
     if (poseMix && posture === 'active') return;
-    if (kind === 'interact') resetSpecial();
+    if (kind === 'interact') {
+      app.interact?.();
+      resetSpecial();
+    }
     // A sleeper may keep a shared seat when the other seat is occupied.
     const animName = animMap[kind === 'sleep' && furniturePlan?.phase === 'sit' ? 'sit' : kind] || animMap.idle;
     if (!animName) {
@@ -677,7 +683,7 @@ function createPetActor(root, petId, api, acquireModel) {
       if (!resource || !resource.spineData) {
         throw new Error('SpineData empty');
       }
-      renderQuality.applySpineTextureClarity(resource, PIXI);
+      renderQuality.applySpineTextureClarity(resource, PIXI, config.performance);
       const { data, fit } = PetAnimationPatches.apply(resource.spineData, assets.id, assets.animationPatch);
       const replacement = new PIXI.spine.Spine(data);
       replacement.autoUpdate = false;
@@ -711,7 +717,7 @@ function createPetActor(root, petId, api, acquireModel) {
       cachedPetTopY = null;
       app.stage.resetBuffer();
       app.stage.addChild(spineObj);
-      if (drawing) app.start();
+      if (drawing) app.start(publishHitRegions);
       applyVisualTransform(false);
       // Sample rest-pose head height once so status pills stay rock-steady while walking
       playAnim(posture === 'active' ? 'idle' : posture, true);
@@ -866,6 +872,7 @@ function createPetActor(root, petId, api, acquireModel) {
       target, id: event.pointerId, x: event.screenX, y: event.screenY,
       action: { type: target.dataset.drag, dx: 0, dy: 0 },
     };
+    app.interact?.();
     api.guideDragging(true);
   });
   // A fast release can land on another element before pointer capture takes effect.
@@ -944,9 +951,10 @@ function createPetActor(root, petId, api, acquireModel) {
 
   // Visibility comes from the deployment list. With backgroundThrottling off,
   // document.hidden can remain false even after the native window is hidden.
+  let surfaceVisible = true;
   let stopSampling;
   function syncDrawing(cfg) {
-    const visible = cfg.pets?.find(p => p.id === petId)?.visible !== false;
+    const visible = surfaceVisible && cfg.pets?.find(p => p.id === petId)?.visible !== false;
     if (visible === drawing) return;
     drawing = visible;
     tickRoutine(false, undefined, true);
@@ -1014,6 +1022,7 @@ function createPetActor(root, petId, api, acquireModel) {
     if (e.button === 0 && isPointOverPet(e.clientX, e.clientY)) {
       stageWrap.classList.remove('pet-land');
       isDragging = true;
+      app.interact?.();
       if (queuedBehavior || behaviorTrack) releaseBehavior();
       tickRoutine(true);
       resetSpecial();
@@ -1100,12 +1109,21 @@ function createPetActor(root, petId, api, acquireModel) {
   api.onPetLanded(({ impactSpeed }) => {
     if (!isDragging && !gliding) applyActorTransform(true);
     if (!isDragging && impactSpeed >= 180 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      app.interact?.();
       stageWrap.classList.add('pet-land');
     }
   });
   stageWrap.addEventListener('animationend', (event) => {
     if (event.animationName === 'petLandSquash') stageWrap.classList.remove('pet-land');
   });
+
+  function applyPerformance(options) {
+    app.setPerformance?.(options);
+    api.setHitInterval?.(options?.hitMs);
+    if (currentModel && options?.anisotropy !== config?.performance?.anisotropy) {
+      renderQuality.applySpineTextureClarity(currentModel.resource, PIXI, options);
+    }
+  }
 
   api.onConfigChanged(async (nextCfg, refreshOperator) => {
     // Downloading the configured default may replace a fallback without changing operatorId.
@@ -1124,6 +1142,7 @@ function createPetActor(root, petId, api, acquireModel) {
     if (opChanged || rootChanged || !nextCfg.soundEnabled || changed('alerts') ||
         config?.approvalSpeech !== nextCfg.approvalSpeech) player.cancelAlert();
     const delayChanged = config?.idleSpecialSeconds !== nextCfg.idleSpecialSeconds;
+    applyPerformance(nextCfg.performance);
     config = nextCfg;
     if (opChanged || rootChanged) {
       changingModel = true;
@@ -1336,6 +1355,7 @@ function createPetActor(root, petId, api, acquireModel) {
 
   window.petSurface.boot(petId).then(data => {
     if (!data || lifecycle.signal.aborted || config) return;
+    applyPerformance(data.config.performance);
     config = data.config;
     syncDrawing(config);
     syncActorPos(data.position);
@@ -1343,6 +1363,10 @@ function createPetActor(root, petId, api, acquireModel) {
   });
 
   return {
+    syncVisibility(visible) {
+      surfaceVisible = visible;
+      if (config) syncDrawing(config);
+    },
     onBandMoved() {
       if (furniturePlan && !furniturePlan.fixed) paintFurniture();
       if (seatOffset || furniturePlan) applyVisualTransform(true);

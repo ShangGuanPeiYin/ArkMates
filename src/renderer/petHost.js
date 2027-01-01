@@ -1,30 +1,36 @@
-(function () {
-  const bridge = window.petSurface;
-  const acquire = createModelCache(PIXI.Assets);
-  const actors = new Map();
-  const template = document.getElementById('pet-template');
-  const room = FurnitureView.createLayers(
-    document.getElementById('furniture-back'), document.getElementById('furniture-front'));
-
-  // Sample once per window. Direct interaction (release/chat/guide) still
-  // publishes immediately instead of waiting for this timer.
+// Sample once per window. Direct interaction (release/chat/guide) still
+// publishes immediately instead of waiting for this timer.
+function createPetSampler(bridge) {
   const samples = new Map();
-  let interval;
+  let interval = null;
+  let period = 32;
+
+  function publish() {
+    const rows = [];
+    for (const [key, read] of samples) {
+      const next = read();
+      if (next) rows.push([key, ...next]);
+    }
+    if (rows.length === 1) {
+      const [key, ...args] = rows[0];
+      bridge.command(key, 'hit', ...args);
+    } else if (rows.length) {
+      bridge.regions(rows);
+    }
+  }
+
+  function setHitInterval(ms = 32) {
+    if (ms === period) return;
+    period = ms;
+    if (interval !== null) {
+      clearInterval(interval);
+      interval = setInterval(publish, period);
+    }
+  }
+
   function subscribe(id, sample) {
     samples.set(id, sample);
-    interval ??= setInterval(() => {
-      const rows = [];
-      for (const [key, read] of samples) {
-        const next = read();
-        if (next) rows.push([key, ...next]);
-      }
-      if (rows.length === 1) {
-        const [key, ...args] = rows[0];
-        bridge.command(key, 'hit', ...args);
-      } else if (rows.length) {
-        bridge.regions(rows);
-      }
-    }, 32);
+    interval ??= setInterval(publish, period);
     return () => {
       samples.delete(id);
       if (!samples.size) {
@@ -33,6 +39,20 @@
       }
     };
   }
+
+  return { subscribe, setHitInterval };
+}
+
+if (typeof module !== 'undefined') module.exports = { createPetSampler };
+else (function () {
+  const bridge = window.petSurface;
+  const acquire = createModelCache(PIXI.Assets);
+  const actors = new Map();
+  const template = document.getElementById('pet-template');
+  const room = FurnitureView.createLayers(
+    document.getElementById('furniture-back'), document.getElementById('furniture-front'));
+
+  const { subscribe, setHitInterval } = createPetSampler(bridge);
 
   function mount(id) {
     const root = template.content.firstElementChild.cloneNode(true);
@@ -60,7 +80,7 @@
       onWalkState: on('walk:state'), onGuideState: on('walk:guide-state'),
       onMonitorStatus: on('monitor:status'), onReminder: on('reminder:trigger'),
       onPomodoroTick: on('reminder:pomodoro-state'), onPetReact: on('pet:react'),
-      sampleRegions: read => subscribe(id, read),
+      setHitInterval, sampleRegions: read => subscribe(id, read),
       setHitRegions: send('hit'), moveWindowBy: send('move'), saveWindowPos: send('save'),
       setWalkPause: send('pause'), showContextMenu: send('menu'), toggleChat: send('chat'),
       openSettings: send('settings'), setGuide: send('guide-stop'),
@@ -87,7 +107,10 @@
         row.root.style.top = top + 'px';
         row.actor.onBandMoved();
       }
-      row.root.hidden = !visible;
+      if (row.root.hidden !== !visible) {
+        row.root.hidden = !visible;
+        row.actor.syncVisibility(visible);
+      }
       if (!visible) room.clear(id);
       row.actor.setSolo(solo);
     }

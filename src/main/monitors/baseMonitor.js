@@ -11,6 +11,7 @@ class BaseMonitor extends EventEmitter {
     super();
     this.toolId = toolId;
     this.label = label;
+    this.defaultPollIntervalMs = pollIntervalMs;
     this.pollIntervalMs = pollIntervalMs;
     this.enabled = true;
     this.state = 'idle';
@@ -25,6 +26,16 @@ class BaseMonitor extends EventEmitter {
     } else if (!this.timer) {
       this.start();
     }
+  }
+
+  setPollInterval(ms) {
+    const next = ms || this.defaultPollIntervalMs;
+    if (next === this.pollIntervalMs) return;
+    this.pollIntervalMs = next;
+    // Leave native file notifications, open cursors and task state intact.
+    if (!this.timer) return;
+    clearInterval(this.timer);
+    this.timer = setInterval(() => this._safeTick(), next);
   }
 
   start() {

@@ -47,6 +47,10 @@ class MonitorManager extends EventEmitter {
     }
   }
 
+  setPollInterval(ms) {
+    for (const monitor of Object.values(this.monitors)) monitor.setPollInterval(ms);
+  }
+
   getActiveTools() {
     return Object.entries(this.states)
       .filter(([, state]) => state === 'working')
