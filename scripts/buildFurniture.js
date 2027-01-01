@@ -1,6 +1,6 @@
-// Rebuild the bundled sprites from the exact, unmodified 226 × 169 catalog
-// exports used for annotation. This is an offline maintainer tool, not the
-// in-app importer. Different exports require their own registration points.
+// Legacy offline tool for the original 226 × 169 catalog and its annotations.
+// The current HD pack uses 3D renders with different registration points.
+// Keep these legacy exports in a separate, empty output directory.
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');

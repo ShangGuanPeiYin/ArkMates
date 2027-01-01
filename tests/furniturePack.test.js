@@ -19,7 +19,10 @@ test('the bundled furniture manifest, annotations and PNG files cover the same c
   const ids = catalog.map(row => row.id).sort();
   assert.deepEqual(manifest.items.map(row => row.id).sort(), ids);
   assert.deepEqual(annotations.map(row => row.id).sort(), ids);
+  assert.equal(manifest.items.find(row => row.id === 'furni_s1_sofa_01')?.front, true,
+    'The low sofa needs a foreground for its armrests');
   const marks = new Map(annotations.map(row => [row.id, row]));
+  const extraForegrounds = new Set(['furni_higashiYard_seat_01', 'furni_tradeLounge_chair_01']);
   const files = new Set(fs.readdirSync(directory).filter(file => /\.png$/i.test(file)));
   for (const { id, seat, bed, pillow, center, front } of manifest.items) {
     const mark = marks.get(id);
@@ -29,7 +32,9 @@ test('the bundled furniture manifest, annotations and PNG files cover the same c
     if (mark.center != null || center != null) {
       assert.ok(Number.isFinite(center) && center >= .1 && center <= .9, id + ' center');
     }
-    assert.equal(front, Boolean(mark.front?.length), id + ' front');
+    // The old catalog polygons and the new 3D views have different occlusions.
+    assert.equal(front, Boolean(mark.front?.length) || extraForegrounds.has(id), id + ' foreground annotation');
+    assert.equal(front, files.has(id + '.front.png'), id + ' front');
     assert.ok(files.delete(id + '.back.png'), id + ' missing back');
     if (front) assert.ok(files.delete(id + '.front.png'), id + ' missing front');
   }
@@ -49,18 +54,33 @@ function decode(id, layer) {
   return PNG.sync.read(fs.readFileSync(path.join(directory, id + '.' + layer + '.png')));
 }
 
+test('HD furniture uses the target canvas width or scales down at the height limit', () => {
+  const library = new FurnitureLibrary(path.join(directory, 'no-user-library'), null, null, directory);
+  for (const { id, kind, ratio } of library.items()) {
+    const bytes = fs.readFileSync(path.join(directory, id + '.back.png'));
+    const width = bytes.readUInt32BE(16), height = bytes.readUInt32BE(20);
+    const target = kind === 'chair' ? 640 : 1024;
+    assert.ok(width > 0 && height > 0 && width <= target && height <= 1200, id);
+    assert.ok(width === target || height === 1200, id + ' undersized ' + width + '×' + height);
+    assert.equal(ratio, width / height, id + ' displayed aspect ratio');
+  }
+});
+
 test('every furniture sprite has a clear border and each front copies a proper subset of its back', () => {
   for (const { id, front } of manifest.items) {
     const { width, height, data } = decode(id, 'back');
-    let visible = 0;
+    let visible = 0, translucent = 0;
     for (let i = 0; i < width * height; i++) {
-      if (!data[4 * i + 3]) continue;
+      const alpha = data[4 * i + 3];
+      if (!alpha) continue;
       visible++;
+      if (alpha < 255) translucent++;
       if (i < width || i >= width * (height - 1) || i % width === 0 || i % width === width - 1) {
         assert.fail(id + ' touches the edge at pixel ' + i);
       }
     }
     assert.ok(visible, id + ' empty back');
+    assert.ok(translucent, id + ' missing semi-transparent pixels');
     if (!front) continue;
     const overlay = decode(id, 'front');
     assert.equal(overlay.width, width, id);
