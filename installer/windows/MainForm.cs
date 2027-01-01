@@ -143,7 +143,7 @@ namespace ArkMates.OnlineInstaller
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
-            ClientSize = new Size(540, 412);
+            ClientSize = new Size(540, 436);
             BackColor = BgWindow;
             Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Regular);
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
@@ -215,7 +215,7 @@ namespace ArkMates.OnlineInstaller
             var card = new Panel
             {
                 Location = new Point(22, 114),
-                Size = new Size(496, 224),
+                Size = new Size(496, 248),
                 BackColor = BgSurface
             };
             card.Paint += delegate(object s, PaintEventArgs e)
@@ -332,15 +332,25 @@ namespace ArkMates.OnlineInstaller
                 Text = "",
                 ForeColor = DangerColor,
                 Font = new Font("Microsoft YaHei UI", 8.5f),
-                Location = new Point(16, 178),
-                Size = new Size(464, 38),
+                Location = new Point(16, 176),
+                Size = new Size(464, 34),
                 Visible = false
             };
             card.Controls.Add(_errorLabel);
 
+            var slowTipLabel = new Label
+            {
+                Text = "如果在线安装过慢，推荐点击左下角「官网离线包 ↗」前往官网使用网盘下载离线安装包 EXE。",
+                ForeColor = InkMuted,
+                Font = new Font("Microsoft YaHei UI", 8.25f),
+                Location = new Point(16, 214),
+                Size = new Size(464, 24)
+            };
+            card.Controls.Add(slowTipLabel);
+
             var footer = new Panel
             {
-                Location = new Point(0, 352),
+                Location = new Point(0, 376),
                 Size = new Size(540, 60),
                 BackColor = BgSurface
             };
