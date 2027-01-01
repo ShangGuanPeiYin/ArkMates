@@ -11,7 +11,8 @@ const { defaultAssetRoot, loadAssetLibrary, targetCatalog } = require('./assetRo
 const { createAssetLocation } = require('./assetLocation');
 const { createLoginStartup } = require('./loginStartup');
 const { createUpdateHost } = require('./updateHost');
-const { getBuiltinAssetsDir, getBuiltinResourcesDir, markBootHealthy } = require('./appRuntime');
+const { getBuiltinAssetsDir, getBuiltinResourcesDir, getRuntimeContext, markBootHealthy, markBootFailed } = require('./appRuntime');
+const { waitForBootRenderers } = require('./bootHealth');
 const { AudioCache, AUDIO_EXTENSIONS, audioRoot, cachePath, customAudioPath } = require('./audioCache');
 const { chatShortcutEnabled, syncChatShortcut, chatMenuLabel } = require('./chatShortcut');
 const { createPetShortcut } = require('./petShortcut');
@@ -970,15 +971,11 @@ function registerIpc() {
 
 const isSmokeTest = process.argv.includes('--smoke-test');
 if (!isSmokeTest) {
-  const gotLock = app.requestSingleInstanceLock();
-  if (!gotLock) {
-    app.quit();
-  } else {
-    app.on('second-instance', () => {
-      manager?.showAll();
-      openSettingsWindow();
-    });
-  }
+  // The bootstrap acquired the single-instance lock before reserving a boot.
+  app.on('second-instance', () => {
+    manager?.showAll();
+    openSettingsWindow();
+  });
 }
 
 app.whenReady().then(async () => {
@@ -1131,6 +1128,8 @@ app.whenReady().then(async () => {
 
   syncChatShortcut(globalShortcut, chatShortcutEnabled(cfg.ai), toggleChat);
 
+  if (getRuntimeContext()?.isOverlay) await waitForBootRenderers(manager, settingsWindow);
+  if (quitting) return;
   markBootHealthy(userDataDir);
   if (!isSmokeTest) updates.start();
 
@@ -1172,10 +1171,18 @@ app.whenReady().then(async () => {
       }
     }, 300);
   }
+}).catch(error => {
+  if (!quitting && !markBootFailed(error)) throw error;
 });
 
 app.on('before-quit', event => {
-  if (noteWindows?.guardQuit(() => app.quit()) || updates?.guardQuit()) {
+  // Waiting for a draft is a deferral. Only abandon the pending update if
+  // the user chooses to keep editing or the save fails.
+  if (noteWindows?.guardQuit(() => app.quit(), () => updates?.cancelPendingInstall())) {
+    event.preventDefault();
+    return;
+  }
+  if (updates?.guardQuit()) {
     updates?.cancelPendingInstall?.();
     event.preventDefault();
     return;

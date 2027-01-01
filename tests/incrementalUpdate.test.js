@@ -11,7 +11,11 @@ const {
   BOOTSTRAP_SCHEMA,
   UPDATE_MANIFEST_FILE,
   computeRuntimeHash,
+  computeAppHash,
+  computeFileEntriesHash,
   computeAssetsHash,
+  verifyAppTree,
+  verifyAssetsTree,
   buildRuntimeManifest,
   readRuntimeManifest,
   writeRuntimeManifest,
@@ -31,6 +35,9 @@ const {
   assetsArchiveName,
   validateUpdateManifest,
   planIncrementalUpdate,
+  hasCachedAssets,
+  stageIncrementalUpdate,
+  verifyStagedUpdate,
 } = require('../src/main/incrementalUpdate');
 const { createUpdateDownload, latestRelease } = require('../src/main/updates');
 const { createUpdateManager } = require('../src/main/updateManager');
@@ -166,6 +173,64 @@ test('runtimeManifest computes stable cross-platform runtimeHash and detects dep
   assert.deepEqual(readRuntimeManifest(resDir), m1);
 });
 
+test('runtime fingerprint includes installed startup code and the complete production lock graph', t => {
+  const mainDir = makeTempDir(t);
+  const files = ['bootstrap.js', 'appRuntime.js', 'runtimeManifest.js', 'relaunchApp.js'];
+  for (const name of files) fs.writeFileSync(path.join(mainDir, name), 'line 1\nline 2\n');
+  const packages = {
+    '': { version: '2.1.1' },
+    'node_modules/a': { version: '1.0.0' },
+    'node_modules/a/node_modules/b': { version: '1.1.0', integrity: 'old' },
+    'node_modules/c': { version: '1.0.0', optional: true, os: ['win32'] },
+    'node_modules/d': { version: '1.0.0', dev: true },
+  };
+  const hash = (graph = packages) => computeRuntimeHash({
+    mainDir, lock: { packages: graph }, electronVersion: '36.9.5', dependencies: { a: '1.0.0' },
+  });
+  const baseline = hash();
+  packages[''].version = '2.1.2';
+  packages['node_modules/d'].version = '2.0.0';
+  assert.equal(hash(Object.fromEntries(Object.entries(packages).reverse())), baseline);
+  const nested = packages['node_modules/a/node_modules/b'];
+  nested.version = '1.1.1';
+  assert.notEqual(hash(), baseline);
+  nested.version = '1.1.0';
+  nested.integrity = 'new';
+  assert.notEqual(hash(), baseline);
+  nested.integrity = 'old';
+  packages['node_modules/c'].version = '1.0.1';
+  assert.notEqual(hash(), baseline);
+  packages['node_modules/c'].version = '1.0.0';
+  for (const name of files) {
+    const file = path.join(mainDir, name);
+    fs.writeFileSync(file, 'line 1\r\nline 2\r\n');
+    assert.equal(hash(), baseline);
+    fs.writeFileSync(file, 'changed');
+    assert.notEqual(hash(), baseline, name);
+    fs.writeFileSync(file, 'line 1\nline 2\n');
+  }
+});
+
+test('boot-time tree checks distinguish missing files from temporarily unreadable ones', t => {
+  const dir = makeTempDir(t);
+  const digest = 'a'.repeat(64);
+  const lstat = fs.lstatSync;
+  let code;
+  t.mock.method(fs, 'lstatSync', (target, ...args) => {
+    if (target === dir) throw Object.assign(new Error(code), { code });
+    return lstat(target, ...args);
+  });
+  for (const verify of [verifyAppTree, verifyAssetsTree]) {
+    for (code of ['EIO', 'EPERM', 'EACCES']) {
+      assert.equal(verify(dir, digest), false);
+      assert.throws(() => verify(dir, digest, { strictIO: true }), { code });
+    }
+    for (code of ['ENOENT', 'ENOTDIR']) {
+      assert.equal(verify(dir, digest, { strictIO: true }), false);
+    }
+  }
+});
+
 test('bootstrap loads staged overlay, clears bootAttempts on healthy boot, and rolls back on crashes or full upgrades', t => {
   const dir = makeTempDir(t);
   const userDataDir = path.join(dir, 'userData');
@@ -175,7 +240,7 @@ test('bootstrap loads staged overlay, clears bootAttempts on healthy boot, and r
 
   const runtimeHash = crypto.createHash('sha256').update('rt-1').digest('hex');
   const assetsHash1 = crypto.createHash('sha256').update('assets-1').digest('hex');
-  const assetsHash2 = crypto.createHash('sha256').update('assets-2').digest('hex');
+  const assetsHash2 = computeFileEntriesHash([{ relPath: 'icon.png', content: Buffer.from('new-icon') }]);
   const builtin = { schema: BOOTSTRAP_SCHEMA, version: '2.0.5', runtimeHash, assetsHash: assetsHash1 };
   writeRuntimeManifest(resourcesDir, builtin);
 
@@ -183,14 +248,18 @@ test('bootstrap loads staged overlay, clears bootAttempts on healthy boot, and r
   const app206 = path.join(userDataDir, 'incremental', 'versions', 'v2.0.6', 'app');
   fs.mkdirSync(path.join(app206, 'src', 'main'), { recursive: true });
   fs.writeFileSync(path.join(app206, 'src', 'main', 'index.js'), '');
+  fs.writeFileSync(path.join(app206, 'package.json'), '{"version":"2.0.6"}');
   const assets206 = path.join(userDataDir, 'incremental', 'assets', assetsHash2, 'assets');
   fs.mkdirSync(assets206, { recursive: true });
+  fs.writeFileSync(path.join(assets206, 'icon.png'), 'new-icon');
+  fs.writeFileSync(path.join(assets206, '..', '.complete'), assetsHash2 + '\n');
 
   activateStagedUpdate({
     userDataDir,
     version: '2.0.6',
     runtimeHash,
     assetsHash: assetsHash2,
+    appHash: computeAppHash(app206),
     appRel: 'versions/v2.0.6/app',
     assetsRel: 'assets/' + assetsHash2,
   });
@@ -219,15 +288,17 @@ test('bootstrap loads staged overlay, clears bootAttempts on healthy boot, and r
   markBootHealthy(userDataDir);
   assert.equal(readActiveRecord(userDataDir).bootAttempts, 0);
 
-  // 2. Stage v2.0.7 which throws synchronously on boot -> immediate rollback to v2.0.6 record & built-in boot.
+  // 2. Stage v2.0.7 which throws synchronously on boot -> immediate rollback to v2.0.6.
   const app207 = path.join(userDataDir, 'incremental', 'versions', 'v2.0.7', 'app');
   fs.mkdirSync(path.join(app207, 'src', 'main'), { recursive: true });
   fs.writeFileSync(path.join(app207, 'src', 'main', 'index.js'), '');
+  fs.writeFileSync(path.join(app207, 'package.json'), '{"version":"2.0.7"}');
   activateStagedUpdate({
     userDataDir,
     version: '2.0.7',
     runtimeHash,
     assetsHash: assetsHash2,
+    appHash: computeAppHash(app207),
     appRel: 'versions/v2.0.7/app',
     assetsRel: 'assets/' + assetsHash2,
   });
@@ -238,7 +309,9 @@ test('bootstrap loads staged overlay, clears bootAttempts on healthy boot, and r
       if (entry.includes('v2.0.7')) throw new Error('broken overlay');
     },
   });
-  assert.equal(stateThrow.isOverlay, false);
+  assert.equal(stateThrow.isOverlay, true);
+  assert.equal(stateThrow.version, '2.0.6');
+  assert.equal(loaded.at(-1), path.join(app206, 'src', 'main', 'index.js'));
   assert.equal(readActiveRecord(userDataDir).version, '2.0.6');
 
   // 3. Consecutive silent crashes before markBootHealthy() trigger rollback on 3rd launch.
@@ -247,6 +320,7 @@ test('bootstrap loads staged overlay, clears bootAttempts on healthy boot, and r
     version: '2.0.7',
     runtimeHash,
     assetsHash: assetsHash2,
+    appHash: computeAppHash(app207),
     appRel: 'versions/v2.0.7/app',
     assetsRel: 'assets/' + assetsHash2,
   });
@@ -508,6 +582,80 @@ test('incremental download rejects tampered SHA-256 and detects deleted staging 
   assert.throws(() => goodDl.install(), /重新下载/);
 });
 
+test('recheck extracted code, resource contents and completion markers before cache reuse or activation', async t => {
+  const dir = makeTempDir(t);
+  const userDataDir = path.join(dir, 'user');
+  const version = '2.2.0';
+  const runtimeHash = 'f'.repeat(64);
+  const appPack = makeFakeAppArchive(dir, version, [{ relPath: 'src/renderer/pet.html', content: 'page' }]);
+  const assetsPack = makeFakeAssetsArchive(dir, version, { 'icon.png': 'icon' });
+  const manifest = {
+    schema: BOOTSTRAP_SCHEMA, version, runtimeHash,
+    app: { file: appArchiveName(version), size: appPack.size, sha256: appPack.sha256 },
+    assets: { hash: assetsPack.assetsHash, file: assetsArchiveName(version), size: assetsPack.size, sha256: assetsPack.sha256 },
+  };
+  const localRuntime = { runtimeHash, assetsHash: '1'.repeat(64) };
+  const plan = () => planIncrementalUpdate({ manifest: validateUpdateManifest(manifest, version), localRuntime, userDataDir });
+  const hits = [];
+  const fetchFile = mockFetchMap(new Map([
+    [manifest.app.file, appPack.bytes],
+    [manifest.assets.file, assetsPack.bytes],
+  ]), hits);
+  const stage = (p = plan()) => stageIncrementalUpdate({ plan: p, downloadBaseUrl: '', userDataDir, fetchFile });
+  const first = await stage(); // legacy manifest without app.hash
+  const app = path.join(userDataDir, 'incremental', first.appRel);
+  const resources = path.join(userDataDir, 'incremental', first.assetsRel);
+  const assets = path.join(resources, 'assets');
+  const marker = path.join(resources, '.complete');
+  const cached = () => hasCachedAssets(userDataDir, assetsPack.assetsHash);
+  assert.equal(first.appHash, computeAppHash(app));
+  assert.equal(verifyStagedUpdate(first), true);
+  assert.equal(cached(), true);
+  manifest.app.hash = 'invalid';
+  assert.throws(plan, /代码包清单/);
+  manifest.app.hash = '0'.repeat(64);
+  await assert.rejects(stage(), /代码包内容/);
+  assert.equal(verifyStagedUpdate(first), true);
+  manifest.app.hash = first.appHash;
+  const page = path.join(app, 'src/renderer/pet.html');
+  fs.writeFileSync(page, 'PAGE');
+  assert.equal(verifyStagedUpdate(first), false);
+  fs.writeFileSync(page, 'page');
+  fs.writeFileSync(path.join(app, 'extra.js'), 'unexpected');
+  assert.equal(verifyAppTree(app, first.appHash), false);
+  fs.unlinkSync(path.join(app, 'extra.js'));
+  assert.equal(verifyStagedUpdate(first), true);
+  const cachedPlan = plan();
+  assert.equal(cachedPlan.downloadAssets, false);
+  fs.writeFileSync(marker, '0'.repeat(64));
+  assert.equal(cached(), false);
+  fs.writeFileSync(marker, first.assetsHash + '\n');
+  fs.writeFileSync(path.join(assets, 'icon.png'), 'ICON');
+  assert.equal(cached(), false);
+  assert.equal(verifyStagedUpdate(first), false);
+  await assert.rejects(stage(cachedPlan), /缓存已失效/);
+  assert.equal(plan().downloadAssets, true);
+  const repaired = await stage();
+  assert.equal(verifyStagedUpdate(repaired), true);
+  assert.equal(hits.filter(file => file === manifest.assets.file).length, 2);
+  fs.writeFileSync(path.join(assets, 'extra.dat'), '');
+  assert.equal(verifyAssetsTree(assets, first.assetsHash), false);
+  fs.unlinkSync(path.join(assets, 'extra.dat'));
+  assert.equal(verifyStagedUpdate(repaired), true);
+  const source = path.join(app, 'src');
+  const elsewhere = path.join(dir, 'other-src');
+  fs.renameSync(source, elsewhere);
+  fs.symlinkSync(elsewhere, source, process.platform === 'win32' ? 'junction' : 'dir');
+  assert.equal(verifyStagedUpdate(repaired), false);
+
+  const tmp = path.join(userDataDir, 'incremental', 'tmp');
+  fs.rmdirSync(tmp);
+  fs.symlinkSync(elsewhere, tmp, process.platform === 'win32' ? 'junction' : 'dir');
+  const before = hits.length;
+  await assert.rejects(stage(), /临时目录/);
+  assert.equal(hits.length, before);
+});
+
 test('multi-hop overlay upgrades H1 -> H2 -> H2 and H1 -> H2 -> H1 preserve assets without re-downloading cached assets', async t => {
   const dir = makeTempDir(t);
   const userDataDir = path.join(dir, 'ud-multihop');
@@ -529,6 +677,10 @@ test('multi-hop overlay upgrades H1 -> H2 -> H2 and H1 -> H2 -> H1 preserve asse
 
   const builtin = { schema: BOOTSTRAP_SCHEMA, version: '2.1.0', runtimeHash, assetsHash: h1Assets.assetsHash };
   writeRuntimeManifest(resourcesDir, builtin);
+
+  fs.mkdirSync(path.join(resourcesDir, 'assets/furniture'), { recursive: true });
+  fs.writeFileSync(path.join(resourcesDir, 'assets/icon.png'), 'v1');
+  fs.writeFileSync(path.join(resourcesDir, 'assets/furniture/NOTICE.md'), 'line1\nline2\n');
 
   // Hop 1: 2.1.0 (H1) -> 2.1.1 (H2) downloads app + assets.
   const app211 = makeFakeAppArchive(dir, '2.1.1');

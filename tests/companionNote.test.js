@@ -120,3 +120,34 @@ test('removed pets do not redirect a failed save to another pet or close the dra
   assert.equal(windows[0].isDestroyed(), false);
   assert.equal(store.getAll().ai.companionNote, '');
 });
+
+test('restart stays pending across editors and is cancelled only on continued editing or failed save', async t => {
+  const { editor, windows, choices, store } = fixture(t);
+  await editor.open('a');
+  await editor.open('b');
+  let commits = 0, cancellations = 0;
+  const quit = () => {
+    if (!editor.guardQuit(quit, () => cancellations++)) commits++;
+  };
+  quit();
+  await windows[0].finish(true, '保存后继续');
+  assert.equal(store.data.pets[0].ai.companionNote, '保存后继续');
+  assert.equal(commits, 0);
+  assert.equal(cancellations, 0);
+  choices.push(2);
+  await windows[1].finish(false, '草稿');
+  assert.equal(cancellations, 1);
+  assert.equal(commits, 0);
+  quit();
+  await windows[1].finish(false, '');
+  assert.equal(commits, 1);
+  assert.equal(cancellations, 1);
+
+  await editor.open('a');
+  store.update({ pets: [store.data.pets[1]], activePetId: 'b' });
+  quit();
+  await windows[2].finish(true, '已移除的干员');
+  assert.equal(cancellations, 2);
+  assert.equal(commits, 1);
+  assert.equal(windows[2].isDestroyed(), false);
+});

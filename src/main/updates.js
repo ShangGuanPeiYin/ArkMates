@@ -136,6 +136,7 @@ async function latestRelease(fetchRelease, options = {}) {
         return {
           ...baseInfo,
           size: plan.totalSize,
+          fullSize: baseInfo.size,
           incremental: true,
         };
       }
@@ -156,19 +157,32 @@ function checkManifest(result, version) {
       info.packages || typeof result.cancellationToken?.cancel !== 'function') {
     throw new Error('更新清单与目标安装包不符，请前往发布页手动下载');
   }
-  return file.url;
+  return file;
+}
+
+function checkDownloadSize(expected, actual) {
+  if (actual == null) return; // Older latest.yml entries may omit the installer size.
+  if (!Number.isSafeInteger(actual) || actual <= 0) throw new Error('更新包大小无效');
+  if (expected && actual !== expected) {
+    const error = new Error('下载大小已变化，请确认后重试');
+    error.code = 'UPDATE_SIZE_CHANGED';
+    error.size = actual;
+    throw error;
+  }
 }
 
 function createUpdateDownload({
   getUpdater, fetchFile, userDataDir, localRuntime, canFullInstall = true,
-  deferCommitToQuit = false, requestQuit, relaunch, onProgress, onInstallError,
+  deferCommitToQuit = false, requestQuit, relaunch, onProgress, onInstallError, onCommitError,
 }) {
   let active = null;
   let ready = null;
   let installing = false;
 
   async function download(task) {
-    if (fetchFile && userDataDir && localRuntime?.runtimeHash) {
+    // A checked offer pins the package type. Revalidate the plan, but never
+    // replace a selected incremental transfer with the installer on failure.
+    if (task.kind !== 'full' && fetchFile && userDataDir && localRuntime?.runtimeHash) {
       let plan = null;
       try {
         const manifest = await fetchUpdateManifest(fetchFile, downloadBase(task.version), task.version, task.controller.signal);
@@ -176,9 +190,10 @@ function createUpdateDownload({
         plan = planIncrementalUpdate({ manifest, localRuntime, userDataDir });
       } catch (error) {
         if (task.cancelled) return false;
-        if (!canFullInstall) throw error;
+        if (task.kind === 'incremental' || !canFullInstall) throw error;
       }
       if (plan) {
+        checkDownloadSize(task.size, plan.totalSize);
         const staged = await stageIncrementalUpdate({
           plan,
           downloadBaseUrl: downloadBase(task.version),
@@ -194,11 +209,11 @@ function createUpdateDownload({
         ready = { kind: 'incremental', staged, installOnQuit: false };
         return true;
       }
-      if (!canFullInstall) {
-        const err = new Error('当前版本包含底层运行环境更新，请前往发布页下载完整安装包');
-        err.code = 'FULL_UPDATE_REQUIRED';
-        throw err;
-      }
+    }
+    if (task.kind === 'incremental' || !canFullInstall) {
+      const err = new Error('当前版本包含底层运行环境更新，请下载完整安装包');
+      err.code = 'FULL_UPDATE_REQUIRED';
+      throw err;
     }
 
     const updater = getUpdater();
@@ -226,13 +241,14 @@ function createUpdateDownload({
     const result = await updater.checkForUpdates();
     if (task.cancelled) return false;
     const file = checkManifest(result, task.version);
+    checkDownloadSize(task.size, file.size);
     task.token = result.cancellationToken;
     updater.on('download-progress', progress);
     try {
       // downloadUpdate resolves only after the updater's SHA-512 verification.
       const paths = await updater.downloadUpdate(task.token);
       if (task.cancelled) return false;
-      if (!Array.isArray(paths) || paths.length !== 1 || path.win32.basename(paths[0]) !== file) {
+      if (!Array.isArray(paths) || paths.length !== 1 || path.win32.basename(paths[0]) !== file.url) {
         throw new Error('下载的安装包与目标版本不符');
       }
       ready = { kind: 'full', updater };
@@ -242,16 +258,17 @@ function createUpdateDownload({
     }
   }
 
-  function start(version) {
+  function start(version, offer) {
+    const kind = !offer ? 'auto' : offer.incremental ? 'incremental' : 'full';
     if (active) {
-      if (active.version === version) return active.promise;
+      if (active.version === version && active.kind === kind) return active.promise;
       return Promise.reject(new Error('已有更新正在下载'));
     }
     if (installing) return Promise.reject(new Error('更新正在安装'));
     if (ready?.kind === 'full') ready.updater.autoInstallOnAppQuit = false;
     if (ready?.kind === 'incremental') ready.installOnQuit = false;
     ready = null;
-    const task = { version, cancelled: false, token: null, controller: new AbortController() };
+    const task = { version, kind, size: offer?.size, cancelled: false, token: null, controller: new AbortController() };
     active = task;
     task.promise = download(task).catch(error => {
       if (task.cancelled) return false;
@@ -297,18 +314,27 @@ function createUpdateDownload({
     if (!shouldCommit) return false;
     ready.pendingInstall = false;
     ready.installOnQuit = false;
+    let committed = false;
     try {
-      if (!verifyStagedUpdate(ready.staged)) {
-        ready = null;
+      if (!verifyStagedUpdate(ready.staged)) throw new Error('本地安装包已失效，请重新下载');
+      activateStagedUpdate(ready.staged);
+      committed = true;
+    } catch (error) {
+      ready = null;
+      console.warn('提交增量更新失败:', error?.message || error);
+      try { onCommitError?.(shouldRelaunch); }
+      catch (noticeError) { console.warn('无法显示更新失败提示:', noticeError.message); }
+    }
+    // will-quit is already underway. An explicit restart must also return
+    // the user to the previous version if activation failed.
+    if (shouldRelaunch) {
+      try { relaunch?.(); }
+      catch (error) {
+        console.warn('无法重启 ArkMates:', error.message);
         return false;
       }
-      activateStagedUpdate(ready.staged);
-      if (shouldRelaunch) relaunch?.();
-      return true;
-    } catch (error) {
-      console.warn('提交增量更新失败:', error?.message || error);
-      return false;
     }
+    return committed;
   }
 
   function cancelPendingInstall() {
@@ -322,7 +348,6 @@ function createUpdateDownload({
     if (!ready || installing) throw new Error('安装包尚未准备好');
     if (ready.kind === 'incremental') {
       const staged = ready.staged;
-      ready.installOnQuit = false;
       if (!verifyStagedUpdate(staged)) {
         ready = null;
         throw new Error('本地安装包已失效，请重新下载');
@@ -330,6 +355,7 @@ function createUpdateDownload({
       installing = true;
       try {
         if (deferCommitToQuit) {
+          // Keep the original opt-in if an unsaved editor cancels this restart.
           ready.pendingInstall = true;
           if (typeof requestQuit !== 'function') throw new Error('无法退出应用程序');
           requestQuit();

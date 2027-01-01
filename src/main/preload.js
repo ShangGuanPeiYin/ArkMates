@@ -24,6 +24,8 @@ function subscribe(channel, cb) {
 }
 
 contextBridge.exposeInMainWorld('arkPet', {
+  rendererLoading: id => ipcRenderer.send('runtime:loading', id),
+  rendererReady: id => ipcRenderer.send('runtime:ready', id),
   onShowFurniture: cb => subscribe('settings:furniture', cb),
   onDailyOpen: cb => subscribe('daily:open', cb),
   daily: (...args) => ipcRenderer.invoke('daily:action', ...args),

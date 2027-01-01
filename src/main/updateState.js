@@ -34,13 +34,16 @@ const date = n => Number.isSafeInteger(n) && n > 0 && n < 8640000000000000 ? n :
 // a URL, installer path, progress tick or consent to install across processes.
 function loadState(saved, { current, installed, canIncremental = false, legacyIgnored, upgrading, target }) {
   const same = saved?.target === target;
-  const cached = same && saved.release;
+  // Never relabel a cached incremental transfer as a full installer.
+  const cached = same && (canIncremental || !saved.release?.incremental) && saved.release;
   const release = cached && stable(cached.version) && semver.gte(cached.version, current) ? {
     version: cached.version,
     changes: typeof cached.changes === 'string' ? cached.changes.slice(0, 640) : '',
     publishedAt: typeof cached.publishedAt === 'string' ? cached.publishedAt.slice(0, 40) : '',
     size: date(cached.size),
-    ...(cached.incremental === true ? { incremental: true } : {}),
+    ...(cached.incremental === true && canIncremental ? {
+      incremental: true, fullSize: date(cached.fullSize),
+    } : {}),
   } : null;
   const ignored = saved?.ignoredVersion ?? legacyIgnored;
   const previous = saved?.seenVersion;

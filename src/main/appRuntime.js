@@ -1,7 +1,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const { isDeepStrictEqual } = require('node:util');
 const semver = require('semver');
-const { BOOTSTRAP_SCHEMA, SHA256_RE, readRuntimeManifest } = require('./runtimeManifest');
+const { BOOTSTRAP_SCHEMA, SHA256_RE, readRuntimeManifest, verifyAppTree, verifyAssetsTree } = require('./runtimeManifest');
 
 const GLOBAL_KEY = '__arkmatesRuntime';
 const INCREMENTAL_DIR = 'incremental';
@@ -17,163 +19,127 @@ function activeFilePath(userDataDir) {
 }
 
 function resolveContained(rootDir, relPath) {
-  if (typeof relPath !== 'string' || !relPath || relPath.includes('\0')) return null;
-  const normalized = relPath.replace(/\\/g, '/');
-  if (normalized.startsWith('/') || /^[a-zA-Z]:/.test(normalized)) return null;
-  const root = path.resolve(rootDir);
-  const full = path.resolve(root, normalized);
-  if (!full.startsWith(root + path.sep)) return null;
-  return full;
+  try { return checkedPath(rootDir, relPath); }
+  catch { return null; }
+}
+
+function checkedPath(rootDir, relPath) {
+  if (typeof relPath !== 'string' || /[:\0]/.test(relPath)) return null;
+  const parts = relPath.replace(/\\/g, '/').split('/');
+  if (parts.some(p => !p || p === '.' || p === '..')) return null;
+  // Staging may need to create missing directories. Existing components,
+  // including incremental/ itself, must not redirect through a link or junction.
+  let current = path.resolve(rootDir);
+  for (const part of [...parts, null]) {
+    const stat = fs.lstatSync(current, { throwIfNoEntry: false });
+    if (stat && (stat.isSymbolicLink() || (part !== null && !stat.isDirectory()))) return null;
+    if (part !== null) current = path.join(current, part);
+  }
+  return current;
+}
+
+function checkedActivePath(userDataDir) {
+  const file = checkedPath(incrementalRoot(userDataDir), ACTIVE_FILE);
+  if (!file) throw new Error('增量启动记录路径无效');
+  const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+  if (stat && !stat.isFile()) throw new Error('增量启动记录格式无效');
+  return file;
 }
 
 function readActiveRecord(userDataDir) {
   try {
-    return JSON.parse(fs.readFileSync(activeFilePath(userDataDir), 'utf8'));
-  } catch {
-    return null;
+    const record = JSON.parse(fs.readFileSync(checkedActivePath(userDataDir), 'utf8'));
+    if (!record || typeof record !== 'object' || Array.isArray(record)) throw new Error('增量启动记录格式无效');
+    return record;
+  } catch (error) {
+    // An unreadable record is not an empty installation. Never prune it.
+    if (error.code === 'ENOENT') return null;
+    throw error;
   }
 }
 
 function writeActiveRecord(userDataDir, record) {
-  const file = activeFilePath(userDataDir);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const file = checkedActivePath(userDataDir);
   if (!record) {
     fs.rmSync(file, { force: true });
     return;
   }
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(record, null, 2) + '\n', 'utf8');
-  fs.renameSync(tmp, file);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = file + '.' + randomUUID() + '.tmp';
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(record, null, 2) + '\n', { flag: 'wx' });
+    fs.renameSync(tmp, file);
+  } catch (error) {
+    try { fs.unlinkSync(tmp); } catch { /* Creation failed, or cleanup unavailable. */ }
+    throw error;
+  }
 }
 
-function validateActiveEntry(entry, rootDir, builtin) {
-  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
-  if (entry.schema !== BOOTSTRAP_SCHEMA) return null;
-  if (typeof entry.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(entry.version) || semver.valid(entry.version) !== entry.version) {
-    return null;
-  }
-  if (!semver.gt(entry.version, builtin.version)) return null;
-  if (entry.runtimeHash !== builtin.runtimeHash) return null;
-  if (typeof entry.assetsHash !== 'string' || !SHA256_RE.test(entry.assetsHash)) return null;
-  const appDir = resolveContained(rootDir, entry.appRel);
-  if (!appDir) return null;
-  const entryFile = path.join(appDir, 'src', 'main', 'index.js');
-  if (!fs.existsSync(entryFile)) return null;
+function descriptor(entry, bootAttempts = 0) {
+  const { version, runtimeHash, appHash, assetsHash, appRel, assetsRel } = entry;
+  return { schema: BOOTSTRAP_SCHEMA, version, runtimeHash, appHash, assetsHash, appRel,
+    assetsRel: assetsRel || null, bootAttempts };
+}
+
+function validDescriptor(entry) {
+  return entry?.schema === BOOTSTRAP_SCHEMA && typeof entry.version === 'string' &&
+    /^\d+\.\d+\.\d+$/.test(entry.version) && semver.valid(entry.version) === entry.version &&
+    [entry.runtimeHash, entry.appHash, entry.assetsHash].every(value => typeof value === 'string' && SHA256_RE.test(value)) &&
+    entry.appRel === 'versions/v' + entry.version + '/app' &&
+    (entry.assetsRel == null || entry.assetsRel === 'assets/' + entry.assetsHash);
+}
+
+function verifiedEntry(entry, root, builtin) {
+  if (!validDescriptor(entry)) return null;
+  if (builtin && (entry.runtimeHash !== builtin.runtimeHash || !semver.gt(entry.version, builtin.version))) return null;
+  const appDir = checkedPath(root, entry.appRel);
+  if (!appDir || !verifyAppTree(appDir, entry.appHash, { strictIO: true })) return null;
   let resourcesDir = null;
-  if (entry.assetsHash !== builtin.assetsHash) {
-    if (!entry.assetsRel) return null;
-    resourcesDir = resolveContained(rootDir, entry.assetsRel);
-    if (!resourcesDir || !fs.existsSync(path.join(resourcesDir, 'assets'))) return null;
+  if (entry.assetsRel || (builtin && entry.assetsHash !== builtin.assetsHash)) {
+    if (entry.assetsRel !== 'assets/' + entry.assetsHash) return null;
+    const assets = checkedPath(root, entry.assetsRel + '/assets');
+    if (!assets || !verifyAssetsTree(assets, entry.assetsHash, { strictIO: true })) return null;
+    resourcesDir = path.dirname(assets);
   }
-  return {
-    schema: BOOTSTRAP_SCHEMA,
-    version: entry.version,
-    runtimeHash: entry.runtimeHash,
-    assetsHash: entry.assetsHash,
-    appRel: entry.appRel,
-    assetsRel: entry.assetsRel || null,
-    appDir,
-    entryFile,
-    resourcesDir,
-    bootAttempts: Number.isSafeInteger(entry.bootAttempts) && entry.bootAttempts >= 0 ? entry.bootAttempts : 0,
-    previous: entry.previous && typeof entry.previous === 'object' ? entry.previous : null,
+  return { appDir, resourcesDir, entryFile: path.join(appDir, 'src', 'main', 'index.js') };
+}
+
+function pruneStaleOverlays(userDataDir, active) {
+  const root = incrementalRoot(userDataDir);
+  const keep = [active, active?.previous].filter(Boolean);
+  const prune = (folder, matches) => {
+    const dir = resolveContained(root, folder);
+    if (!dir || !fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !matches(entry.name)) continue;
+      try { fs.rmSync(path.join(dir, entry.name), { recursive: true, force: true }); }
+      catch (error) { console.warn('无法清理旧增量目录', error.code); }
+    }
   };
+  prune('versions', name => /^v\d+\.\d+\.\d+$/.test(name) && !keep.some(item => name === 'v' + item.version));
+  prune('assets', name => SHA256_RE.test(name) && !keep.some(item => item.assetsRel === 'assets/' + name));
+  prune('tmp', name => name.startsWith('stage-'));
 }
 
-function pruneStaleOverlays(userDataDir, activeRecord) {
-  const root = incrementalRoot(userDataDir);
-  const keepAppDirs = new Set();
-  const keepAssetsDirs = new Set();
-  for (const item of [activeRecord, activeRecord?.previous]) {
-    if (!item) continue;
-    const appDir = item.appRel ? resolveContained(root, item.appRel) : null;
-    if (appDir) keepAppDirs.add(path.dirname(appDir)); // versions/vX.Y.Z
-    const assetsDir = item.assetsRel ? resolveContained(root, item.assetsRel) : null;
-    if (assetsDir) keepAssetsDirs.add(assetsDir);
-  }
-  const versionsDir = path.join(root, 'versions');
-  if (fs.existsSync(versionsDir)) {
-    for (const entry of fs.readdirSync(versionsDir)) {
-      const full = path.join(versionsDir, entry);
-      if (!keepAppDirs.has(path.resolve(full))) {
-        try { fs.rmSync(full, { recursive: true, force: true }); } catch { /* ignore */ }
-      }
-    }
-  }
-  const assetsRoot = path.join(root, 'assets');
-  if (fs.existsSync(assetsRoot)) {
-    for (const entry of fs.readdirSync(assetsRoot)) {
-      const full = path.join(assetsRoot, entry);
-      if (!keepAssetsDirs.has(path.resolve(full))) {
-        try { fs.rmSync(full, { recursive: true, force: true }); } catch { /* ignore */ }
-      }
-    }
-  }
-  const tmpRoot = path.join(root, 'tmp');
-  if (fs.existsSync(tmpRoot)) {
-    try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch { /* ignore */ }
-  }
-}
-
-/**
- * Activate a verified staged incremental update by atomically updating `active.json`.
- */
-function activateStagedUpdate({ userDataDir, version, runtimeHash, assetsHash, appRel, assetsRel }) {
-  const root = incrementalRoot(userDataDir);
-  const appDir = resolveContained(root, appRel);
-  if (!appDir || !fs.existsSync(path.join(appDir, 'src', 'main', 'index.js'))) {
-    throw new Error('待激活的增量更新文件不存在');
-  }
-  if (assetsRel) {
-    const assetsRoot = resolveContained(root, assetsRel);
-    if (!assetsRoot || !fs.existsSync(path.join(assetsRoot, 'assets'))) {
-      throw new Error('待激活的增量资源目录不存在');
-    }
-  }
+function activateStagedUpdate(staged) {
+  const { userDataDir } = staged;
+  const next = descriptor(staged);
+  if (!verifiedEntry(next, incrementalRoot(userDataDir))) throw new Error('增量更新文件缺失或已变化');
   const current = readActiveRecord(userDataDir);
-  let previous = null;
-  if (current && current.schema === BOOTSTRAP_SCHEMA && current.runtimeHash === runtimeHash) {
-    if (current.version !== version) {
-      previous = {
-        schema: BOOTSTRAP_SCHEMA,
-        version: current.version,
-        runtimeHash: current.runtimeHash,
-        assetsHash: current.assetsHash,
-        appRel: current.appRel,
-        assetsRel: current.assetsRel || null,
-        bootAttempts: 0,
-      };
-    } else if (current.previous && typeof current.previous === 'object') {
-      previous = current.previous;
-    }
+  if (current?.schema === BOOTSTRAP_SCHEMA && current.runtimeHash === next.runtimeHash) {
+    const previous = current.version !== next.version ? current : current.previous;
+    if (validDescriptor(previous)) next.previous = descriptor(previous);
   }
-  const next = {
-    schema: BOOTSTRAP_SCHEMA,
-    version,
-    runtimeHash,
-    assetsHash,
-    appRel,
-    assetsRel: assetsRel || null,
-    bootAttempts: 0,
-    ...(previous ? { previous } : {}),
-  };
   writeActiveRecord(userDataDir, next);
   return next;
 }
 
-/**
- * Resolve which entry point (`./index` or a staged overlay) should boot,
- * enforcing compatibility checks and automatic crash rollback.
- */
+// Use the installed bootstrap's validation and rollback even when the running
+// index.js imports a different copy of this module from the overlay.
 function resolveBootstrap({
-  packaged,
-  userDataDir,
-  resourcesDir,
-  baseAppDir,
-  baseVersion,
+  packaged, userDataDir, resourcesDir, baseAppDir, baseVersion,
   builtinManifest = readRuntimeManifest(resourcesDir),
-  loadEntry,
-  registerBaseNodeModules,
+  loadEntry, registerBaseNodeModules, restart,
 }) {
   const baseState = {
     packaged: !!packaged,
@@ -188,92 +154,111 @@ function resolveBootstrap({
     userDataDir: userDataDir || '',
     appDir: baseAppDir || '',
   };
-
-  if (!packaged || !builtinManifest || !userDataDir) {
+  const bootBase = () => {
     globalThis[GLOBAL_KEY] = baseState;
     loadEntry(path.join(baseAppDir, 'src', 'main', 'index.js'));
     return baseState;
-  }
+  };
+  if (!packaged || !builtinManifest || !userDataDir) return bootBase();
 
   const root = incrementalRoot(userDataDir);
-  const rawActive = readActiveRecord(userDataDir);
-  let candidate = validateActiveEntry(rawActive, root, builtinManifest);
-
-  if (rawActive && !candidate) {
-    // Base runtime changed or user installed a newer full package; retire obsolete overlay.
-    writeActiveRecord(userDataDir, null);
-    pruneStaleOverlays(userDataDir, null);
-  } else if (candidate && candidate.bootAttempts >= MAX_BOOT_ATTEMPTS) {
-    // Previous boot attempts crashed before markBootHealthy(); roll back cleanly.
-    const fallback = candidate.previous ? validateActiveEntry({ ...candidate.previous, bootAttempts: 0 }, root, builtinManifest) : null;
-    if (fallback) {
-      writeActiveRecord(userDataDir, {
-        schema: BOOTSTRAP_SCHEMA,
-        version: fallback.version,
-        runtimeHash: fallback.runtimeHash,
-        assetsHash: fallback.assetsHash,
-        appRel: fallback.appRel,
-        assetsRel: fallback.assetsRel,
-        bootAttempts: 0,
-      });
-      candidate = fallback;
-    } else {
-      writeActiveRecord(userDataDir, null);
-      candidate = null;
-    }
+  function previous(record) {
+    const fallback = record?.previous;
+    // Only one previous version is retained. Never follow a nested chain.
+    const entry = verifiedEntry(fallback, root, builtinManifest);
+    if (!entry || (semver.valid(record.version) && !semver.lt(fallback.version, record.version))) return null;
+    return { entry, record: descriptor(fallback) };
   }
 
-  if (candidate) {
-    const nextRecord = {
-      schema: BOOTSTRAP_SCHEMA,
-      version: candidate.version,
-      runtimeHash: candidate.runtimeHash,
-      assetsHash: candidate.assetsHash,
-      appRel: candidate.appRel,
-      assetsRel: candidate.assetsRel,
-      bootAttempts: candidate.bootAttempts + 1,
-      ...(candidate.previous ? { previous: candidate.previous } : {}),
-    };
-    writeActiveRecord(userDataDir, nextRecord);
-
-    const overlayState = {
-      ...baseState,
-      isOverlay: true,
-      version: candidate.version,
-      assetsHash: candidate.assetsHash,
-      resourcesDir: candidate.resourcesDir || resourcesDir,
-      appDir: candidate.appDir,
-    };
-    globalThis[GLOBAL_KEY] = overlayState;
-    registerBaseNodeModules?.(path.join(baseAppDir, 'node_modules'));
-    try {
-      loadEntry(candidate.entryFile);
-      return overlayState;
-    } catch (error) {
-      console.error('增量更新版本启动失败，自动回滚到内置版本:', error);
-      const fallback = candidate.previous ? validateActiveEntry({ ...candidate.previous, bootAttempts: 0 }, root, builtinManifest) : null;
-      if (fallback) {
-        writeActiveRecord(userDataDir, {
-          schema: BOOTSTRAP_SCHEMA,
-          version: fallback.version,
-          runtimeHash: fallback.runtimeHash,
-          assetsHash: fallback.assetsHash,
-          appRel: fallback.appRel,
-          assetsRel: fallback.assetsRel,
-          bootAttempts: 0,
-        });
-      } else {
-        writeActiveRecord(userDataDir, null);
+  let record, entry;
+  try {
+    record = readActiveRecord(userDataDir);
+    if (record) {
+      let attempts = Number.isSafeInteger(record.bootAttempts) && record.bootAttempts > 0 ? record.bootAttempts : 0;
+      entry = attempts < MAX_BOOT_ATTEMPTS && verifiedEntry(record, root, builtinManifest);
+      if (!entry) {
+        const fallback = previous(record);
+        entry = fallback?.entry;
+        record = fallback?.record || null;
+        attempts = 0;
+        if (!record) writeActiveRecord(userDataDir, null);
       }
-      globalThis[GLOBAL_KEY] = baseState;
-      loadEntry(path.join(baseAppDir, 'src', 'main', 'index.js'));
-      return baseState;
+      if (entry) {
+        const pending = descriptor(record, attempts + 1);
+        if (validDescriptor(record.previous)) pending.previous = descriptor(record.previous);
+        writeActiveRecord(userDataDir, pending);
+        record = pending;
+        registerBaseNodeModules?.(path.join(baseAppDir, 'node_modules'));
+      }
     }
+  } catch (error) {
+    // In particular, do not attempt an overlay unless we could durably
+    // increment its boot counter. A full disk must not block the built-in app.
+    console.warn('无法准备增量启动，使用内置版本', error.message);
+    return bootBase();
   }
 
-  globalThis[GLOBAL_KEY] = baseState;
-  loadEntry(path.join(baseAppDir, 'src', 'main', 'index.js'));
-  return baseState;
+  function complete(failed = false) {
+    const current = readActiveRecord(userDataDir);
+    if (!isDeepStrictEqual(current, record)) return false;
+    if (failed) {
+      writeActiveRecord(userDataDir, previous(record)?.record || null);
+      return true;
+    }
+    if (current) writeActiveRecord(userDataDir, { ...current, bootAttempts: 0 });
+    pruneStaleOverlays(userDataDir, current);
+    return true;
+  }
+
+  if (!entry) {
+    baseState.completeBoot = complete;
+    return bootBase();
+  }
+  const overlayState = {
+    ...baseState, isOverlay: true, version: record.version,
+    assetsHash: record.assetsHash, resourcesDir: entry.resourcesDir || resourcesDir,
+    appDir: entry.appDir, completeBoot: complete, restart,
+  };
+  globalThis[GLOBAL_KEY] = overlayState;
+  try {
+    loadEntry(entry.entryFile);
+    return overlayState;
+  } catch (error) {
+    // Requiring the entry can already have registered Electron handlers.
+    // Production always restarts after committing the fallback.
+    if (!markBootFailed(error)) throw error;
+    if (restart) return overlayState;
+    return resolveBootstrap({ packaged, userDataDir, resourcesDir, baseAppDir, baseVersion,
+      builtinManifest, loadEntry, registerBaseNodeModules });
+  }
+}
+
+function markBootHealthy(userDataDir = getRuntimeContext()?.userDataDir) {
+  const ctx = getRuntimeContext();
+  if (!ctx?.completeBoot || ctx.userDataDir !== userDataDir) return false;
+  const complete = ctx.completeBoot;
+  delete ctx.completeBoot;
+  try { return complete(); }
+  catch (error) {
+    console.warn('无法写入启动状态或清理旧版本', error.message);
+    return false;
+  }
+}
+
+function markBootFailed(error) {
+  const ctx = getRuntimeContext();
+  if (!ctx?.isOverlay || !ctx.completeBoot) return false;
+  const complete = ctx.completeBoot;
+  delete ctx.completeBoot;
+  console.error('增量版本启动失败，尝试回滚', error);
+  try {
+    if (!complete(true)) return false;
+    ctx.restart?.();
+    return true;
+  } catch (failure) {
+    console.warn('无法回滚增量更新', failure.message);
+    return false;
+  }
 }
 
 function getRuntimeContext() {
@@ -303,6 +288,7 @@ function getLocalRuntime(app) {
       version: ctx.version,
       baseVersion: ctx.baseVersion,
       runtimeHash: ctx.runtimeHash,
+      baseAssetsDir: path.join(ctx.baseResourcesDir, 'assets'),
       baseAssetsHash: ctx.baseAssetsHash || ctx.assetsHash,
       assetsHash: ctx.assetsHash,
       isOverlay: ctx.isOverlay,
@@ -315,19 +301,11 @@ function getLocalRuntime(app) {
     version: manifest.version,
     baseVersion: manifest.version,
     runtimeHash: manifest.runtimeHash,
+    baseAssetsDir: path.join(process.resourcesPath, 'assets'),
     baseAssetsHash: manifest.assetsHash,
     assetsHash: manifest.assetsHash,
     isOverlay: false,
   };
-}
-
-function markBootHealthy(userDataDir = getRuntimeContext()?.userDataDir) {
-  if (!userDataDir) return;
-  const current = readActiveRecord(userDataDir);
-  if (current && current.bootAttempts > 0) {
-    writeActiveRecord(userDataDir, { ...current, bootAttempts: 0 });
-  }
-  pruneStaleOverlays(userDataDir, current);
 }
 
 module.exports = {
@@ -348,4 +326,5 @@ module.exports = {
   getBuiltinAssetsDir,
   getLocalRuntime,
   markBootHealthy,
+  markBootFailed,
 };

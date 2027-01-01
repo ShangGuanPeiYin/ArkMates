@@ -26,8 +26,9 @@ function updateText(state) {
   const { phase, installed, portable, release, canRetryDownload, installOnQuit } = state;
   const version = release?.version ? 'v' + release.version : '';
   const incremental = !!release?.incremental;
-  const canDownload = installed || incremental;
-  const download = canDownload ? (incremental ? '增量更新' : '下载更新') : portable ? '下载新版本 ↗' : '前往发布页 ↗';
+  const download = incremental ? '增量更新'
+    : state.canIncremental ? (installed ? '下载完整包' : '下载完整包 ↗')
+    : installed ? '下载更新' : portable ? '下载新版本 ↗' : '前往发布页 ↗';
   const hint = incremental
     ? '仅下载变更的增量文件，校验通过后重启即可生效。'
     : installed ? '下载并校验完成后，你可以选择安装时间。'
@@ -46,6 +47,11 @@ function updateText(state) {
     case 'checking':
       return { title: '正在检查更新…', hint: '正在获取最新正式版信息。' };
     case 'error':
+      if (incremental && canRetryDownload) {
+        const size = release.fullSize ? '（' + formatUpdateBytes(release.fullSize) + '）' : '';
+        return { title: '更新未完成', hint: '可重试增量更新，或改用完整包' + size +
+          (installed ? '。完整包也会在安装前校验。' : '。完整包将在浏览器中下载。') };
+      }
       return { title: canRetryDownload ? '更新未完成' : '暂时无法检查更新',
         hint: '请稍后重试，或前往 GitHub 发布页手动下载。' };
     case 'updated':
@@ -112,7 +118,8 @@ function bindUpdateUI(root, api = window.arkPet) {
     const offer = phase === 'available';
     const downloading = phase === 'downloading';
     const ready = phase === 'ready' && (installed || !!canIncremental || !!release?.incremental);
-    const showRelease = offer || downloading || ready;
+    const failedDownload = phase === 'error' && state.canRetryDownload;
+    const showRelease = offer || downloading || ready || failedDownload;
     const notes = offer || phase === 'current' || phase === 'updated';
     const version = showRelease ? release?.version : current;
     byId('version').textContent = 'v' + (version || current);
@@ -124,7 +131,7 @@ function bindUpdateUI(root, api = window.arkPet) {
       meta.push(new Date(release.publishedAt).toLocaleDateString() + ' 发布');
     }
     if (showRelease && release?.size) {
-      meta.push((release.incremental ? '增量包 ' : '') + formatUpdateBytes(release.size));
+      meta.push((release.incremental ? '增量包 ' : '完整包 ') + formatUpdateBytes(release.size));
     }
     byId('meta').textContent = meta.join(' · ');
     byId('hint').textContent = text.hint;
@@ -150,6 +157,8 @@ function bindUpdateUI(root, api = window.arkPet) {
     visible(action('retry'), phase === 'error');
     action('retry').textContent = state.canRetryDownload ? '重新下载' : '重新检查';
     visible(action('page'), phase === 'error');
+    visible(action('full'), failedDownload && release?.incremental);
+    action('full').textContent = installed ? '改用完整包' : '改用完整包 ↗';
     visible(action('dismiss'), ['idle', 'current', 'updated'].includes(phase));
     action('dismiss').textContent = phase === 'updated' ? '开始使用' : '知道了';
     action('close').title = offer ? '关闭，24 小时后再提醒' : downloading ? '关闭并在后台下载' : '关闭';

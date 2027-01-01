@@ -2177,6 +2177,7 @@
     }
     syncForm(cfg);
     document.querySelector('.shell').inert = false;
+    window.arkPet.rendererReady();
     if (location.hash === '#furniture') await showFurniture();
     else if (cfg.furnitureDefaults && window.arkPet.furniture) syncFurniture.refresh();
     if (location.hash === '#memory') showMemory();

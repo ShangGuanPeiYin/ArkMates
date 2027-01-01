@@ -144,8 +144,15 @@ function createPetActor(root, petId, api, acquireModel) {
     overlay.center = lastAppliedOverlayLeft;
     return overlay;
   }
+  let loadingReported = false, readyReported = false;
+  function reportReady() {
+    if (readyReported || lifecycle.signal.aborted) return;
+    readyReported = true;
+    window.arkPet?.rendererReady?.(petId);
+  }
   const app = createPetLayer({
     root, stageWrap, width: ACTOR_W, height: DRAW_H,
+    onFirstFrame: reportReady,
     separate: () => stageWrap.classList.contains('pet-land') ||
       guide.dataset.mode !== 'off' || performance.now() < guideFadingUntil,
     overlayBounds,
@@ -651,12 +658,17 @@ function createPetActor(root, petId, api, acquireModel) {
   async function loadOperator(operatorId, reload = false) {
     const request = ++loadVersion;
     let next, assets;
+    if (!loadingReported) {
+      loadingReported = true;
+      window.arkPet?.rendererLoading?.(petId);
+    }
     try {
       assets = await api.getOperatorAssets(operatorId);
       if (request !== loadVersion) return;
       if (assets && !reload && spineObj && root.dataset.operator === assets.id) return;
       if (!assets) {
         showBubble('欢迎使用 ArkMates', '尚未配置干员素材库', '点击此气泡打开设置终端，可在线下载或选择已有目录', '__open_settings__', 0);
+        reportReady();
         return;
       }
       next = await acquireModel(assets.skelUrl);
@@ -729,6 +741,7 @@ function createPetActor(root, petId, api, acquireModel) {
       window.arkPet?.modelFailure?.();
       if (document.querySelector('[data-pet]') === root) window.__petLoadError = root.dataset.error;
       showBubble('模型加载失败', assets?.name || operatorId, root.dataset.error, null);
+      reportReady();
     } finally {
       next?.release();
       // Reusing a cached model and keeping the old one after a failed

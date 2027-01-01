@@ -100,3 +100,21 @@ test('dialog preserves pushed state over delayed replies and prevents repeated i
   ui.events.keydown({ key: 'Escape' });
   assert.equal(ui.calls.at(-1)[0], 'close');
 });
+
+test('incremental errors display both sizes and offer explicit full-package fallback', async () => {
+  const ui = setup(true);
+  await settle();
+  const release = { ...state.release, incremental: true, fullSize: 120 * 1024 ** 2 };
+  ui.push({ phase: 'error', canRetryDownload: true, release });
+  assert.match(ui.querySelector('#update-meta').textContent, /增量包 1\.0 MiB/);
+  assert.match(ui.querySelector('#update-hint').textContent, /完整包.*120\.0 MiB/);
+  assert.equal(ui.button('full').classList.contains('hidden'), false);
+  ui.events.click({ target: ui.button('full') });
+  ui.push({ phase: 'downloading', release: { ...state.release, size: release.fullSize } });
+  await settle();
+  assert.deepEqual(ui.calls, [['full', undefined]]);
+  assert.match(ui.querySelector('#update-meta').textContent, /完整包 120\.0 MiB/);
+  assert.equal(ui.button('full').classList.contains('hidden'), true);
+  ui.push({ phase: 'available', installed: false, portable: true, canIncremental: true });
+  assert.equal(ui.button('download').textContent, '下载完整包 ↗');
+});

@@ -277,7 +277,9 @@ async function unpackTarGz(archivePath, destDir, options = {}) {
       throw new Error(`归档文件路径越界: ${rawPath}`);
     }
     fs.mkdirSync(path.dirname(targetPath), { recursive: true });
-    fs.writeFileSync(targetPath, tarBuffer.subarray(dataStart, dataEnd));
+    const content = tarBuffer.subarray(dataStart, dataEnd);
+    fs.writeFileSync(targetPath, content, { flag: 'wx' });
+    options.onFile?.({ relPath: safePath, content });
   }
 
   return { files, totalBytes };

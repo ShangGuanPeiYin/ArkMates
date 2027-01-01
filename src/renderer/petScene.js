@@ -430,6 +430,10 @@ function createPetScene(width, height) {
     }
     drawLayers();
     for (const actor of visible) {
+      if (actor.onFirstFrame) {
+        actor.onFirstFrame();
+        actor.onFirstFrame = null;
+      }
       if (!actor.onResume) continue;
       const callback = actor.onResume;
       actor.onResume = null;
@@ -481,10 +485,10 @@ function createPetScene(width, height) {
     window.petSurface?.contextLost?.(false);
   }, listener);
 
-  function add({ root, stageWrap, separate, overlayBounds, beforeRender, animating }) {
+  function add({ root, stageWrap, separate, overlayBounds, beforeRender, animating, onFirstFrame }) {
     const stage = new PIXI.Container();
     const actor = {
-      root, stageWrap, stage, separate, overlayBounds, beforeRender, animating, active: false, x: 0,
+      root, stageWrap, stage, separate, overlayBounds, beforeRender, animating, onFirstFrame, active: false, x: 0,
       history: {},
       start(onResume) {
         actor.active = true;

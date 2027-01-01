@@ -7,7 +7,7 @@ function createUpdateManager(options) {
     current, installed, portable, store, fetchRelease, show, hide, changed, open, confirm,
     risks = () => [], isQuiet = async () => false, localChanges = () => '',
     now = Date.now, getUpdater, platform = process.platform, arch = process.arch,
-    runtime = null, userDataDir = '', requestQuit, relaunch,
+    runtime = null, userDataDir = '', requestQuit, relaunch, onCommitError,
   } = options;
   const canIncremental = Boolean(runtime?.runtimeHash && userDataDir);
   const canAuto = installed || canIncremental;
@@ -174,7 +174,10 @@ function createUpdateManager(options) {
       setReminder(0);
       save();
     }
-    if (phase === 'available' && enabled() && canSelfDownload() && data.preferences.autoDownload &&
+    // A failed manifest request or a new runtime must not turn a small
+    // background update into a full installer download without consent.
+    if (phase === 'available' && enabled() && canSelfDownload() && (!canIncremental || data.release.incremental) &&
+        data.preferences.autoDownload &&
         data.cancelledVersion !== data.release.version) {
       void beginDownload(false);
     } else if (!visible || intro) {
@@ -267,6 +270,14 @@ function createUpdateManager(options) {
     emit();
   }
 
+  function selectFullPackage() {
+    const { incremental, fullSize, ...release } = data.release;
+    data.release = { ...release, size: fullSize || 0 };
+    phase = 'available';
+    canRetryDownload = false;
+    error = '';
+  }
+
   async function beginDownload(manual) {
     if (!newer() || stopped || installing || phase === 'ready' || phase === 'downloading') return;
     if (request) {
@@ -276,7 +287,7 @@ function createUpdateManager(options) {
     }
     const version = data.release.version;
     if (!canSelfDownload()) {
-      await open(portable ? downloadUrl(version, target) : releasePage(version));
+      if (manual) await open(portable ? downloadUrl(version, target) : releasePage(version));
       return;
     }
     data.cancelledVersion = '';
@@ -299,6 +310,7 @@ function createUpdateManager(options) {
         deferCommitToQuit: typeof requestQuit === 'function',
         requestQuit,
         relaunch,
+        onCommitError,
         onInstallError: showInstallError,
         onProgress: next => {
           if (stopped || cancelling || phase !== 'downloading') return;
@@ -306,7 +318,7 @@ function createUpdateManager(options) {
           emit();
         },
       });
-      const verified = await download.start(version);
+      const verified = await download.start(version, data.release);
       if (stopped) return;
       if (verified && !cancelling) {
         phase = 'ready';
@@ -318,17 +330,20 @@ function createUpdateManager(options) {
     } catch (err) {
       if (stopped) return;
       if (err?.code === 'FULL_UPDATE_REQUIRED') {
-        phase = 'available';
-        if (data.release) delete data.release.incremental;
-        save();
-        await open(portable ? downloadUrl(version, target) : releasePage(version));
-        return;
+        selectFullPackage();
+      } else {
+        phase = 'error';
+        canRetryDownload = true;
+        if (err?.code === 'UPDATE_SIZE_CHANGED') {
+          data.release = { ...data.release, size: err.size };
+          error = '更新包大小已变化，已暂停下载。请核对新大小后重试。';
+        } else {
+          error = data.release.incremental ? '增量包下载或校验失败。' : '下载或校验失败，请重试或前往发布页手动下载。';
+        }
       }
-      phase = 'error';
-      canRetryDownload = true;
-      error = '下载或校验失败，请重试或前往发布页手动下载。';
       data.cancelledVersion = version;
       save();
+      if (!visible || intro) void notify('offer');
     } finally {
       progress = null;
       cancelling = false;
@@ -425,6 +440,14 @@ function createUpdateManager(options) {
         close();
         break;
       case 'dismiss': close(); break;
+      case 'full':
+        if (phase !== 'error' || !canRetryDownload || !data.release?.incremental) break;
+        selectFullPackage();
+        save();
+        emit();
+        if (installed) void beginDownload(true);
+        else await beginDownload(true);
+        break;
       case 'download':
         if (phase === 'available') {
           if (canSelfDownload()) void beginDownload(true);

@@ -5,6 +5,7 @@ const { isWindowsInstall, summarizeChanges } = require('./updates');
 const { getEffectiveVersion, getLocalRuntime } = require('./appRuntime');
 const { createUpdateManager } = require('./updateManager');
 const { updateFile } = require('./updateState');
+const { relaunchApp } = require('./relaunchApp');
 
 function createUpdateHost({ settings, refreshTray, risks, icon, upgrading, legacyIgnored, isQuiet }) {
   const current = getEffectiveVersion(app);
@@ -79,6 +80,7 @@ function createUpdateHost({ settings, refreshTray, risks, icon, upgrading, legac
     if (state.phase === 'downloading') next = '● 正在下载 v' + version;
     if (state.phase === 'available' && state.ignoredVersion !== version) next = '● 发现新版本 v' + version;
     if (state.phase === 'ready') next = '● 安装更新 v' + version;
+    if (state.phase === 'error' && state.canRetryDownload) next = '● 更新未完成 v' + version;
     if (next !== label) {
       label = next;
       refreshTray();
@@ -95,19 +97,14 @@ function createUpdateHost({ settings, refreshTray, risks, icon, upgrading, legac
     return response === 1;
   }
 
-  function relaunchApp() {
-    if (process.platform === 'linux' && process.env.APPIMAGE) {
-      app.relaunch({ execPath: process.env.APPIMAGE, args: process.argv.slice(1) });
-    } else {
-      app.relaunch();
-    }
-  }
-
   const manager = createUpdateManager({
     current, installed, portable: app.isPackaged && !installed, upgrading, legacyIgnored,
     runtime, userDataDir,
     requestQuit: () => app.quit(),
-    relaunch: relaunchApp,
+    relaunch: () => relaunchApp(app),
+    onCommitError: restarting => dialog.showErrorBox('ArkMates 更新失败', restarting
+      ? '无法启用更新，将重新启动原版本。请在软件设置中重新下载更新。'
+      : '无法启用更新。下次启动后，请在软件设置中重新下载更新。'),
     store: updateFile(path.join(userDataDir, 'update-state.json')),
     fetchRelease: (url, options) => net.fetch(url, options),
     open: url => shell.openExternal(url), getUpdater: () => require('electron-updater').autoUpdater,
@@ -145,9 +142,9 @@ function createUpdateHost({ settings, refreshTray, risks, icon, upgrading, legac
 
   function menuItem() {
     return { label, click: () => {
-      const { phase, ignoredVersion, release } = manager.state();
+      const { phase, ignoredVersion, release, canRetryDownload } = manager.state();
       const pending = phase === 'available' && ignoredVersion !== release?.version;
-      void manager.action(pending || phase === 'ready' || phase === 'downloading' ? 'show' : 'check');
+      void manager.action(pending || canRetryDownload || phase === 'ready' || phase === 'downloading' ? 'show' : 'check');
     } };
   }
 

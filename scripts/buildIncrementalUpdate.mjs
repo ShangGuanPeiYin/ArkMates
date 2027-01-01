@@ -9,6 +9,7 @@ const {
   UPDATE_MANIFEST_FILE,
   buildRuntimeManifest,
   collectBuiltinAssetFiles,
+  computeFileEntriesHash,
   walkFiles,
 } = require('../src/main/runtimeManifest');
 
@@ -43,13 +44,14 @@ export function buildIncrementalArtifacts({ repoRoot = rootDir, outputDir = outD
   const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
   const lock = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package-lock.json'), 'utf8'));
   const assetsDir = path.join(repoRoot, 'assets');
-  const runtime = buildRuntimeManifest({ pkg, lock, assetsDir });
+  const runtime = buildRuntimeManifest({ pkg, lock, assetsDir, mainDir: path.join(repoRoot, 'src', 'main') });
 
   const appFile = `ArkMates-app-${pkg.version}.tar.gz`;
   const assetsFile = `ArkMates-assets-${pkg.version}.tar.gz`;
 
   fs.mkdirSync(outputDir, { recursive: true });
-  const appPack = packTarGz(collectAppEntries(repoRoot), path.join(outputDir, appFile));
+  const appEntries = collectAppEntries(repoRoot);
+  const appPack = packTarGz(appEntries, path.join(outputDir, appFile));
   const assetsPack = packTarGz(collectBuiltinAssetFiles(assetsDir), path.join(outputDir, assetsFile));
 
   const manifest = {
@@ -57,6 +59,7 @@ export function buildIncrementalArtifacts({ repoRoot = rootDir, outputDir = outD
     version: pkg.version,
     runtimeHash: runtime.runtimeHash,
     app: {
+      hash: computeFileEntriesHash(appEntries, { normalizeText: false }),
       file: appFile,
       size: appPack.size,
       sha256: appPack.sha256,

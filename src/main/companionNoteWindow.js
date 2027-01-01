@@ -41,7 +41,11 @@ function createCompanionNoteWindows({ BrowserWindow, dialog, manager, operatorNa
       return { name, text: initial };
     });
     function resumeEditing(error) {
-      if (pendingQuit?.win === win) pendingQuit = null;
+      if (pendingQuit?.win === win) {
+        const { cancel } = pendingQuit;
+        pendingQuit = null;
+        cancel?.();
+      }
       contents.send('note:resume', error);
     }
     contents.ipc.on('note:finish', async (_, save, text) => {
@@ -88,11 +92,11 @@ function createCompanionNoteWindows({ BrowserWindow, dialog, manager, operatorNa
   }
 
   // Resolve one draft at a time before stopping other services or scheduling a restart.
-  function guardQuit(resume) {
+  function guardQuit(resume, cancel) {
     const win = windows.values().next().value;
     if (!win) return false;
     if (!pendingQuit) {
-      pendingQuit = { win, resume };
+      pendingQuit = { win, resume, cancel };
       win.close();
     }
     return true;
