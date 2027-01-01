@@ -21,7 +21,7 @@ module.exports = async ({ appOutDir, packager }) => {
   // inside the application. Verify the copied files in every OS build.
   const pack = path.join('assets', 'furniture');
   for (const file of fs.readdirSync(pack)) {
-    if (!/^(?:NOTICE\.md|manifest\.json|furni_.*\.(?:back|front)\.png)$/.test(file)) continue;
+    if (!/^(?:NOTICE\.md|manifest\.json|furni_.*\.(?:back|front)\.webp)$/.test(file)) continue;
     const source = path.join(pack, file);
     assert.ok(fs.readFileSync(path.join(resources, source)).equals(fs.readFileSync(source)),
       'Furniture pack mismatch: ' + file);

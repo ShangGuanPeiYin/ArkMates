@@ -3,7 +3,7 @@
   <h1>ArkMates</h1>
   <p><strong>AI 等待审批或完成任务时，让《明日方舟》干员提醒你。</strong></p>
   <p><strong><a href="https://www.fromfuture.top/arkmates/">访问 ArkMates 明日方舟桌宠官网</a></strong></p>
-  <p>v2.0.4 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
+  <p>v2.0.5 · Windows 10 / 11 x64 · Ubuntu x64 · macOS arm64 / x64</p>
 </div>
 
 ## 项目目标
@@ -58,7 +58,7 @@ Electron 主进程汇总工具事件并管理窗口。渲染进程通过 PixiJS 
              加载干员模型与动作
 ```
 
-[宿舍家具](./doc/furniture.md)由三维模型离线渲染成透明 PNG。主进程协调固定座位，渲染进程按当前动作对齐座面或床垫。扶手、床栏等前景可以遮挡角色。
+[宿舍家具](./doc/furniture.md)由三维模型离线渲染，使用无损 WebP 保存透明底图和前景。主进程协调固定座位，渲染进程按当前动作对齐座面或床垫。扶手、床栏等前景可以遮挡角色。
 
 ```text
         读取全局和单只桌宠的休息偏好
@@ -71,7 +71,7 @@ Electron 主进程汇总工具事件并管理窗口。渲染进程通过 PixiJS 
                   ↓
        自动作息或手动选择坐卧
                   ↓
-       检查模型动作与本地家具
+       检查模型动作，读取内置无损 WebP 或自定义家具
                   ↓
        ┌──────────┴──────────┐
   随休息出现              固定摆放

@@ -11,6 +11,9 @@ const { registerFurnitureIpc } = require('../src/main/furnitureIpc');
 
 const chair = 'furni_s1_comchair_01', bed = 'furni_s1_bed_01', sofa = 'furni_s1_sofa_01';
 const webp = Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA', 'base64');
+// Two 2×1 lossless WebP layers with different alpha values.
+const builtinBack = Buffer.from('UklGRh4AAABXRUJQVlA4TBEAAAAvAQAAEAfQpypUq5eBiOh/AAA=', 'base64');
+const builtinFront = Buffer.from('UklGRh4AAABXRUJQVlA4TBEAAAAvAQAAEAfQpyZ0q1GBiOh/AAA=', 'base64');
 
 // Synthetic RGBA test images. No artwork is needed to exercise replacement.
 function png(width = 2, alpha = 255) {
@@ -74,11 +77,12 @@ const selected = review => review.rows.filter(row => row.selected).map(row => ro
 const find = (review, file) => review.rows.find(row => row.file === file);
 
 function pack(write) {
-  write(sofa + '.back.png', png(2, 151));
-  write(sofa + '.front.png', png(2, 81));
-  write(chair + '.back.png', png());
-  write(chair + '.front.png', png(3));
-  write(bed + '.back.png', webp);
+  write(sofa + '.back.webp', builtinBack);
+  write(sofa + '.front.webp', builtinFront);
+  write(chair + '.back.webp', builtinBack);
+  write(chair + '.front.webp', webp); // Different size.
+  write(bed + '.back.webp', png()); // Wrong format, even with a leftover PNG.
+  write(bed + '.back.png', png());
   return [
     { id: sofa, seat: .64, bed: .56, pillow: .31, center: .39, front: true, seats: 5, width: 666, sleep: false, name: 'invalid' },
     { id: sofa, seat: .02 },
@@ -87,8 +91,9 @@ function pack(write) {
   ];
 }
 
-test('the optional furniture pack only supplies known PNG pairs and valid contact points, without user writes', async t => {
-  const { call, library, dest, bundle } = setup(t, undefined, pack);
+test('the optional furniture pack only supplies known WebP pairs and valid contact points, without user writes', async t => {
+  const decode = t.mock.fn();
+  const { call, library, dest, bundle } = setup(t, decode, pack);
   const { items } = await call('list');
   assert.equal(library.records.size, 0);
   assert.deepEqual(items.filter(row => row.hasBuiltin).map(row => row.id).sort(), [chair, sofa].sort());
@@ -105,12 +110,14 @@ test('the optional furniture pack only supplies known PNG pairs and valid contac
   assert.equal(row.sleep, true);
   assert.notEqual(row.name, 'invalid');
   assert.ok(!JSON.stringify(row).includes(bundle));
-  for (const [url, alpha] of [[row.back, 151], [row.front, 81]]) {
+  for (const [url, bytes] of [[row.back, builtinBack], [row.front, builtinFront]]) {
     const response = await library.response(new URL(url));
-    assert.equal(response.headers.get('Content-Type'), 'image/png');
-    assert.deepEqual(Buffer.from(await response.arrayBuffer()), png(2, alpha));
+    assert.equal(response.headers.get('Content-Type'), 'image/webp');
+    assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
     assert.equal((await library.response(new URL(url + 'x'))).status, 404);
   }
+  assert.equal(decode.mock.callCount(), 0);
   const single = items.find(row => row.id === chair);
   assert.equal(single.front, '');
   assert.equal(single.sleep, false);
@@ -149,7 +156,9 @@ test('a custom pair shadows all bundled layers and removing it restores the pack
   await call('confirm', pending.token, selected(pending));
   const custom = item();
   assert.ok(custom.front);
-  assert.deepEqual(Buffer.from(await (await library.response(new URL(custom.front))).arrayBuffer()), png(2, 23));
+  const customResponse = await library.response(new URL(custom.front));
+  assert.equal(customResponse.headers.get('Content-Type'), 'image/png');
+  assert.deepEqual(Buffer.from(await customResponse.arrayBuffer()), png(2, 23));
   const restarted = new FurnitureLibrary(dest, undefined, undefined, bundle);
   assert.equal(item(restarted).source, 'custom');
   assert.ok(item(restarted).front);
@@ -172,16 +181,16 @@ test('a custom pair shadows all bundled layers and removing it restores the pack
   assert.equal(room.placements[0].key, 'one');
   assert.equal(store.data.furnitureDefaults.sit, sofa);
   assert.deepEqual(fs.readdirSync(dest), []);
-  assert.deepEqual(fs.readFileSync(path.join(bundle, sofa + '.front.png')), png(2, 81));
+  assert.deepEqual(fs.readFileSync(path.join(bundle, sofa + '.front.webp')), builtinFront);
   assert.deepEqual(fs.readFileSync(front), png(2, 23));
 });
 
 test('restoration checks both bundled images before touching custom files or verification flags', async t => {
   const { call, write, library, store, bundle, dest } = setup(t, undefined, pack);
-  const back = path.join(bundle, sofa + '.back.png');
-  const front = path.join(bundle, sofa + '.front.png');
-  const damaged = png(2, 151);
-  damaged[45] ^= 1; // IDAT damage invisible to the startup header and trailer probe.
+  const back = path.join(bundle, sofa + '.back.webp');
+  const front = path.join(bundle, sofa + '.front.webp');
+  const damaged = Buffer.from(builtinBack);
+  damaged.writeUInt32LE(16, 16); // Trailing data invisible to the startup header probe.
   fs.writeFileSync(back, damaged);
   library.scan();
   assert.equal(library.items().find(row => row.id === sofa).source, 'builtin');
@@ -197,20 +206,27 @@ test('restoration checks both bundled images before touching custom files or ver
     assert.equal(store.data.furnitureRoom.tuning[0].verified, true);
   };
   await check(/内置底图缺失或损坏.*已保留/);
-  fs.writeFileSync(back, png(2, 151));
+  fs.writeFileSync(back, builtinBack);
   fs.unlinkSync(front);
   await check(/内置前层缺失或损坏.*已保留/);
   library.scan();
   await check(/内置前层缺失或损坏.*已保留/);
-  fs.writeFileSync(front, png(3, 81));
+  fs.writeFileSync(front, webp);
   library.scan();
   await check(/内置前层缺失或损坏.*已保留/);
-  fs.writeFileSync(front, png(2, 81));
+  fs.writeFileSync(front, builtinFront);
   library.scan();
-  library.decodePng = bytes => ({ isEmpty: () => bytes.equals(png(2, 81)) });
+  library.decodePng = () => { throw new Error('WebP passed to PNG decoder'); };
+  library.decodeWebP = async bytes => !bytes.equals(builtinFront);
   await check(/内置前层缺失或损坏.*已保留/);
-  library.decodePng = () => ({ isEmpty: () => false });
+  const decoded = [];
+  library.decodeWebP = async (bytes, info) => {
+    assert.deepEqual(info, { type: 'image/webp', w: 2, h: 1 });
+    decoded.push(bytes);
+    return true;
+  };
   assert.equal((await call('remove', sofa, 'back')).message, '已恢复内置图');
+  assert.deepEqual(decoded, [builtinBack, builtinFront]);
   assert.equal(store.data.furnitureRoom.tuning[0].verified, false);
 });
 

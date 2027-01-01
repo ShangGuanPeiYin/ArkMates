@@ -176,6 +176,10 @@ async function discardBackup(file) {
   if (file) await fs.promises.unlink(file).catch(e => console.warn('清理旧家具前层失败', e.code));
 }
 
+function builtinFile(directory, id, layer) {
+  return path.join(directory, id + '.' + layer + '.webp');
+}
+
 function loadBuiltins(directory) {
   const result = new Map();
   let manifest;
@@ -189,8 +193,8 @@ function loadBuiltins(directory) {
   for (const entry of manifest.items) {
     const id = entry?.id;
     if (!byId.has(id) || result.has(id)) continue;
-    const back = probe(path.join(directory, id + '.back.png'));
-    if (back?.type !== 'image/png') continue;
+    const back = probe(builtinFile(directory, id, 'back'));
+    if (back?.type !== 'image/webp') continue;
     // Only these contact points are pack metadata. Names, capabilities,
     // seat count and width still come from the trusted catalog and profile.
     const suggestions = {};
@@ -201,8 +205,8 @@ function loadBuiltins(directory) {
     }
     const record = { back: imageRecord(id, 'back', back), suggestions };
     if (entry.front === true) {
-      const front = probe(path.join(directory, id + '.front.png'));
-      if (front?.type === 'image/png' && sameSize(back, front)) record.front = imageRecord(id, 'front', front);
+      const front = probe(builtinFile(directory, id, 'front'));
+      if (front?.type === 'image/webp' && sameSize(back, front)) record.front = imageRecord(id, 'front', front);
       else record.missingFront = true;
     }
     result.set(id, record);
@@ -278,12 +282,12 @@ class FurnitureLibrary {
   async readLayer(id, layer, record) {
     const builtin = this.builtins.get(id) === record;
     if (builtin && !fs.lstatSync(this.builtinDirectory).isDirectory()) throw new Error('内置图库不可用');
-    const target = builtin ? path.join(this.builtinDirectory, id + '.' + layer + '.png') : this.local(id, layer);
+    const target = builtin ? builtinFile(this.builtinDirectory, id, layer) : this.local(id, layer);
     const bytes = await readLocal(target);
     const info = inspect(bytes);
     const expected = record[layer];
     if (info.type !== expected.type || !sameSize(expected, info)) throw new Error('图片已变化');
-    return bytes;
+    return { bytes, info };
   }
 
   async response(url) {
@@ -292,7 +296,7 @@ class FurnitureLibrary {
     const image = record?.[layer];
     if (!image?.url || url.href !== image.url) return new Response(null, { status: 404 });
     try {
-      const bytes = await this.readLayer(id, layer, record);
+      const { bytes } = await this.readLayer(id, layer, record);
       return new Response(bytes, { headers: {
         'Content-Type': image.type, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store',
       } });
@@ -301,7 +305,11 @@ class FurnitureLibrary {
     }
   }
 
-  checkedPng(bytes) {
+  async checkedImage(bytes, info) {
+    if (info.type === 'image/webp') {
+      if (this.decodeWebP && !await this.decodeWebP(bytes, info)) throw new Error('无法解码 WebP 图片');
+      return;
+    }
     if (!this.decodePng) return;
     const decoded = this.decodePng(bytes);
     if (!decoded || decoded.isEmpty?.()) throw new Error('无法解码 PNG 图片');
@@ -311,10 +319,7 @@ class FurnitureLibrary {
   async readSource(source, withWarnings = false) {
     const bytes = await readLocal(source);
     const info = inspect(bytes);
-    const decoded = info.type === 'image/png' ? this.checkedPng(bytes) : undefined;
-    if (info.type === 'image/webp' && this.decodeWebP && !await this.decodeWebP(bytes, info)) {
-      throw new Error('无法解码 WebP 图片');
-    }
+    const decoded = await this.checkedImage(bytes, info);
     return { bytes, info, warning: withWarnings ? transparency(bytes, info, decoded) : '' };
   }
 
@@ -386,7 +391,8 @@ class FurnitureLibrary {
       for (const key of layers) {
         if (!builtin[key]) continue;
         try {
-          this.checkedPng(await this.readLayer(id, key, builtin));
+          const { bytes, info } = await this.readLayer(id, key, builtin);
+          await this.checkedImage(bytes, info);
         } catch {
           throw new Error('内置' + (key === 'back' ? '底图' : '前层') + '缺失或损坏，已保留自定义图片。请修复内置资源后重试');
         }
