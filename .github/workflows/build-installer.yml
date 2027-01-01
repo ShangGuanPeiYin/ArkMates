@@ -1,0 +1,75 @@
+name: Build ArkMates Online Installer
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'installer/**'
+      - 'tests/onlineInstaller.test.js'
+      - 'assets/icon.ico'
+      - '.github/workflows/build-installer.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'installer/**'
+      - 'tests/onlineInstaller.test.js'
+      - 'assets/icon.ico'
+      - '.github/workflows/build-installer.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build Windows Online Installer (.NET 4.8 single-file EXE)
+        shell: pwsh
+        run: .\installer\windows\build.ps1 -OutDir dist-installer
+      - name: Run automated online installer tests
+        run: node --test tests/onlineInstaller.test.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arkmates-online-installer-windows
+          path: |
+            dist-installer/ArkMates-Online-Setup.exe
+            installer/installer-config.json
+          if-no-files-found: error
+
+  test-macos-installer:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Validate macOS Bash 3.2 syntax and run tests
+        run: |
+          /bin/bash -n installer/macos/install.sh
+          /bin/bash -n installer/macos/ArkMates-Online-Install.command
+          chmod 0755 installer/macos/install.sh installer/macos/ArkMates-Online-Install.command
+          node --test tests/onlineInstaller.test.js
+      - name: Package macOS launcher with executable permissions preserved
+        run: |
+          mkdir -p dist-macos-installer
+          ditto -c -k --keepParent installer/macos/ArkMates-Online-Install.command dist-macos-installer/ArkMates-Online-Install-macOS.zip
+          cp installer/macos/install.sh dist-macos-installer/install.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arkmates-online-installer-macos
+          path: |
+            dist-macos-installer/ArkMates-Online-Install-macOS.zip
+            dist-macos-installer/install.sh
+          if-no-files-found: error

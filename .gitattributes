@@ -3,3 +3,5 @@ assets/**/*.json text eol=lf
 assets/**/*.md text eol=lf
 assets/**/*.svg text eol=lf
 scripts/*.sh text eol=lf
+installer/macos/*.sh text eol=lf
+installer/macos/*.command text eol=lf
