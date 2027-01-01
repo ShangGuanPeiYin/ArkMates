@@ -1,0 +1,5 @@
+# Enforce consistent LF line endings for text assets & shell scripts across Windows/macOS/Linux
+assets/**/*.json text eol=lf
+assets/**/*.md text eol=lf
+assets/**/*.svg text eol=lf
+scripts/*.sh text eol=lf

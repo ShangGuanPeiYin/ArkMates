@@ -12,6 +12,7 @@ verify_app() {
   codesign --verify --deep --strict --verbose=2 "$app"
   lipo "$app/Contents/MacOS/ArkMates" -verify_arch "$arch"
   test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$version"
+  test -f "$app/Contents/Resources/runtime-manifest.json"
   if [[ "$arch" == "$(uname -m)" ]]; then
     ELECTRON_RUN_AS_NODE=1 "$app/Contents/MacOS/ArkMates" -p 'process.versions.electron'
   fi

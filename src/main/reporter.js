@@ -1,6 +1,7 @@
 'use strict';
 
 const { report } = require('./reportSchema');
+const { getEffectiveVersion } = require('./appRuntime');
 const endpoint = require('./reportEndpoint.json');
 const { openReportWindow } = require('./reportWindow');
 
@@ -32,7 +33,7 @@ function installReporter(host, url = endpoint.url, post = fetch) {
   app.on('before-quit', event => { quitting = !event?.defaultPrevented; });
 
   async function offer(event, reason, exitCode) {
-    const data = report({ version: app.getVersion(), platform: process.platform, arch: process.arch, event, reason });
+    const data = report({ version: getEffectiveVersion(app), platform: process.platform, arch: process.arch, event, reason });
     const key = event + '/' + reason;
     if (!data || busy || quitting || seen.has(key)) return;
     seen.add(key);

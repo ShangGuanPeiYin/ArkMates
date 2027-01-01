@@ -2,12 +2,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { app, BrowserWindow, dialog, ipcMain, net, powerMonitor, screen, shell } = require('electron');
 const { isWindowsInstall, summarizeChanges } = require('./updates');
+const { getEffectiveVersion, getLocalRuntime } = require('./appRuntime');
 const { createUpdateManager } = require('./updateManager');
 const { updateFile } = require('./updateState');
 
 function createUpdateHost({ settings, refreshTray, risks, icon, upgrading, legacyIgnored, isQuiet }) {
-  const current = app.getVersion();
+  const current = getEffectiveVersion(app);
   const installed = isWindowsInstall(app.isPackaged, process.platform, process.execPath);
+  const runtime = getLocalRuntime(app);
+  const userDataDir = app.getPath('userData');
   let popup, quitting = false, locked = false, suspended = false;
   let label = '检查更新', cachedNotes;
 
@@ -92,9 +95,20 @@ function createUpdateHost({ settings, refreshTray, risks, icon, upgrading, legac
     return response === 1;
   }
 
+  function relaunchApp() {
+    if (process.platform === 'linux' && process.env.APPIMAGE) {
+      app.relaunch({ execPath: process.env.APPIMAGE, args: process.argv.slice(1) });
+    } else {
+      app.relaunch();
+    }
+  }
+
   const manager = createUpdateManager({
     current, installed, portable: app.isPackaged && !installed, upgrading, legacyIgnored,
-    store: updateFile(path.join(app.getPath('userData'), 'update-state.json')),
+    runtime, userDataDir,
+    requestQuit: () => app.quit(),
+    relaunch: relaunchApp,
+    store: updateFile(path.join(userDataDir, 'update-state.json')),
     fetchRelease: (url, options) => net.fetch(url, options),
     open: url => shell.openExternal(url), getUpdater: () => require('electron-updater').autoUpdater,
     isQuiet,
@@ -150,6 +164,8 @@ function createUpdateHost({ settings, refreshTray, risks, icon, upgrading, legac
     },
     installOnQuit: () => manager.state().installOnQuit,
     install: () => manager.action('install'),
+    commitOnQuit: () => manager.commitOnQuit(),
+    cancelPendingInstall: () => manager.cancelPendingInstall(),
   };
 }
 

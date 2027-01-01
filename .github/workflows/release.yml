@@ -23,6 +23,7 @@ jobs:
         shell: bash
       - run: npm test
       - run: npm run dist:win
+      - run: node scripts/buildIncrementalUpdate.mjs dist
       - name: Verify and collect windows packages
         shell: pwsh
         run: |
@@ -36,9 +37,15 @@ jobs:
             "ArkMates-Setup-$version.exe.blockmap"
             "ArkMates-$version-win-x64.zip"
             "latest.yml"
+            "ArkMates-app-$version.tar.gz"
+            "ArkMates-assets-$version.tar.gz"
+            "update-manifest.json"
           )
           if (!(Test-Path -LiteralPath "dist/win-unpacked/resources/app-update.yml")) {
             throw "Missing Windows updater configuration"
+          }
+          if (!(Test-Path -LiteralPath "dist/win-unpacked/resources/runtime-manifest.json")) {
+            throw "Missing Windows runtime manifest"
           }
           foreach ($file in $files) {
             $item = Get-Item -LiteralPath "dist/$file" -ErrorAction Stop
@@ -78,6 +85,9 @@ jobs:
             "ArkMates-$version-linux-amd64.deb"
             "ArkMates-$version-linux-x86_64.AppImage"
           )
+          if (!(Test-Path -LiteralPath "dist/linux-unpacked/resources/runtime-manifest.json")) {
+            throw "Missing Linux runtime manifest"
+          }
           foreach ($file in $files) {
             $item = Get-Item -LiteralPath "dist/$file" -ErrorAction Stop
             if (!$item.Length) { throw "Empty package $file" }

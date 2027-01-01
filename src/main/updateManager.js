@@ -7,12 +7,18 @@ function createUpdateManager(options) {
     current, installed, portable, store, fetchRelease, show, hide, changed, open, confirm,
     risks = () => [], isQuiet = async () => false, localChanges = () => '',
     now = Date.now, getUpdater, platform = process.platform, arch = process.arch,
+    runtime = null, userDataDir = '', requestQuit, relaunch,
   } = options;
+  const canIncremental = Boolean(runtime?.runtimeHash && userDataDir);
+  const canAuto = installed || canIncremental;
   const target = { installed, platform, arch, appImage: !!process.env.APPIMAGE };
   const data = loadState(store.read(), {
-    ...options, target: [installed, portable, platform, arch, target.appImage].join('/'),
+    ...options,
+    canIncremental,
+    target: [installed, portable, platform, arch, target.appImage, canIncremental ? 'inc' : ''].join('/'),
   });
   const newer = () => data.release && semver.gt(data.release.version, current);
+  const canSelfDownload = () => installed || (canIncremental && data.release?.incremental === true);
   const enabled = () => data.preferences.periodic || data.preferences.startup;
   const interval = () => data.preferences.intervalHours * HOUR;
   const ignored = () => newer() && data.ignoredVersion === data.release.version;
@@ -28,7 +34,7 @@ function createUpdateManager(options) {
   function state(popup = false) {
     const showingIntro = popup && intro;
     return {
-      current, installed, portable, preferences: { ...data.preferences },
+      current, installed, portable, canIncremental, preferences: { ...data.preferences },
       lastCheckedAt: data.lastCheckedAt, ignoredVersion: data.ignoredVersion,
       snoozedUntil: data.snoozedUntil,
       release: showingIntro ? upToDate() : data.release,
@@ -168,7 +174,7 @@ function createUpdateManager(options) {
       setReminder(0);
       save();
     }
-    if (phase === 'available' && enabled() && installed && data.preferences.autoDownload &&
+    if (phase === 'available' && enabled() && canSelfDownload() && data.preferences.autoDownload &&
         data.cancelledVersion !== data.release.version) {
       void beginDownload(false);
     } else if (!visible || intro) {
@@ -205,7 +211,11 @@ function createUpdateManager(options) {
     job.promise = (async () => {
       let release;
       try {
-        release = await latestRelease(fetchRelease, { ...target, signal: job.controller.signal });
+        release = await latestRelease(fetchRelease, {
+          ...target,
+          ...(canIncremental ? { current, runtime, userDataDir } : {}),
+          signal: job.controller.signal,
+        });
       } catch {
         if (stopped || request !== job) return;
         request = null;
@@ -265,7 +275,7 @@ function createUpdateManager(options) {
       request = null;
     }
     const version = data.release.version;
-    if (!installed) {
+    if (!canSelfDownload()) {
       await open(portable ? downloadUrl(version, target) : releasePage(version));
       return;
     }
@@ -282,6 +292,13 @@ function createUpdateManager(options) {
     try {
       download ??= createUpdateDownload({
         getUpdater,
+        fetchFile: fetchRelease,
+        userDataDir,
+        localRuntime: runtime,
+        canFullInstall: installed,
+        deferCommitToQuit: typeof requestQuit === 'function',
+        requestQuit,
+        relaunch,
         onInstallError: showInstallError,
         onProgress: next => {
           if (stopped || cancelling || phase !== 'downloading') return;
@@ -298,8 +315,15 @@ function createUpdateManager(options) {
         data.cancelledVersion = version;
         save();
       }
-    } catch {
+    } catch (err) {
       if (stopped) return;
+      if (err?.code === 'FULL_UPDATE_REQUIRED') {
+        phase = 'available';
+        if (data.release) delete data.release.incremental;
+        save();
+        await open(portable ? downloadUrl(version, target) : releasePage(version));
+        return;
+      }
       phase = 'error';
       canRetryDownload = true;
       error = '下载或校验失败，请重试或前往发布页手动下载。';
@@ -316,7 +340,7 @@ function createUpdateManager(options) {
 
   function changePreferences(patch) {
     const previous = data.preferences;
-    data.preferences = preferences(patch, installed, previous);
+    data.preferences = preferences(patch, canAuto, previous);
     if (!data.preferences.startup && !semver.lt(data.seenVersion, current)) bootAt = 0;
     if (previous.periodic !== data.preferences.periodic ||
         previous.intervalHours !== data.preferences.intervalHours) {
@@ -403,7 +427,7 @@ function createUpdateManager(options) {
       case 'dismiss': close(); break;
       case 'download':
         if (phase === 'available') {
-          if (installed) void beginDownload(true);
+          if (canSelfDownload()) void beginDownload(true);
           else await beginDownload(true);
         }
         break;
@@ -415,7 +439,7 @@ function createUpdateManager(options) {
         }
         break;
       case 'retry':
-        if (canRetryDownload && installed) void beginDownload(true);
+        if (canRetryDownload && canSelfDownload()) void beginDownload(true);
         else void check(true);
         break;
       case 'log': await open(releasePage(state(popup).release?.version || current)); break;
@@ -444,7 +468,20 @@ function createUpdateManager(options) {
     if (phase === 'downloading') download?.cancel();
   }
 
-  return { start, stop, state, action, check, pause };
+  function cancelPendingInstall() {
+    if (download?.cancelPendingInstall?.()) {
+      installing = false;
+      emit();
+      return true;
+    }
+    return false;
+  }
+
+  return {
+    start, stop, state, action, check, pause,
+    commitOnQuit: () => download?.commitOnQuit?.(),
+    cancelPendingInstall,
+  };
 }
 
 module.exports = { createUpdateManager };

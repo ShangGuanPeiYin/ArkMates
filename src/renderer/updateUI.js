@@ -25,8 +25,12 @@ function updateProgress(state) {
 function updateText(state) {
   const { phase, installed, portable, release, canRetryDownload, installOnQuit } = state;
   const version = release?.version ? 'v' + release.version : '';
-  const download = installed ? '下载更新' : portable ? '下载新版本 ↗' : '前往发布页 ↗';
-  const hint = installed ? '下载并校验完成后，你可以选择安装时间。'
+  const incremental = !!release?.incremental;
+  const canDownload = installed || incremental;
+  const download = canDownload ? (incremental ? '增量更新' : '下载更新') : portable ? '下载新版本 ↗' : '前往发布页 ↗';
+  const hint = incremental
+    ? '仅下载变更的增量文件，校验通过后重启即可生效。'
+    : installed ? '下载并校验完成后，你可以选择安装时间。'
     : portable ? '将在浏览器中打开适合当前系统的下载链接。' : '当前为源码运行，请前往发布页查看更新。';
   switch (phase) {
     case 'available':
@@ -64,7 +68,8 @@ function bindUpdateUI(root, api = window.arkPet) {
   let revision = 0;
 
   function renderPanel(text) {
-    const { release, phase, lastCheckedAt, ignoredVersion, snoozedUntil, installed } = state;
+    const { release, phase, lastCheckedAt, ignoredVersion, snoozedUntil, installed, canIncremental } = state;
+    const canAuto = installed || !!canIncremental;
     const downloading = phase === 'downloading';
     const ready = phase === 'ready';
     byId('version').textContent = 'v' + state.current;
@@ -81,7 +86,7 @@ function bindUpdateUI(root, api = window.arkPet) {
     action('show').disabled = !!state.installing;
     action('check').disabled = phase === 'checking' || downloading || ready;
     action('check').textContent = phase === 'checking' ? '检查中…' : phase === 'error' ? '重新检查' : '检查更新';
-    visible(byId('auto'), installed);
+    visible(byId('auto'), canAuto);
     for (const field of fields) {
       const key = field.dataset.preference;
       if (key === 'intervalHours') {
@@ -89,7 +94,7 @@ function bindUpdateUI(root, api = window.arkPet) {
         field.disabled = pending.has('preferences') || !state.preferences.periodic;
       } else {
         field.checked = !!state.preferences[key];
-        field.disabled = pending.has('preferences') || (key === 'autoDownload' && !installed);
+        field.disabled = pending.has('preferences') || (key === 'autoDownload' && !canAuto);
       }
     }
   }
@@ -103,10 +108,10 @@ function bindUpdateUI(root, api = window.arkPet) {
   }
 
   function renderDialog(text) {
-    const { release, phase, current, risks = [], installed, error, installOnQuit } = state;
+    const { release, phase, current, risks = [], installed, canIncremental, error, installOnQuit } = state;
     const offer = phase === 'available';
     const downloading = phase === 'downloading';
-    const ready = phase === 'ready' && installed;
+    const ready = phase === 'ready' && (installed || !!canIncremental || !!release?.incremental);
     const showRelease = offer || downloading || ready;
     const notes = offer || phase === 'current' || phase === 'updated';
     const version = showRelease ? release?.version : current;
@@ -118,7 +123,9 @@ function bindUpdateUI(root, api = window.arkPet) {
     if (sameRelease && release.publishedAt && Number.isFinite(Date.parse(release.publishedAt))) {
       meta.push(new Date(release.publishedAt).toLocaleDateString() + ' 发布');
     }
-    if (showRelease && release?.size) meta.push(formatUpdateBytes(release.size));
+    if (showRelease && release?.size) {
+      meta.push((release.incremental ? '增量包 ' : '') + formatUpdateBytes(release.size));
+    }
     byId('meta').textContent = meta.join(' · ');
     byId('hint').textContent = text.hint;
     visible(byId('notes'), notes);

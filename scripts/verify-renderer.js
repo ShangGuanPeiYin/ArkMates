@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const asar = require('@electron/asar');
+const { buildRuntimeManifest, writeRuntimeManifest } = require('../src/main/runtimeManifest');
 
 // The renderer loads browser bundles directly. Check the actual archive on every platform.
 module.exports = async ({ appOutDir, packager }) => {
@@ -26,4 +27,12 @@ module.exports = async ({ appOutDir, packager }) => {
     assert.ok(fs.readFileSync(path.join(resources, source)).equals(fs.readFileSync(source)),
       'Furniture pack mismatch: ' + file);
   }
+  // Stamp the base runtime & assets fingerprint so future incremental updates
+  // can verify compatibility without modifying the installed application bundle.
+  const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../package.json'), 'utf8'));
+  const lock = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../package-lock.json'), 'utf8'));
+  const expected = buildRuntimeManifest({ pkg, lock, assetsDir: path.resolve(__dirname, '../assets') });
+  const actual = buildRuntimeManifest({ pkg, lock, assetsDir: path.join(resources, 'assets') });
+  assert.equal(actual.assetsHash, expected.assetsHash, 'Packaged built-in assets hash mismatch');
+  writeRuntimeManifest(resources, actual);
 };

@@ -1,6 +1,16 @@
 const fs = require('fs');
 const path = require('path');
 const semver = require('semver');
+const { activateStagedUpdate } = require('./appRuntime');
+const {
+  UPDATE_MANIFEST_FILE,
+  appArchiveName,
+  assetsArchiveName,
+  fetchUpdateManifest,
+  planIncrementalUpdate,
+  stageIncrementalUpdate,
+  verifyStagedUpdate,
+} = require('./incrementalUpdate');
 
 const repo = 'ShangGuanPeiYin/ArkMates';
 const api = `https://api.github.com/repos/${repo}/releases/latest`;
@@ -98,12 +108,43 @@ async function latestRelease(fetchRelease, options = {}) {
     throw new Error('新版本文件尚未上传完成，请稍后重试');
   }
   const date = Date.parse(release.published_at);
-  return {
+  const publishedAt = Number.isFinite(date) ? new Date(date).toISOString() : '';
+  const baseInfo = {
     version,
     changes: summarizeChanges(release.body),
-    publishedAt: Number.isFinite(date) ? new Date(date).toISOString() : '',
+    publishedAt,
     size: file?.size || 0,
   };
+
+  const isNewerThanCurrent = !options.current || !semver.valid(options.current) || semver.gt(version, options.current);
+  const hasIncrementalAssets = Boolean(
+    isNewerThanCurrent &&
+    options.runtime?.runtimeHash &&
+    assets.some(asset => asset.name === UPDATE_MANIFEST_FILE) &&
+    assets.some(asset => asset.name === appArchiveName(version)) &&
+    assets.some(asset => asset.name === assetsArchiveName(version))
+  );
+  if (hasIncrementalAssets) {
+    try {
+      const manifest = await fetchUpdateManifest(fetchRelease, downloadBase(version), version, options.signal);
+      const plan = planIncrementalUpdate({
+        manifest,
+        localRuntime: options.runtime,
+        userDataDir: options.userDataDir,
+      });
+      if (plan) {
+        return {
+          ...baseInfo,
+          size: plan.totalSize,
+          incremental: true,
+        };
+      }
+    } catch (error) {
+      if (options.signal?.aborted) throw error;
+    }
+  }
+
+  return baseInfo;
 }
 
 function checkManifest(result, version) {
@@ -118,12 +159,48 @@ function checkManifest(result, version) {
   return file.url;
 }
 
-function createUpdateDownload({ getUpdater, onProgress, onInstallError }) {
+function createUpdateDownload({
+  getUpdater, fetchFile, userDataDir, localRuntime, canFullInstall = true,
+  deferCommitToQuit = false, requestQuit, relaunch, onProgress, onInstallError,
+}) {
   let active = null;
   let ready = null;
   let installing = false;
 
   async function download(task) {
+    if (fetchFile && userDataDir && localRuntime?.runtimeHash) {
+      let plan = null;
+      try {
+        const manifest = await fetchUpdateManifest(fetchFile, downloadBase(task.version), task.version, task.controller.signal);
+        if (task.cancelled) return false;
+        plan = planIncrementalUpdate({ manifest, localRuntime, userDataDir });
+      } catch (error) {
+        if (task.cancelled) return false;
+        if (!canFullInstall) throw error;
+      }
+      if (plan) {
+        const staged = await stageIncrementalUpdate({
+          plan,
+          downloadBaseUrl: downloadBase(task.version),
+          userDataDir,
+          fetchFile,
+          signal: task.controller.signal,
+          onProgress: next => {
+            if (task.cancelled || task !== active) return;
+            onProgress?.(next);
+          },
+        });
+        if (task.cancelled) return false;
+        ready = { kind: 'incremental', staged, installOnQuit: false };
+        return true;
+      }
+      if (!canFullInstall) {
+        const err = new Error('当前版本包含底层运行环境更新，请前往发布页下载完整安装包');
+        err.code = 'FULL_UPDATE_REQUIRED';
+        throw err;
+      }
+    }
+
     const updater = getUpdater();
     updater.autoDownload = false;
     updater.autoInstallOnAppQuit = false;
@@ -158,7 +235,7 @@ function createUpdateDownload({ getUpdater, onProgress, onInstallError }) {
       if (!Array.isArray(paths) || paths.length !== 1 || path.win32.basename(paths[0]) !== file) {
         throw new Error('下载的安装包与目标版本不符');
       }
-      ready = updater;
+      ready = { kind: 'full', updater };
       return true;
     } finally {
       updater.off('download-progress', progress);
@@ -171,9 +248,10 @@ function createUpdateDownload({ getUpdater, onProgress, onInstallError }) {
       return Promise.reject(new Error('已有更新正在下载'));
     }
     if (installing) return Promise.reject(new Error('更新正在安装'));
-    if (ready) ready.autoInstallOnAppQuit = false;
+    if (ready?.kind === 'full') ready.updater.autoInstallOnAppQuit = false;
+    if (ready?.kind === 'incremental') ready.installOnQuit = false;
     ready = null;
-    const task = { version, cancelled: false, token: null };
+    const task = { version, cancelled: false, token: null, controller: new AbortController() };
     active = task;
     task.promise = download(task).catch(error => {
       if (task.cancelled) return false;
@@ -185,6 +263,7 @@ function createUpdateDownload({ getUpdater, onProgress, onInstallError }) {
   function cancel() {
     if (!active || active.cancelled) return;
     active.cancelled = true;
+    active.controller?.abort();
     active.token?.cancel();
   }
 
@@ -193,22 +272,81 @@ function createUpdateDownload({ getUpdater, onProgress, onInstallError }) {
       if (enabled) throw new Error('安装包尚未准备好');
       return;
     }
-    ready.autoInstallOnAppQuit = enabled === true;
-    if (!ready.autoInstallOnAppQuit) return;
+    if (ready.kind === 'incremental') {
+      ready.installOnQuit = enabled === true;
+      return;
+    }
+    const { updater } = ready;
+    updater.autoInstallOnAppQuit = enabled === true;
+    if (!updater.autoInstallOnAppQuit) return;
     try {
       // BaseUpdater 6.8.11 registers its quit listener at download completion
       // only if already opted in. Register it now, after explicit consent.
       // It rechecks the flag and requires a successful exit before installing.
-      ready.addQuitHandler();
+      updater.addQuitHandler();
     } catch (error) {
-      ready.autoInstallOnAppQuit = false;
+      updater.autoInstallOnAppQuit = false;
       throw error;
     }
   }
 
+  function commitOnQuit() {
+    if (!ready || ready.kind !== 'incremental') return false;
+    const shouldRelaunch = Boolean(ready.pendingInstall);
+    const shouldCommit = shouldRelaunch || Boolean(ready.installOnQuit);
+    if (!shouldCommit) return false;
+    ready.pendingInstall = false;
+    ready.installOnQuit = false;
+    try {
+      if (!verifyStagedUpdate(ready.staged)) {
+        ready = null;
+        return false;
+      }
+      activateStagedUpdate(ready.staged);
+      if (shouldRelaunch) relaunch?.();
+      return true;
+    } catch (error) {
+      console.warn('提交增量更新失败:', error?.message || error);
+      return false;
+    }
+  }
+
+  function cancelPendingInstall() {
+    if (!ready || ready.kind !== 'incremental' || !ready.pendingInstall) return false;
+    ready.pendingInstall = false;
+    installing = false;
+    return true;
+  }
+
   function install() {
     if (!ready || installing) throw new Error('安装包尚未准备好');
-    const updater = ready;
+    if (ready.kind === 'incremental') {
+      const staged = ready.staged;
+      ready.installOnQuit = false;
+      if (!verifyStagedUpdate(staged)) {
+        ready = null;
+        throw new Error('本地安装包已失效，请重新下载');
+      }
+      installing = true;
+      try {
+        if (deferCommitToQuit) {
+          ready.pendingInstall = true;
+          if (typeof requestQuit !== 'function') throw new Error('无法退出应用程序');
+          requestQuit();
+        } else {
+          activateStagedUpdate(staged);
+          if (typeof relaunch !== 'function') throw new Error('无法重启应用程序');
+          relaunch();
+        }
+      } catch (error) {
+        ready.pendingInstall = false;
+        installing = false;
+        ready = null;
+        throw error;
+      }
+      return;
+    }
+    const { updater } = ready;
     updater.autoInstallOnAppQuit = false;
     // A user can postpone a verified download for days. If the cache has
     // been cleaned, keep ArkMates open so they can retry the download.
@@ -241,7 +379,7 @@ function createUpdateDownload({ getUpdater, onProgress, onInstallError }) {
     }
   }
 
-  return { start, cancel, install, setInstallOnQuit };
+  return { start, cancel, install, setInstallOnQuit, commitOnQuit, cancelPendingInstall };
 }
 
 module.exports = {

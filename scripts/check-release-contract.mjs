@@ -12,9 +12,10 @@ assert.doesNotMatch(readme, /github\.com\/[^/]+\/ArkMates\/releases\/(?:download
 if (process.argv[2]) assert.equal(process.argv[2], 'v' + version, 'Tag must match package version');
 const expected = [
   'ArkMates-Setup-$version.exe', 'ArkMates-$version-win-x64.zip',
+  'ArkMates-app-$version.tar.gz', 'ArkMates-assets-$version.tar.gz', 'update-manifest.json',
   'ArkMates-$version-linux-amd64.deb','ArkMates-$version-linux-x86_64.AppImage',
   ...['arm64','x64'].flatMap(arch => ['dmg','zip'].map(ext => 'ArkMates-$version-mac-'+arch+'.'+ext))
 ];
 const workflow = read('.github/workflows/release.yml');
 for (const file of expected) assert.ok(workflow.includes('"'+file+'"'), 'Missing package definition: '+file);
-console.log('Version, README and 8 package definitions verified:', version);
+console.log('Version, README, 8 platform packages and 3 incremental update definitions verified:', version);

@@ -32,7 +32,7 @@ const date = n => Number.isSafeInteger(n) && n > 0 && n < 8640000000000000 ? n :
 
 // Keep update metadata out of the per-actor config broadcasts. Never persist
 // a URL, installer path, progress tick or consent to install across processes.
-function loadState(saved, { current, installed, legacyIgnored, upgrading, target }) {
+function loadState(saved, { current, installed, canIncremental = false, legacyIgnored, upgrading, target }) {
   const same = saved?.target === target;
   const cached = same && saved.release;
   const release = cached && stable(cached.version) && semver.gte(cached.version, current) ? {
@@ -40,12 +40,13 @@ function loadState(saved, { current, installed, legacyIgnored, upgrading, target
     changes: typeof cached.changes === 'string' ? cached.changes.slice(0, 640) : '',
     publishedAt: typeof cached.publishedAt === 'string' ? cached.publishedAt.slice(0, 40) : '',
     size: date(cached.size),
+    ...(cached.incremental === true ? { incremental: true } : {}),
   } : null;
   const ignored = saved?.ignoredVersion ?? legacyIgnored;
   const previous = saved?.seenVersion;
   return {
     target,
-    preferences: preferences(saved?.preferences, installed),
+    preferences: preferences(saved?.preferences, installed || canIncremental),
     lastCheckedAt: release ? date(saved.lastCheckedAt) : 0,
     release,
     ignoredVersion: stable(ignored) && semver.gt(ignored, current) ? ignored : '',

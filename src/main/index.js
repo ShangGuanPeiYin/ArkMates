@@ -11,6 +11,7 @@ const { defaultAssetRoot, loadAssetLibrary, targetCatalog } = require('./assetRo
 const { createAssetLocation } = require('./assetLocation');
 const { createLoginStartup } = require('./loginStartup');
 const { createUpdateHost } = require('./updateHost');
+const { getBuiltinAssetsDir, getBuiltinResourcesDir, markBootHealthy } = require('./appRuntime');
 const { AudioCache, AUDIO_EXTENSIONS, audioRoot, cachePath, customAudioPath } = require('./audioCache');
 const { chatShortcutEnabled, syncChatShortcut, chatMenuLabel } = require('./chatShortcut');
 const { createPetShortcut } = require('./petShortcut');
@@ -123,8 +124,13 @@ function broadcastDownloadProgress(payload) {
 
 function getIconSearchDirs() {
   const dirs = [];
-  if (app.isPackaged && process.resourcesPath) {
-    dirs.push(path.join(process.resourcesPath, 'assets'));
+  if (app.isPackaged) {
+    const activeAssets = getBuiltinAssetsDir(app);
+    if (activeAssets) dirs.push(activeAssets);
+    if (process.resourcesPath) {
+      const baseAssets = path.join(process.resourcesPath, 'assets');
+      if (!dirs.includes(baseAssets)) dirs.push(baseAssets);
+    }
   }
   dirs.push(path.join(__dirname, '..', '..', 'assets'));
   return dirs;
@@ -810,7 +816,7 @@ function registerIpc() {
     const virtualSkelFile = resolveVirtualSkeletonFile(item.skelFile, item.skelPath);
     return {
       ...item,
-      animationPatch: await readAnimationPatch(item.id, app.isPackaged ? process.resourcesPath : undefined),
+      animationPatch: await readAnimationPatch(item.id, app.isPackaged ? getBuiltinResourcesDir(app) : undefined),
       skelUrl: catalog.modelUrl(item.id, virtualSkelFile),
       atlasUrl: catalog.modelUrl(item.id, item.atlasFile),
       pngUrl: catalog.modelUrl(item.id, item.pngFile),
@@ -1041,7 +1047,7 @@ app.whenReady().then(async () => {
   furnitureLibrary = new FurnitureLibrary(path.join(userDataDir, 'furniture'),
     bytes => nativeImage.createFromBuffer(bytes),
     (bytes, info) => validateWebP(settingsWindow, MessageChannelMain, bytes, info),
-    path.join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'assets', 'furniture'));
+    path.join(getBuiltinAssetsDir(app), 'furniture'));
   manager = new PetManager({ BrowserWindow, screen, configStore, context,
     furnitureItems: () => furnitureLibrary.items(),
     settings: () => settingsWindow, changed: publishConfig });
@@ -1125,6 +1131,7 @@ app.whenReady().then(async () => {
 
   syncChatShortcut(globalShortcut, chatShortcutEnabled(cfg.ai), toggleChat);
 
+  markBootHealthy(userDataDir);
   if (!isSmokeTest) updates.start();
 
   if (process.argv.includes('--smoke-test')) {
@@ -1169,6 +1176,7 @@ app.whenReady().then(async () => {
 
 app.on('before-quit', event => {
   if (noteWindows?.guardQuit(() => app.quit()) || updates?.guardQuit()) {
+    updates?.cancelPendingInstall?.();
     event.preventDefault();
     return;
   }
@@ -1185,6 +1193,7 @@ app.on('before-quit', event => {
 });
 
 app.on('will-quit', () => {
+  updates?.commitOnQuit?.();
   globalShortcut.unregisterAll();
   manager?.destroyAll();
   if (monitorManager) monitorManager.stopAll();
