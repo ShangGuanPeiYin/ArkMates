@@ -6,6 +6,7 @@
   <title>ArkMates — PRTS 终端</title>
   <link rel="stylesheet" href="./settings.css" />
   <link rel="stylesheet" href="./daily.css">
+  <link rel="stylesheet" href="./focus.css">
   <link rel="stylesheet" href="./furnitureSettings.css">
   <link rel="stylesheet" href="./furniturePreview.css">
 </head>
@@ -85,10 +86,14 @@
         </button>
         <button type="button" class="nav-btn" role="tab" aria-selected="false" aria-controls="tab-assistant" data-tab="assistant">
           <span class="nav-index" translate="no">04</span>
-          <span class="nav-label">番茄钟与对话</span>
+          <span class="nav-label">番茄钟与助理</span>
+        </button>
+        <button type="button" class="nav-btn" role="tab" aria-selected="false" aria-controls="tab-chat" data-tab="chat">
+          <span class="nav-index" translate="no">05</span>
+          <span class="nav-label">快捷对话与记忆</span>
         </button>
         <button type="button" class="nav-btn" role="tab" aria-selected="false" aria-controls="tab-software" data-tab="software">
-          <span class="nav-index" translate="no">05</span>
+          <span class="nav-index" translate="no">06</span>
           <span class="nav-label">软件设置</span>
         </button>
       </nav>
@@ -634,18 +639,16 @@
         </div>
       </section>
 
-      <!-- Tab 4: Pomodoro & AI Chat -->
-      <section id="tab-assistant" aria-label="番茄钟与对话" class="tab-panel" role="tabpanel">
+      <!-- Tab 4: Pomodoro & Assistant (Efficiency) -->
+      <section id="tab-assistant" aria-label="番茄钟与助理" class="tab-panel" role="tabpanel">
         <header class="page-head">
           <div class="page-head-text">
-            <div class="section-code" translate="no">// 04 FOCUS &amp; COMMS</div>
-            <div class="chat-heading">
-              <h1>专注提醒与快捷对话</h1>
-              <button type="button" id="chat-help" aria-label="查看 AI 对话指南" title="查看 AI 对话指南"
-                aria-haspopup="dialog" aria-controls="chat-guide" aria-expanded="false">?</button>
-            </div>
+            <div class="section-code" translate="no">// 04 FOCUS &amp; ASSISTANT</div>
+            <h1>番茄钟与助理</h1>
           </div>
         </header>
+
+        <div id="focus-guard" class="panel"></div>
 
         <div class="panel">
           <h2 class="panel-title">专注提醒 <span class="scope shared">全局共享</span></h2>
@@ -681,6 +684,20 @@
         <div class="pet-options"><span class="scope pet-scope"></span>
           <label><input type="checkbox" id="pet-reminders"> 接收番茄钟、喝水与方舟日常提醒</label>
         </div>
+      </section>
+
+      <!-- Tab 5: AI Chat & Memory (Interaction) -->
+      <section id="tab-chat" aria-label="快捷对话与记忆" class="tab-panel" role="tabpanel">
+        <header class="page-head">
+          <div class="page-head-text">
+            <div class="section-code" translate="no">// 05 AI COMMS &amp; MEMORY</div>
+            <div class="chat-heading">
+              <h1>快捷对话与记忆</h1>
+              <button type="button" id="chat-help" aria-label="查看 AI 对话指南" title="查看 AI 对话指南"
+                aria-haspopup="dialog" aria-controls="chat-guide" aria-expanded="false">?</button>
+            </div>
+          </div>
+        </header>
         <div class="panel chat-panel">
           <h2 class="panel-title">
             <label class="chat-master">
@@ -846,7 +863,7 @@
       <section id="tab-software" class="tab-panel" role="tabpanel" aria-label="软件设置">
         <header class="page-head">
           <div class="page-head-text">
-            <div class="section-code" translate="no">// 05 SOFTWARE SETTINGS</div>
+            <div class="section-code" translate="no">// 06 SOFTWARE SETTINGS</div>
             <h1>软件设置</h1>
           </div>
         </header>
@@ -1443,6 +1460,7 @@
   <script src="./furnitureLayout.js"></script>
   <script src="./furnitureSettings.js"></script>
   <script src="./dailySettings.js"></script>
+  <script src="./focusSettings.js"></script>
   <script src="./settings.js"></script>
 </body>
 </html>

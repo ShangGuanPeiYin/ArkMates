@@ -476,7 +476,7 @@
   navBtns.forEach(btn => {
     btn.addEventListener('click', async () => {
       selectTab(btn.dataset.tab);
-      if (btn.dataset.tab !== 'assistant') return;
+      if (btn.dataset.tab !== 'chat') return;
       const cfg = currentCfg || await initialConfig;
       if (btn.classList.contains('active')) chatGuide.show(cfg);
     });
@@ -1733,7 +1733,7 @@
   let pendingLore = false;
   function showLore() {
     if (advanced.open) advanced.close();
-    selectTab('assistant');
+    selectTab('chat');
     if (!aiChatEnabled.checked) return;
     personaPanel.open = true;
     if (!currentLore) { pendingLore = true; return; }
@@ -2099,7 +2099,7 @@
       pendingMemory = true;
       return;
     }
-    selectTab('assistant');
+    selectTab('chat');
     if (!aiChatEnabled.checked) {
       aiChatEnabled.focus();
       return;
@@ -2133,7 +2133,7 @@
     await chatGuide.close();
     if (advanced.open) advanced.close();
     if (loreDialog.open) loreDialog.close();
-    selectTab('assistant');
+    selectTab('chat');
     if (currentCfg && currentCfg.ai?.chatEnabled === false) {
       const updated = await window.arkPet.updateConfig({ ai: { chatEnabled: true } });
       syncForm(updated);
@@ -2151,6 +2151,7 @@
   });
 
   setupDailySettings(syncFurniture.close);
+  if (typeof setupFocusSettings === 'function') setupFocusSettings(syncFurniture.close);
   window.arkPet.onShowAiSetup(showAiSetup);
   window.arkPet.onConfigChanged(syncForm);
   window.arkPet.onPomodoroTick((st) => updatePomoUI(st));

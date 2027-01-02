@@ -1,0 +1,365 @@
+#focus-guard [hidden] {
+  display: none !important;
+}
+
+.focus-head-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #b45309;
+  background: #fef3c7;
+  border: 1px solid #f59e0b66;
+  padding: 2px 8px;
+  border-radius: 12px;
+}
+
+.focus-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+.focus-trust-card {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.10), rgba(0, 152, 220, 0.07));
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  border-left: 3px solid #f59e0b;
+  border-radius: 6px;
+  padding: 12px 14px;
+}
+
+.focus-trust-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.focus-trust-top strong {
+  font-size: 14px;
+}
+
+.focus-trust-val {
+  font-family: var(--font-mono, monospace);
+  font-size: 14px;
+  font-weight: 700;
+  color: #d97706;
+}
+
+.focus-bar-track {
+  position: relative;
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.10);
+  overflow: hidden;
+  margin: 8px 0 6px;
+}
+
+.focus-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f59e0b, #ea580c);
+  transition: width 260ms ease-out;
+}
+
+.focus-stats-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.focus-pass-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 5px;
+  background: rgba(13, 148, 136, 0.10);
+  border-left: 3px solid #0d9488;
+  font-size: 12.5px;
+}
+
+.focus-goal-row,
+.focus-kw-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.focus-goal-row input,
+.focus-kw-add input {
+  flex: 1;
+}
+
+.focus-kw-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.focus-kw-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 14px;
+  border: 1px solid rgba(0, 152, 220, 0.4);
+  background: rgba(0, 152, 220, 0.08);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.focus-kw-chip:hover {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.10);
+}
+
+.focus-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.focus-preset-btn {
+  padding: 2px 8px;
+  border-radius: 12px;
+  border: 1px dashed rgba(100, 116, 139, 0.55);
+  background: transparent;
+  font-size: 11.5px;
+  cursor: pointer;
+  color: inherit;
+}
+
+.focus-preset-btn:hover {
+  border-style: solid;
+  border-color: #0098dc;
+  background: rgba(0, 152, 220, 0.08);
+}
+
+.focus-preset-btn.active {
+  border-style: solid;
+  border-color: #0d9488;
+  background: rgba(13, 148, 136, 0.12);
+  color: #0f766e;
+  font-weight: 600;
+}
+
+.focus-break-banner {
+  background: rgba(2, 132, 199, 0.10);
+  border-left-color: #0284c7;
+}
+
+.focus-app-picker {
+  margin-top: 8px;
+  border: 1px solid rgba(100, 116, 139, 0.35);
+  border-radius: 6px;
+  padding: 8px 10px;
+  background: rgba(248, 250, 252, 0.8);
+}
+
+.focus-app-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.focus-app-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.focus-app-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  padding: 5px 8px;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  background: #ffffff;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.focus-app-item:hover {
+  border-color: #0098dc;
+  background: rgba(0, 152, 220, 0.08);
+}
+
+.focus-app-item.active {
+  border-color: #0d9488;
+  background: rgba(13, 148, 136, 0.10);
+  color: #0f766e;
+}
+
+.focus-app-name {
+  font-family: var(--font-mono, monospace);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.focus-app-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.72;
+  font-size: 11.5px;
+}
+
+.focus-todo-section {
+  border: 1px solid rgba(100, 116, 139, 0.28);
+  border-radius: 6px;
+  padding: 10px 12px;
+  background: rgba(248, 250, 252, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.focus-todo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.focus-todo-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.focus-todo-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: #ffffff;
+}
+
+.focus-todo-check {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  padding: 2px 0;
+}
+
+.focus-todo-check.done {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
+.focus-todo-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.focus-subbox {
+  border: 1px solid rgba(100, 116, 139, 0.30);
+  border-radius: 6px;
+  padding: 12px 13px;
+  background: rgba(248, 250, 252, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.focus-subbox-title {
+  font-size: 13px;
+  font-weight: 700;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed rgba(148, 163, 184, 0.45);
+}
+
+.focus-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+}
+
+.focus-grid label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.focus-voices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.focus-voice-btn {
+  text-align: left;
+  padding: 6px 9px;
+  border-radius: 5px;
+  border: 1px solid rgba(129, 151, 166, 0.45);
+  background: rgba(255, 255, 255, 0.55);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.focus-voice-btn:hover:not(.locked) {
+  border-color: #0098dc;
+  background: rgba(0, 152, 220, 0.08);
+}
+
+.focus-voice-btn.locked {
+  opacity: 0.55;
+  cursor: not-allowed;
+  border-style: dashed;
+}
+
+.focus-actions-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.focus-info {
+  font-size: 12px;
+  color: #0076ab;
+}

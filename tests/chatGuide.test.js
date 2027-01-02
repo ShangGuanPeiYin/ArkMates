@@ -92,9 +92,9 @@ test('reduced motion skips both animations, only backdrop clicks dismiss', async
   assert.deepEqual(animations, []);
 });
 
-test('settings puts the replay trigger beside the 04 title and removes the old tour', () => {
+test('settings puts the replay trigger beside the 05 title and removes the old tour', () => {
   const html = fs.readFileSync(path.join(__dirname, '../src/renderer/settings.html'), 'utf8');
-  assert.match(html, /专注提醒与快捷对话<\/h1>\s*<button[^>]*id="chat-help"/);
+  assert.match(html, /快捷对话与记忆<\/h1>\s*<button[^>]*id="chat-help"/);
   assert.match(html, /aria-controls="chat-guide"/);
   assert.doesNotMatch(html, /btn-open-onboarding|onboarding-dialog|data-onboard-step/);
 });

@@ -5,14 +5,17 @@ const path = require('node:path');
 const os = require('node:os');
 const { createLoginStartup } = require('../src/main/loginStartup');
 
-test('both startup controls belong only to the fifth software settings tab', () => {
+test('both startup controls belong only to the sixth software settings tab', () => {
   const html = fs.readFileSync(path.join(__dirname, '../src/renderer/settings.html'), 'utf8');
   const mainNav = html.match(/<nav [^>]*role="tablist"[^>]*>([\s\S]*?)<\/nav>/)[1];
   const tabs = [...mainNav.matchAll(/<button [^>]*role="tab"[^>]*>([\s\S]*?)<\/button>/g)];
-  assert.equal(tabs.length, 5);
-  assert.match(tabs[4][0], /aria-controls="tab-software"/);
-  assert.match(tabs[4][0], /data-tab="software"/);
-  assert.match(tabs[4][1], />05<[\s\S]*>软件设置</);
+  assert.equal(tabs.length, 6);
+  assert.match(tabs[3][1], />04<[\s\S]*>番茄钟与助理</);
+  assert.match(tabs[4][0], /data-tab="chat"/);
+  assert.match(tabs[4][1], />05<[\s\S]*>快捷对话与记忆</);
+  assert.match(tabs[5][0], /aria-controls="tab-software"/);
+  assert.match(tabs[5][0], /data-tab="software"/);
+  assert.match(tabs[5][1], />06<[\s\S]*>软件设置</);
   const panel = html.match(/<section id="tab-software"[^>]*>([\s\S]*?)<\/section>/)[1];
   for (const id of ['cfg-login-startup', 'cfg-open-settings']) {
     const selector = 'id="' + id + '"';

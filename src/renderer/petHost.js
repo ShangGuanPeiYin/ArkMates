@@ -80,6 +80,7 @@ else (function () {
       onWalkState: on('walk:state'), onGuideState: on('walk:guide-state'),
       onMonitorStatus: on('monitor:status'), onReminder: on('reminder:trigger'),
       onPomodoroTick: on('reminder:pomodoro-state'), onPetReact: on('pet:react'),
+      onFocusTodos: on('focus:todos'),
       setHitInterval, sampleRegions: read => subscribe(id, read),
       setHitRegions: send('hit'), moveWindowBy: send('move'), saveWindowPos: send('save'),
       setWalkPause: send('pause'), showContextMenu: send('menu'), toggleChat: send('chat'),
