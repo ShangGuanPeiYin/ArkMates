@@ -14,7 +14,7 @@ const { createLoginStartup } = require('./loginStartup');
 const { createUpdateHost } = require('./updateHost');
 const { getBuiltinAssetsDir, getBuiltinResourcesDir, getRuntimeContext, markBootHealthy, markBootFailed } = require('./appRuntime');
 const { waitForBootRenderers } = require('./bootHealth');
-const { AudioCache, AUDIO_EXTENSIONS, audioRoot, cachePath, customAudioPath } = require('./audioCache');
+const { AudioCache, AUDIO_EXTENSIONS, audioRoot, cachePath, focusVoiceCachePath, customAudioPath } = require('./audioCache');
 const { chatShortcutEnabled, syncChatShortcut, chatMenuLabel } = require('./chatShortcut');
 const { createPetShortcut } = require('./petShortcut');
 const {
@@ -74,6 +74,100 @@ let updates;
 let configStore = null;
 let daily, dailyTimer, busyUntil=0;
 const { Daily } = require('./daily');
+let focusGuard, focusTimer;
+const { FocusGuard } = require('./focusGuard');
+const { createFocusWindowDriver } = require('./focusWin32');
+
+function broadcastFocusState() {
+  if (!focusGuard) return;
+  const view = focusGuard.view();
+  if (settingsWindow && !settingsWindow.isDestroyed()) {
+    settingsWindow.webContents.send('focus:state', view);
+  }
+  manager?.notifyReminder('focus:todos', {
+    show: view.c.showTodosOnPet === true,
+    todos: view.todos || [],
+    gain: view.c.todoTrustGain || 3,
+  });
+  if (tray) tray.setContextMenu(buildContextMenu());
+}
+
+function deliverFocus(payload) {
+  if (!manager) return false;
+  if (payload.mode === 'clear') {
+    for (const i of manager.instances.values()) i.send('reminder:trigger', { kind: 'focus', mode: 'clear' });
+    return true;
+  }
+  if (manager.approvalTools?.length) return false;
+  if (payload.mode === 'catch' && !payload.preview && manager.suspended) {
+    if (manager.shortcutHidden) manager.setSuspended(false, 'shortcut');
+    if (manager.fullscreenHidden) manager.setAutoHide(false, []);
+  }
+  if (catalog?.hasIndex && !getLoreStore().data.updatedAt) {
+    syncLore().catch(() => {});
+  }
+  const activeId = configStore.data.activePetId;
+  const candidates = configStore.data.pets.filter(p =>
+    p.visible && p.reminders.receiveReminders !== false && manager.instances.get(p.id)?.layer.isVisible());
+  const pet = candidates.find(p => p.id === activeId) || candidates[0];
+  if (!pet) return false;
+  busyUntil = Date.now() + 15000;
+  manager.instances.get(pet.id).send('reminder:trigger', { kind: 'focus', ...payload });
+  return true;
+}
+
+function focusMenu(id) {
+  if (!focusGuard) return null;
+  const v = focusGuard.view();
+  const cfg = configStore.getAll(id);
+  const pendingTodos = (v.todos || []).filter(item => !item.done);
+  const todoGain = v.c.todoTrustGain || 3;
+  const todoSubmenu = {
+    label: `📋 今日正事待办 (${pendingTodos.length} 项待办)`,
+    submenu: [
+      {
+        label: v.c.showTodosOnPet ? '🙈 隐藏头顶待办卡片' : '👁 显示头顶待办卡片',
+        click: () => { focusGuard.act('config', { showTodosOnPet: !v.c.showTodosOnPet }).then(broadcastFocusState); },
+      },
+      { type: 'separator' },
+      ...(pendingTodos.length
+        ? pendingTodos.map(item => ({
+            label: `☐ ${item.text} (+${todoGain}% 信赖)`,
+            click: () => { focusGuard.act('toggle-todo', item.id).then(broadcastFocusState); },
+          }))
+        : [{ label: '✓ 当前待办已全部完成', enabled: false }]),
+      { type: 'separator' },
+      { label: '⚙️ 添加 / 管理待办', click: () => openSettingsWindow('focus') },
+    ],
+  };
+  return {
+    label: `🎯 专注督导 (${v.c.enabled ? '开启' : '关闭'} · 🧡 ${v.operator.trust}%)`,
+    submenu: [
+      { label: `${v.operator.name} · 信赖 ${v.operator.trust}% / 200%`, enabled: false },
+      { label: `今日克制 ${v.daily.resists} 次 · 专注 ${v.daily.focusMinutes} 分钟`, enabled: false },
+      { type: 'separator' },
+      todoSubmenu,
+      { type: 'separator' },
+      {
+        label: pomodoroTimer ? '🍅 停止专注番茄钟' : `🍅 开始专注番茄钟 (${cfg.reminders.pomodoroMinutes} 分钟)`,
+        click: () => { if (pomodoroTimer) stopPomodoro(); else startPomodoro(); },
+      },
+      ...(v.break?.active ? [{
+        label: `⏹ 提前结束休息 (剩 ${Math.ceil(v.break.remainingSec / 60)} 分钟)`,
+        click: () => { focusGuard.act('cancel-break').then(() => { broadcastPomodoroState(); broadcastFocusState(); }); },
+      }] : []),
+      ...(v.pass.active ? [{
+        label: `⏹ 结束限时放行 (剩 ${Math.ceil(v.pass.remainingSec / 60)} 分钟)`,
+        click: () => { focusGuard.act('cancel-pass').then(() => { broadcastPomodoroState(); broadcastFocusState(); }); },
+      }] : []),
+      {
+        label: v.c.enabled ? '⏸ 暂停分心抓包督导' : '▶ 开启分心抓包督导',
+        click: () => { focusGuard.act('config', { enabled: !v.c.enabled }).then(broadcastFocusState); },
+      },
+      { label: '⚙️ 督导与信赖语音设置', click: () => openSettingsWindow('focus') },
+    ],
+  };
+}
 
 function deliverDaily(mode, id) {
   if (mode==='clear') {
@@ -182,6 +276,8 @@ function registerAssetProtocol() {
         let file;
         if (url.pathname.startsWith('/cache/')) {
           file = cachePath(currentAudioCache().root, decodeURIComponent(url.pathname.slice(7)));
+        } else if (url.pathname.startsWith('/focus-voice/')) {
+          file = focusVoiceCachePath(currentAudioCache().root, decodeURIComponent(url.pathname.slice(13)));
         } else if (url.pathname === '/custom') {
           file = customAudioPath(url.searchParams.get('path'));
         }
@@ -232,11 +328,12 @@ function registerAssetProtocol() {
 }
 
 function openSettingsWindow(target = false) {
-  const page = target === true ? 'memory' : (['memory', 'lore', 'ai-setup', 'daily', 'furniture'].includes(target) ? target : '');
+  const page = target === true ? 'memory' : (['memory', 'lore', 'ai-setup', 'daily', 'focus', 'furniture'].includes(target) ? target : '');
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.show();
     settingsWindow.focus();
     if (page === 'daily') settingsWindow.webContents.send('daily:open');
+    else if (page === 'focus') settingsWindow.webContents.send('focus:open');
     else if (page === 'furniture') settingsWindow.webContents.send('settings:furniture');
     else if (page === 'lore') settingsWindow.webContents.send('settings:lore');
     else if (page === 'ai-setup') settingsWindow.webContents.send('settings:ai-setup');
@@ -297,6 +394,7 @@ function buildContextMenu(id, available = []) {
   const add = { label: '+ 添加新桌宠', enabled: cfg.pets.length < MAX_PETS,
     click: () => { manager.addPet(); openSettingsWindow(); } };
   if (id) return Menu.buildFromTemplate([
+    ...(focusGuard ? [focusMenu(id)] : []),
     ...(daily?.c.enabled ? [dailyMenu(id)] : []),
     { label: '触发行为', submenu: behaviorMenu(available, kind =>
       manager.instances.get(id)?.send('pet:behavior', kind)) },
@@ -314,6 +412,7 @@ function buildContextMenu(id, available = []) {
     { label: '移除此桌宠', enabled: cfg.pets.length > 1, click: () => manager.removePet(id) },
   ]);
   return Menu.buildFromTemplate([
+    ...(focusGuard ? [focusMenu()] : []),
     { label: '显示全部桌宠', click: () => manager.showAll() }, add,
     { label: '已部署桌宠', submenu: cfg.pets.map((pet, index) => ({
       label: (index + 1) + ' · ' + (pet.name || catalog.getEntry(pet.operatorId)?.name || pet.operatorId),
@@ -539,8 +638,9 @@ function getPomodoroState() {
 
 function broadcastPomodoroState() {
   const st = getPomodoroState();
+  const petPill = st.active ? st : (focusGuard ? focusGuard.hudPillState() : st);
   chatWindow?.send('reminder:pomodoro-state', st);
-  manager?.notifyReminder('reminder:pomodoro-state', st);
+  manager?.notifyReminder('reminder:pomodoro-state', petPill);
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.webContents.send('reminder:pomodoro-state', st);
   }
@@ -556,16 +656,22 @@ function startPomodoro() {
       context.record('finished', configStore.getAll().ai.context);
       stopPomodoro();
       busyUntil=Date.now()+15000;
-      manager?.notifyReminder('reminder:trigger', {
-        kind: 'pomodoro',
-        title: '番茄钟时间到！',
-        detail: `已完成 ${mins} 分钟专注，博士记得休息一下眼睛~`,
-      });
+      if (focusGuard) {
+        focusGuard.onPomodoroFinish(mins);
+        broadcastFocusState();
+      } else {
+        manager?.notifyReminder('reminder:trigger', {
+          kind: 'pomodoro',
+          title: '番茄钟时间到！',
+          detail: `已完成 ${mins} 分钟专注，博士记得休息一下眼睛~`,
+        });
+      }
     } else {
       broadcastPomodoroState();
     }
   }, 1000);
   broadcastPomodoroState();
+  focusGuard?.onPomodoroStart(mins);
   if (tray) tray.setContextMenu(buildContextMenu());
   return getPomodoroState();
 }
@@ -1073,6 +1179,44 @@ app.whenReady().then(async () => {
   }
   registerAssetProtocol();
   daily=new Daily(path.join(path.dirname(cfgPath),'daily.json'),deliverDaily);
+  const focusDriver = createFocusWindowDriver();
+  focusGuard = new FocusGuard({
+    file: path.join(path.dirname(cfgPath), 'focus-guard.json'),
+    probe: isSmokeTest ? null : focusDriver.probe,
+    probeVisible: isSmokeTest ? null : focusDriver.probeVisible,
+    listApps: isSmokeTest ? null : focusDriver.listApps,
+    dismiss: isSmokeTest ? null : focusDriver.dismiss,
+    deliver: deliverFocus,
+    onPassChange: () => {
+      broadcastPomodoroState();
+      broadcastFocusState();
+    },
+    getOperatorContext: () => {
+      const cur = configStore.getAll();
+      const entry = catalog?.getEntry(cur.operatorId);
+      const lore = getLoreStore().getOperatorLore(cur.operatorId, entry?.type);
+      return {
+        operatorId: cur.operatorId,
+        operatorName: entry?.name || cur.operatorId,
+        type: entry?.type || 'Operator',
+        nickname: cur.ai?.userNickname?.trim() || '博士',
+        lore,
+      };
+    },
+  });
+  ipcMain.handle('focus:action', async (event, action, value) => {
+    const isSettings = event.sender === settingsWindow?.webContents;
+    const isPet = Boolean(manager.getByWebContents(event.sender));
+    if (!isSettings && (!isPet || !['resist', 'allow', 'cancel-pass', 'cancel-break', 'toggle-todo', 'open', 'read'].includes(action))) return null;
+    if (action === 'open') {
+      openSettingsWindow('focus');
+      return focusGuard.view();
+    }
+    const result = action === 'read' ? focusGuard.view() : await focusGuard.act(action, value);
+    broadcastPomodoroState();
+    broadcastFocusState();
+    return result;
+  });
   ipcMain.handle('daily:action',(event,action,value,start,id,preview)=>{
     const settings=event.sender===settingsWindow?.webContents;
     if (!settings && (!id || !manager.getByWebContents(event.sender,id) || !['done','skip','later','undo','open'].includes(action))) return;
@@ -1146,6 +1290,14 @@ app.whenReady().then(async () => {
     } catch (err) { console.error('Daily reminder failed',err); }
   },3000);
   monitorManager.startAll();
+  if (!isSmokeTest) {
+    focusTimer = setInterval(() => {
+      focusGuard?.tick().catch(err => console.error('FocusGuard tick failed', err));
+    }, 1200);
+    if (catalog.hasIndex && !getLoreStore().data.updatedAt) {
+      syncLore().catch(() => {});
+    }
+  }
 
   const needsAssetSetup = !catalog.hasIndex || catalog.getCatalogMeta().downloadedCount === 0;
   if (!isSmokeTest && ((!manager.suspended && cfg.openSettingsOnStart !== false) || needsAssetSetup)) {
@@ -1216,6 +1368,7 @@ app.on('before-quit', event => {
   quitting = true;
   updates?.stop();
   clearInterval(dailyTimer);
+  clearInterval(focusTimer);
   fullscreenWatch?.stop();
   fullscreenDisplayWatch?.stop();
   fullscreenDisplayProbe?.stop();

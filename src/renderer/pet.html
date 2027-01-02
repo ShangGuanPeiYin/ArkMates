@@ -27,12 +27,23 @@
       <div data-part="top-overlay">
       <div data-part="status-list" class="hidden" role="status" aria-live="polite" aria-label="正在运行的 AI 工具"></div>
 
+      <div data-part="todo-card" class="hidden collapsed" aria-label="今日待办">
+        <div class="todo-head">
+          <button data-part="todo-toggle" type="button" class="todo-head-btn" title="展开或收起今日待办">
+            <span>📋</span><span data-part="todo-summary">待办 0/0</span><span data-part="todo-caret">▸</span>
+          </button>
+          <button data-part="todo-manage" type="button" class="todo-add-btn" title="管理或添加待办">＋</button>
+        </div>
+        <ul data-part="todo-list" class="todo-list"></ul>
+      </div>
+
       <div data-part="pomodoro-pill" class="hidden" role="status" aria-live="polite">
         <svg class="hud-icon" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="8" cy="9" r="5.2" />
           <path d="M8 6.2V9l1.8 1.2M6.2 2h3.6" />
         </svg>
         <span data-part="pomodoro-text">25:00</span>
+        <button data-part="pass-cancel" type="button" class="pass-cancel-btn hidden" title="立即结束放行并恢复专注督导">立即结束放行</button>
       </div>
 
       <div data-part="alert-bubble" class="hidden" role="status" aria-live="polite" tabindex="0">

@@ -122,8 +122,34 @@ function createPetActor(root, petId, api, acquireModel) {
   stageWrap.style.height = DRAW_H + 'px';
   const topOverlay = part('top-overlay');
   const statusList = part('status-list');
+  const todoCard = part('todo-card');
+  const todoToggle = part('todo-toggle');
+  const todoSummary = part('todo-summary');
+  const todoCaret = part('todo-caret');
+  const todoManage = part('todo-manage');
+  const todoList = part('todo-list');
+  let todoCollapsed = true;
+  todoToggle?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    todoCollapsed = !todoCollapsed;
+    todoCard?.classList.toggle('collapsed', todoCollapsed);
+    if (todoCaret) todoCaret.textContent = todoCollapsed ? '▸' : '▾';
+    overlayReady = false;
+    requestAnimationFrame(positionOverlay);
+  });
+  todoManage?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    window.arkPet?.focusGuard?.('open').catch(() => {});
+  });
   const pomodoroPill = part('pomodoro-pill');
   const pomodoroText = part('pomodoro-text');
+  const passCancelBtn = part('pass-cancel');
+  let pillMode = '';
+  passCancelBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const action = pillMode === 'break' ? 'cancel-break' : 'cancel-pass';
+    window.arkPet?.focusGuard?.(action).catch(() => {});
+  });
   const alertBubble = part('alert-bubble');
   const alertTag = part('alert-tag');
   const alertTitle = part('alert-title');
@@ -137,7 +163,7 @@ function createPetActor(root, petId, api, acquireModel) {
   let overlayReady = false;
   function overlayBounds() {
     if (statusList.classList.contains('hidden') && alertBubble.classList.contains('hidden') &&
-        pomodoroPill.classList.contains('hidden')) return null;
+        pomodoroPill.classList.contains('hidden') && (!todoCard || todoCard.classList.contains('hidden'))) return null;
     // A content change invalidates the previous measurement before the
     // next animation frame. Never use the old size for a larger bubble.
     if (!overlayReady) positionOverlay();
@@ -931,6 +957,7 @@ function createPetActor(root, petId, api, acquireModel) {
     if (!statusList.classList.contains('hidden')) {
       for (const el of statusList.children) addOverlay(el);
     }
+    if (todoCard && !todoCard.classList.contains('hidden')) addOverlay(todoCard);
     if (!pomodoroPill.classList.contains('hidden')) addOverlay(pomodoroPill);
     if (!alertBubble.classList.contains('hidden')) addOverlay(alertBubble);
     if (hitTransform) hitBox.style.transform = hitTransform;
@@ -1261,16 +1288,19 @@ function createPetActor(root, petId, api, acquireModel) {
   actions.addEventListener('keydown',e=>e.stopPropagation());
   function clearDaily() {
     player.cancelDaily();
+    player.cancelFocus?.();
     actions.replaceChildren();
-    alertBubble.classList.remove('daily-active');
+    alertBubble.classList.remove('daily-active', 'focus-active', 'focus-reward');
   }
   alertBubble.addEventListener('mouseenter',()=>{
-    if (alertBubble.classList.contains('daily-active')) clearTimeout(alertHideTimer);
+    if (alertBubble.classList.contains('daily-active') || alertBubble.classList.contains('focus-active')) {
+      clearTimeout(alertHideTimer);
+    }
   });
   alertBubble.addEventListener('mouseleave',()=>{
-    if (alertBubble.classList.contains('daily-active')) {
+    if (alertBubble.classList.contains('daily-active') || alertBubble.classList.contains('focus-active')) {
       clearTimeout(alertHideTimer);
-      alertHideTimer=setTimeout(hideBubble,10000);
+      alertHideTimer=setTimeout(hideBubble, 15000);
     }
   });
   let lastLine=-1;
@@ -1323,9 +1353,93 @@ function createPetActor(root, petId, api, acquireModel) {
     });
     button('今天跳过',()=>act('skip'));
   }
+  function showFocus(evt) {
+    if (evt.mode === 'clear') {
+      if (alertBubble.classList.contains('focus-active') || alertBubble.classList.contains('focus-reward')) hideBubble();
+      return;
+    }
+    if (liveApproval) return;
+    playAnim('interact', false, true);
+
+    const syncSubtitle = (line) => {
+      if (line && evt.subtitles && typeof evt.subtitles[line] === 'string' && evt.subtitles[line]) {
+        if (alertTitle.textContent !== evt.subtitles[line]) {
+          alertTitle.textContent = evt.subtitles[line];
+          overlayReady = false;
+          requestAnimationFrame(positionOverlay);
+        }
+      }
+    };
+
+    const addBtn = (label, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.onclick = fn;
+      actions.append(b);
+    };
+
+    if (evt.mode === 'catch') {
+      showBubble(evt.tag || '🎯 专注督导', evt.title, evt.detail || '', null, 24000);
+      alertBubble.classList.add('focus-active');
+      player.focusCue({
+        voice: evt.voice,
+        fallbackVoices: evt.fallbackVoices,
+        preview: Boolean(evt.preview),
+        onVoiceResolved: syncSubtitle,
+      });
+
+      const allowMin = evt.allowMinutes || 10;
+      const gain = evt.resistGain || 2;
+      addBtn(`🌟 听你的，不看了！ (+${gain}% 信赖)`, () => {
+        window.arkPet?.focusGuard?.('resist', { preview: Boolean(evt.preview) }).catch(() => {});
+      });
+      addBtn(`⏳ 只看 ${allowMin} 分钟`, () => {
+        window.arkPet?.focusGuard?.('allow', allowMin).catch(() => {});
+      });
+      if (allowMin !== 5) {
+        addBtn('5 分钟', () => {
+          window.arkPet?.focusGuard?.('allow', 5).catch(() => {});
+        });
+      }
+      requestAnimationFrame(positionOverlay);
+      return;
+    }
+
+    if (evt.mode === 'break-end') {
+      showBubble(evt.tag || '☕ 休息结束', evt.title, evt.detail || '', null, 24000);
+      alertBubble.classList.add('focus-active');
+      player.focusCue({
+        voice: evt.voice,
+        fallbackVoices: evt.fallbackVoices,
+        preview: Boolean(evt.preview),
+        onVoiceResolved: syncSubtitle,
+      });
+      addBtn('🍅 开始下一轮专注', () => {
+        hideBubble();
+        window.arkPet?.startPomodoro?.().catch(() => {});
+      });
+      addBtn('好的，回去干活', () => hideBubble());
+      requestAnimationFrame(positionOverlay);
+      return;
+    }
+
+    const duration = evt.mode === 'allow-ack' ? 8000 : 12000;
+    showBubble(evt.tag || '🧡 专注督导', evt.title, evt.detail || '', null, duration);
+    alertBubble.classList.add('focus-reward');
+    player.focusCue({
+      sfx: evt.sfx,
+      voice: evt.voice,
+      fallbackVoices: evt.fallbackVoices,
+      preview: Boolean(evt.preview),
+      onVoiceResolved: syncSubtitle,
+    });
+  }
+
   api.onReminder((evt) => {
     if (evt.kind==='daily') return showDaily(evt);
-    if (alertBubble.classList.contains('daily-active')) hideBubble();
+    if (evt.kind==='focus') return showFocus(evt);
+    if (alertBubble.classList.contains('daily-active') || alertBubble.classList.contains('focus-active')) hideBubble();
     playAnim('interact', false, true);
     player.alert(evt.tool);
     showBubble('贴心提醒', evt.title, evt.detail, null, 15000);
@@ -1336,13 +1450,66 @@ function createPetActor(root, petId, api, acquireModel) {
     if (st && st.active) {
       const m = String(Math.floor(st.remainingSec / 60)).padStart(2, '0');
       const s = String(st.remainingSec % 60).padStart(2, '0');
-      pomodoroText.textContent = `${m}:${s}`;
+      const isPass = st.mode === 'pass';
+      const isBreak = st.mode === 'break';
+      pillMode = st.mode || '';
+      pomodoroText.textContent = st.label ? `${st.label} ${m}:${s}` : `${m}:${s}`;
+      pomodoroPill.classList.toggle('pass-mode', isPass);
+      pomodoroPill.classList.toggle('break-mode', isBreak);
+      if (passCancelBtn) {
+        passCancelBtn.textContent = isBreak ? '结束休息' : '立即结束放行';
+        passCancelBtn.title = isBreak ? '提前结束休息并恢复专注督导' : '立即结束放行并恢复专注督导';
+        passCancelBtn.classList.toggle('hidden', !isPass && !isBreak);
+      }
       pomodoroPill.classList.remove('hidden');
       requestAnimationFrame(positionOverlay);
     } else {
+      pillMode = '';
+      passCancelBtn?.classList.add('hidden');
+      pomodoroPill.classList.remove('pass-mode', 'break-mode');
       pomodoroPill.classList.add('hidden');
     }
   });
+
+  function renderTodos(payload) {
+    if (!todoCard || !todoList || !todoSummary) return;
+    const todos = Array.isArray(payload?.todos) ? payload.todos : [];
+    const hasPending = todos.some(item => !item.done);
+    const show = payload?.show === true && hasPending;
+    overlayReady = false;
+    if (!show) {
+      todoCard.classList.add('hidden');
+      requestAnimationFrame(positionOverlay);
+      return;
+    }
+    const doneCount = todos.filter(item => item.done).length;
+    todoSummary.textContent = `待办 ${doneCount}/${todos.length}`;
+    const gain = Number.isInteger(payload?.gain) ? payload.gain : 3;
+    todoList.replaceChildren(
+      ...todos.map(item => {
+        const li = document.createElement('li');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'todo-item-btn' + (item.done ? ' done' : '');
+        btn.title = item.done ? `${item.text}（已完成）` : `${item.text}（点击完成 +${gain}% 信赖）`;
+        const box = document.createElement('span');
+        box.textContent = item.done ? '☑' : '☐';
+        const txt = document.createElement('span');
+        txt.className = 'todo-item-text';
+        txt.textContent = item.text;
+        btn.append(box, txt);
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          window.arkPet?.focusGuard?.('toggle-todo', item.id).catch(() => {});
+        });
+        li.append(btn);
+        return li;
+      }),
+    );
+    todoCard.classList.remove('hidden');
+    requestAnimationFrame(positionOverlay);
+  }
+  api.onFocusTodos?.(renderTodos);
 
   api.onPetReact(() => playAnim('interact', false, true));
   api.onRoutineResume(() => tickRoutine());
@@ -1359,6 +1526,9 @@ function createPetActor(root, petId, api, acquireModel) {
     config = data.config;
     syncDrawing(config);
     syncActorPos(data.position);
+    window.arkPet?.focusGuard?.('read').then(view => {
+      if (view) renderTodos({ show: view.c?.showTodosOnPet === true, todos: view.todos || [], gain: view.c?.todoTrustGain || 3 });
+    }).catch(() => {});
     return loadOperator(config.operatorId);
   });
 

@@ -5,6 +5,8 @@ function createAudioPlayer(api, getConfig, report = () => {}) {
   let clickVersion = 0;
   let alertVersion = 0;
   let dailyVersion;
+  let focusVersion;
+  let focusVoiceDelay;
   let context;
   let chimeGain;
   let clickBuffer;
@@ -51,7 +53,55 @@ function createAudioPlayer(api, getConfig, report = () => {}) {
 
   function cancelAlert() {
     alertVersion++;
+    clearTimeout(focusVoiceDelay);
     stop('alert');
+  }
+
+  function cancelFocus() {
+    clearTimeout(focusVoiceDelay);
+    if (focusVersion === alertVersion) cancelAlert();
+  }
+
+  async function focusCue({ sfx, voice, fallbackVoices, preview = false, onVoiceResolved } = {}) {
+    cancelAlert();
+    const version = alertVersion;
+    focusVersion = version;
+    const cfg = getConfig();
+    if (!cfg || (!preview && !cfg.soundEnabled) || !alertVolume()) return;
+    const vol = alertVolume();
+    try {
+      const [sfxRes, voiceRes] = await Promise.all([
+        sfx ? bounded(api.resolveAlertAudio({ operatorId: cfg.operatorId, soundOverride: sfx }), 3500).catch(() => null) : null,
+        voice ? bounded(api.resolveAlertAudio({
+          operatorId: cfg.operatorId,
+          soundOverride: voice.startsWith('operator_') ? voice : 'operator_' + voice,
+          fallbackVoices,
+          includeLine: true,
+        }), 4500).catch(() => null) : null,
+      ]);
+      if (version !== alertVersion) return;
+      const hasSfx = sfxRes?.kind === 'url';
+      const hasVoice = voiceRes?.kind === 'url';
+      if (hasVoice && typeof onVoiceResolved === 'function' && voiceRes.line) {
+        onVoiceResolved(voiceRes.line);
+      }
+      if (hasSfx) {
+        await playAudioUrl(sfxRes.url, 'sfx', vol).catch(() => {});
+      }
+      if (version !== alertVersion) return;
+      if (hasVoice) {
+        if (hasSfx) {
+          await new Promise(resolve => { focusVoiceDelay = setTimeout(resolve, 360); });
+          if (version !== alertVersion) return;
+        }
+        await playAudioUrl(voiceRes.url, 'alert', vol);
+        return;
+      }
+      if (hasSfx) return;
+    } catch {
+      if (version !== alertVersion) return;
+    }
+    await playChime().catch(() => {});
   }
 
   async function playAudioUrl(url, channel, volume) {
@@ -317,12 +367,13 @@ function createAudioPlayer(api, getConfig, report = () => {}) {
   function dispose() {
     cancelAlert();
     cancelClick();
+    clearTimeout(focusVoiceDelay);
     globalThis.navigator?.mediaDevices?.removeEventListener('devicechange', wake);
     if (typeof unsubscribeWake === 'function') unsubscribeWake();
     clickBuffer = null;
     context?.close?.().catch(() => {});
   }
-  return { click, alert, dailyReminder, cancelDaily, cancelClick, cancelAlert, dispose };
+  return { click, alert, dailyReminder, cancelDaily, focusCue, cancelFocus, cancelClick, cancelAlert, dispose };
 }
 
 if (typeof module !== 'undefined') module.exports = { createAudioPlayer };
